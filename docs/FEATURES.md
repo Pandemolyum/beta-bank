@@ -1,0 +1,226 @@
+# Beta Bank — Feature Specification
+
+> Status: draft · Last updated: 2026-12-10
+
+## 1. Vision
+
+Beta Bank is a mobile-first app for **outdoor** climbers. You can download areas, routes and photo topos for full **offline** use at the crag. You can also **draw route lines on topo photos directly on your phone**. Like [openclimbing.org](https://openclimbing.org), it is built on **open data**. Route data comes from open-source databases, and user contributions flow back to those open databases rather than into a private silo.
+
+### Decisions so far
+
+| Decision | Choice |
+|---|---|
+| Scope | Outdoor routes only (sport, trad, boulder, multi-pitch, alpine rock). No gyms. |
+| Audience | Many users, so we need accounts, a backend and sync. |
+| Topo drawing | Done on the phone, in the app. |
+| Platforms | Android first, then iOS. |
+| Stack | Angular UI, Rust compiled to WebAssembly for core logic, Rust backend. |
+| Data model | Follow openclimbing.org: OpenStreetMap for route data, Wikimedia Commons for topo photos. |
+
+### Platform delivery
+
+The app ships as an **Angular app wrapped with Capacitor** and is published to Google Play first, then the App Store.
+
+- A plain PWA was rejected as the main target because browsers, especially iOS Safari, can evict offline storage. Large offline image sets need real filesystem storage, which Capacitor's Filesystem API provides.
+- The same Angular build can still run as a web app for desktop browsing and editing.
+
+---
+
+## 2. Open climbing data sources (research)
+
+Researched on 2026-12-10. Licenses and API access change over time, so **check each source's current terms before shipping an importer.**
+
+### 2.1 Usable open sources
+
+| Source | What it has | Data license | Access | Notes |
+|---|---|---|---|---|
+| **OpenStreetMap (OSM) climbing tags** | Crags, sectors, routes, grades, bolt counts, lengths, geometry | **ODbL 1.0** (share-alike; attribution required) | Overpass API for queries, OSM API v0.6 for editing (OAuth 2), planet/regional extracts (Geofabrik) | The base layer that openclimbing.org uses. Main tags: `sport=climbing`, `climbing=crag/area/route/route_bottom/route_top`, `climbing:grade:{uiaa,french,yds_class,font,hueco,…}`, `climbing:bolts`, `climbing:length`. Multi-pitch routes are modeled with relations. Coverage is strongest in Central Europe, especially Czechia. |
+| **Wikimedia Commons** | Topo photos | Per file, mostly **CC BY-SA 4.0** / CC BY / CC0 | MediaWiki API, uploads through OAuth | openclimbing.org stores topo photos here. OSM features link to photos with `wikimedia_commons=File:…`. |
+| **`wikimedia_commons:path` (OSM tag)** | Route line drawn over a Commons photo | ODbL (it is an OSM tag) | Comes with the OSM data | Holds X,Y points normalized to 0–1 and separated by `\|`. It is the de facto open topo-line format from OsmAPP/openclimbing. **Beta Bank should read and write this format.** There is an open RFC about lines breaking when the image is replaced, and a versioned `oldid` variant has been proposed. |
+| **OpenBeta** | About 230k climbs (Nov 2026 export), mostly North America, with area hierarchy, grades, descriptions, FA | **CC0** for climbing data (photos and code excluded); API code is AGPL-3.0 | GraphQL API (`https://api.openbeta.io`, introspection enabled); weekly **Parquet exports** (`OpenBeta/parquet-exporter`); `OpenBeta/climbing-data` repo | The best source for US coverage. CC0 means no share-alike obligations. The project is active in 2026 (new Android app, iOS in development). Reported climb counts jumped between exports, so validate them when importing. |
+| **cruxle.org** | Photo topos and routes, wiki-style | **Creative Commons** (exact variant not confirmed); software AGPL | No documented public API found | Possible source for photos and topos. The exact CC license needs checking before any import. |
+| **RockTopo (rocktopo.org)** | German-language crag topos | **Creative Commons** (contributors license their work as CC) | No documented API found | Small, regional. Possibly worth importing by hand with attribution. |
+| **Camptocamp.org** | Alpine, rock and multi-pitch routes, mainly the Alps/Europe | **Not verified.** Believed to be CC BY-SA, but our searches did not confirm it | Public REST API (not verified in this research) | A strong candidate for alpine and multi-pitch routes in Europe. **Check the license and API terms before use.** |
+
+### 2.2 Closed or restricted (do not use as data sources)
+
+| Source | Status | Why we exclude it |
+|---|---|---|
+| **Mountain Project** | The official API is closed to new developers. A third-party scraper says undocumented JSON endpoints exist. | Proprietary, with ToS restrictions. In 2021 Mountain Project made copyright claims against OpenBeta over imported data (covered by the EFF). **No scraping, no imports.** |
+| **theCrag** | Content is CC BY-NC-SA. The API needs a negotiated legal agreement plus an API key. The logbook API gives read-only access to your *own* logbook and needs supporter status. | The NC (non-commercial) clause plus the negotiated access rules out bulk import. A later option: **let users import their own theCrag logbook**. |
+| **UKClimbing** | About 24k crags and 630k+ climbs, all user-contributed | No public API or open-data license found. |
+| **27crags**, **Vertical-Life / 8a.nu** | Proprietary | No open API found. Vertical-Life supports ascent exports, so a later option is **importing a user's own ascent export**. |
+
+### 2.3 Data strategy
+
+1. **The canonical model follows OSM's climbing schema.** Our internal structure (area, crag, sector, route) maps one-to-one onto OSM tags and relations, so edits can be written back to OSM.
+2. **OSM is the primary source,** pulled through Overpass or regional extracts into our backend.
+3. **OpenBeta fills coverage gaps,** mainly in North America. Because its data is CC0, it can be merged into an ODbL database without conflict.
+   - Pushing OpenBeta data *into OSM* is a separate step. It must follow the OSM [Import Guidelines](https://wiki.openstreetmap.org/wiki/Import/Guidelines), which require community discussion first. Until that happens, keep OpenBeta records separate and mark them with their source.
+4. **Licensing consequence:** our merged route database contains OSM data, so it is an ODbL derivative database. It **must stay ODbL** and show attribution ("© OpenStreetMap contributors", "OpenBeta", plus photo authors and licenses). User-uploaded topo photos go to Commons under CC BY-SA 4.0, or stay in our storage under a license the user picks when uploading.
+5. **Write-back, as openclimbing.org does it:** route edits are sent to OSM through the user's own OSM account, using OAuth 2. Photos are uploaded to Wikimedia Commons. Paths are saved as `wikimedia_commons:path`. Users without an OSM account can save edits locally or privately and publish them later.
+6. **Provenance on every record:** source, source ID, license, last sync time, and whether it has local edits.
+7. **Offline base maps:** the OSM tile usage policy **forbids bulk or offline downloads from `tile.openstreetmap.org`**. Offline maps therefore need self-hosted vector tiles, for example Protomaps/PMTiles extracts per region, or a tile provider whose terms allow offline caching.
+
+---
+
+## 3. Features
+
+Priority tiers: **MVP** is the first Android release, **v1** is the public release with iOS, and **Later** is a backlog.
+
+### 3.1 Browse and discover
+
+| # | Feature | Tier |
+|---|---|---|
+| B1 | Area hierarchy: Country → Area → Crag → Sector → Route (plus boulders and problems) | MVP |
+| B2 | Map view of crags and sectors, with offline vector tiles for downloaded regions | MVP |
+| B3 | Route detail: name, grade (original system plus your preferred one), type, length, bolts/gear, pitches, description, FA, source and license | MVP |
+| B4 | Search by name, plus filters for grade range, type, sector and "has topo"; all of it works offline | MVP |
+| B5 | Grade conversion between UIAA, French, YDS, British, Font, Hueco and others | MVP |
+| B6 | "Near me": crags sorted by distance using GPS (works offline) | v1 |
+| B7 | Crag info: rock type, aspect, sun/shade, season, access notes, seasonal closures (for example bird nesting) | v1 |
+| B8 | Weather forecast per crag (when online) | Later |
+
+### 3.2 Offline
+
+| # | Feature | Tier |
+|---|---|---|
+| O1 | Download a crag or area: routes, topo photos (in a size that fits the device), path overlays and map tiles | MVP |
+| O2 | Show download size before downloading; a storage manager to list and delete downloads | MVP |
+| O3 | Background update of downloaded areas using deltas (changed records only) | v1 |
+| O4 | Full app use with no network: browse, search, topos, logbook, drawing | MVP |
+| O5 | Outbox for offline edits that syncs automatically when the phone is back online | MVP |
+| O6 | Approach info: parking and crag coordinates, approach description and an optional GPX track; "Navigate" opens the system map app | v1 |
+
+### 3.3 Topos and drawing on the phone
+
+| # | Feature | Tier |
+|---|---|---|
+| T1 | Topo viewer: photo with vector route lines, pinch-zoom, tap a line to open the route, highlight one route | MVP |
+| T2 | Take a photo or pick one from the gallery; it is resized and compressed on the device (Rust/WASM) before saving or uploading | MVP |
+| T3 | **Draw a route line with your finger:** add, move and delete points, and smooth the line into a curve | MVP |
+| T4 | Markers on the line: bolt, anchor/belay, piton, crux, start, top. These map to the point suffixes used by openclimbing's path format (check the exact suffix letters against the OsmAPP source) | MVP |
+| T5 | Magnifier/loupe under the finger for precise placement; undo/redo | MVP |
+| T6 | Several routes on one photo, numbered labels, line colors by grade | MVP |
+| T7 | Import and export `wikimedia_commons:path` so topos work with OSM and openclimbing | MVP |
+| T8 | Publish the topo: upload the photo to Wikimedia Commons and save the path to OSM through the user's accounts | v1 |
+| T9 | Multi-pitch topos: belay stations and pitch segments, each with its own grade | v1 |
+| T10 | Private sketches: personal beta marks on a topo (hand/foot holds, notes) that are never published | v1 |
+
+### 3.4 Personal logbook and beta
+
+| # | Feature | Tier |
+|---|---|---|
+| L1 | Tick a route: date, style (onsight, flash, redpoint, top-rope, attempt), partner, notes | MVP |
+| L2 | Project list and wishlist | MVP |
+| L3 | Private beta notes per route (the "beta bank") | MVP |
+| L4 | Stats: grade pyramid, ticks over time, crags visited | v1 |
+| L5 | Import your own logbook from theCrag (logbook API) or a Vertical-Life/8a export | Later |
+| L6 | Export your logbook as CSV or JSON | v1 |
+
+### 3.5 Community and contribution
+
+| # | Feature | Tier |
+|---|---|---|
+| C1 | Accounts: email or OAuth login; optional linking of OSM and Wikimedia accounts | MVP |
+| C2 | Suggest corrections to routes and crags (grade, name, bolts, description) | v1 |
+| C3 | Add new routes, crags and sectors | v1 |
+| C4 | Community grade and quality votes (stored in our database, not in OSM) | v1 |
+| C5 | Conditions reports ("wet", "nest closure", "loose block on P2"), each with a timestamp | Later |
+| C6 | Moderation: report content, review queue, edit history and revert | v1 |
+| C7 | Follow friends and share ticks | Later |
+
+### 3.6 Settings and accessibility
+
+| # | Feature | Tier |
+|---|---|---|
+| S1 | Preferred grade system per discipline; metric or imperial units | MVP |
+| S2 | Dark mode and a high-contrast "crag mode" for bright sunlight | MVP |
+| S3 | Languages (i18n), starting with English | v1 |
+
+---
+
+## 4. Architecture overview
+
+```
+┌──────────────────────── Phone (Capacitor) ────────────────────────┐
+│ Angular UI (components, routing, topo editor canvas)              │
+│   │                                                               │
+│   ├── Rust core → WASM (`beta-core` crate)                        │
+│   │     • domain model + validation                               │
+│   │     • grade parsing/conversion                                │
+│   │     • topo path geometry (smoothing, hit-testing,             │
+│   │       wikimedia_commons:path encode/decode)                   │
+│   │     • image resize/compress                                   │
+│   │     • offline search index                                    │
+│   │     • sync engine (outbox, delta merge, conflict resolution)  │
+│   │                                                               │
+│   └── Local storage: SQLite (Capacitor plugin) + filesystem       │
+│        for images and PMTiles                                     │
+└───────────────────────────────┬───────────────────────────────────┘
+                                │ HTTPS (REST/GraphQL), delta sync
+┌───────────────────────────────┴───────────────────────────────────┐
+│ Backend (Rust, e.g. Axum) + PostgreSQL/PostGIS + object storage   │
+│   • shares the `beta-core` crate (same validation & grade logic)  │
+│   • ingest workers: OSM (Overpass/extracts), OpenBeta (Parquet)   │
+│   • builds region "packs" (data + resized images + tiles)         │
+│   • user data: accounts, ticks, private beta, votes, moderation   │
+│   • publishing proxy: OSM API, Wikimedia Commons API (OAuth 2)    │
+└───────────────────────────────────────────────────────────────────┘
+```
+
+Splitting the work between Angular and WASM: Angular handles all UI and drawing interaction. Rust/WASM holds the logic that must be identical on the phone and on the server, plus the CPU-heavy work (images, search, sync).
+
+## 5. Core data model (sketch)
+
+```
+Area        { id, parent_id?, name, kind: country|region|area|crag|sector,
+              geometry (point|polygon), description, access_notes,
+              rock_type?, aspect?, source, source_id, license, updated_at }
+Route       { id, area_id, name, discipline: sport|trad|boulder|mixed|aid|alpine,
+              grades: { system -> value }, length_m?, bolts?, pitches[],
+              fa?, description, source, source_id, license, updated_at }
+Pitch       { index, grade, length_m?, bolts?, description }
+Photo       { id, area_id, commons_file?, local_uri?, width, height,
+              author, license, revision_id? }
+TopoLine    { id, photo_id, route_id, points: [ {x:0..1, y:0..1, marker?} ],
+              pitch_index? }
+Tick        { id, user_id, route_id, date, style, partner?, notes, private }
+BetaNote    { id, user_id, route_id, text, sketch?, private=true }
+Edit        { id, user_id, entity, diff, status: local|pending|published|rejected,
+              target: beta-bank|osm|commons }
+```
+
+`TopoLine.points` maps without loss to `wikimedia_commons:path`. Keep `Photo.revision_id` so that lines can be pinned to a specific image version (see the OSM RFC in §2.1).
+
+## 6. Open questions
+
+1. **Camptocamp**: confirm the license and API terms, then decide whether to use it for alpine and multi-pitch routes in Europe.
+2. **cruxle.org / RockTopo**: confirm the exact CC variants and whether bulk import is acceptable to them.
+3. **OSM write-back by default?** Should edits go straight to OSM (as on openclimbing), or be reviewed in Beta Bank first? Direct edits are more open; review first is safer for data quality.
+4. **Non-OSM users:** what is published, and where, for users who don't want OSM or Wikimedia accounts? One option is the Beta Bank database under ODbL, with the photo license chosen at upload.
+5. **Launch region:** pick one well-mapped region (for example Czech sandstone, where OSM is rich, or a US area via OpenBeta) to tune the MVP on.
+6. **Offline map tiles:** self-host PMTiles or use a commercial provider whose terms allow offline caching.
+
+## 7. Sources
+
+- openclimbing.org source repo: https://github.com/zbycz/openclimbing
+- OSM Wiki, openclimbing.org: https://wiki.openstreetmap.org/wiki/Openclimbing.org
+- OSM Wiki, Climbing tagging: https://wiki.openstreetmap.org/wiki/Climbing
+- OSM Wiki, Climbing/Grading: https://wiki.openstreetmap.org/wiki/Climbing/Grading
+- OSM Wiki, OsmAPP: https://wiki.openstreetmap.org/wiki/OsmAPP
+- OSM forum, RFC on mapping routes using images: https://community.openstreetmap.org/t/rfc-mapping-climbing-routes-using-images/135215
+- Story behind openclimbing.org: https://medium.com/@jvaclavik/story-behind-openclimbing-org-ab448939c6ac
+- OpenBeta GraphQL API: https://github.com/OpenBeta/openbeta-graphql
+- OpenBeta climbing-data: https://github.com/OpenBeta/climbing-data
+- OpenBeta Parquet exports: https://github.com/OpenBeta/parquet-exporter/releases
+- OpenBeta technical overview: https://docs.openbeta.io/introduction/overview
+- OpenBeta FAQ (licensing): https://docs.openbeta.io/faq
+- OpenBeta 2026 meetup / status: https://openbeta.substack.com/p/openbeta-volunteer-meetup-january
+- OpenBeta vs Mountain Project vs theCrag: https://openbeta.substack.com/p/openbeta-vs-mountainproject-vs-thecrag
+- EFF on the Mountain Project / OpenBeta dispute: https://www.eff.org/deeplinks/2021/03/free-climbing-rock-climbers-open-data-project-threatened-bogus-copyright-claims
+- theCrag API terms: https://www.thecrag.com/en/article/api
+- theCrag logbook read API: https://www.thecrag.com/en/article/logbookreadapi
+- cruxle.org: https://cruxle.org/en/miroutes/about/
+- RockTopo: http://rocktopo.org/index.php/en/about
+- UKClimbing logbook: https://www.ukclimbing.com/logbook
