@@ -22,3 +22,52 @@ rustc-ice-*.txt
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
+
+# Angular / Node
+node_modules/
+/dist/
+/out-tsc/
+/bazel-out/
+.angular/
+.sass-cache/
+/connect.lock
+/coverage/
+/libpeerconnection.log
+/typings/
+/tmp/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+testem.log
+.npm/
+.pnpm-store/
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+*.tsbuildinfo
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# WebAssembly (wasm-pack / wasm-bindgen)
+pkg/
+wasm-pack.log
+*.wasm.map
+
+# Editors / OS
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.history/
+*.swp
+*~
+.DS_Store
+Thumbs.db
