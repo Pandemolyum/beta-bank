@@ -1,6 +1,8 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2026-12-10
+> Status: draft · Last updated: 2026-12-11
+>
+> Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
 ## 1. Vision
 
@@ -99,10 +101,10 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 | T1 | Topo viewer: photo with vector route lines, pinch-zoom, tap a line to open the route, highlight one route | MVP |
 | T2 | Take a photo or pick one from the gallery; it is resized and compressed on the device (Rust/WASM) before saving or uploading | MVP |
 | T3 | **Draw a route line with your finger:** add, move and delete points, and smooth the line into a curve | MVP |
-| T4 | Markers on the line: bolt, anchor/belay, piton, crux, start, top. These map to the point suffixes used by openclimbing's path format (check the exact suffix letters against the OsmAPP source) | MVP |
+| T4 | Markers on the line: bolt, anchor/belay, piton, crux, start, top. These map to the point suffixes used by openclimbing's path format (check the exact suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source) | MVP |
 | T5 | Magnifier/loupe under the finger for precise placement; undo/redo | MVP |
 | T6 | Several routes on one photo, numbered labels, line colors by grade | MVP |
-| T7 | Import and export `wikimedia_commons:path` so topos work with OSM and openclimbing | MVP |
+| T7 | Import and export [`wikimedia_commons:path`](#21-usable-open-sources) so topos work with OSM and openclimbing | MVP |
 | T8 | Publish the topo: upload the photo to Wikimedia Commons and save the path to OSM through the user's accounts | v1 |
 | T9 | Multi-pitch topos: belay stations and pitch segments, each with its own grade | v1 |
 | T10 | Private sketches: personal beta marks on a topo (hand/foot holds, notes) that are never published | v1 |
@@ -169,6 +171,8 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 └───────────────────────────────────────────────────────────────────┘
 ```
 
+Planned repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`.
+
 Splitting the work between Angular and WASM: Angular handles all UI and drawing interaction. Rust/WASM holds the logic that must be identical on the phone and on the server, plus the CPU-heavy work (images, search, sync).
 
 ## 5. Core data model (sketch)
@@ -191,16 +195,16 @@ Edit        { id, user_id, entity, diff, status: local|pending|published|rejecte
               target: beta-bank|osm|commons }
 ```
 
-`TopoLine.points` maps without loss to `wikimedia_commons:path`. Keep `Photo.revision_id` so that lines can be pinned to a specific image version (see the OSM RFC in §2.1).
+`TopoLine.points` maps without loss to `wikimedia_commons:path`. Keep `Photo.revision_id` so that lines can be pinned to a specific image version (see the OSM RFC in [§2.1](#21-usable-open-sources)).
 
 ## 6. Open questions
 
 1. **Camptocamp**: confirm the license and API terms, then decide whether to use it for alpine and multi-pitch routes in Europe.
 2. **cruxle.org / RockTopo**: confirm the exact CC variants and whether bulk import is acceptable to them.
-3. **OSM write-back by default?** Should edits go straight to OSM (as on openclimbing), or be reviewed in Beta Bank first? Direct edits are more open; review first is safer for data quality.
+3. **OSM write-back by default?** (see [§2.3](#23-data-strategy), point 5) Should edits go straight to OSM (as on openclimbing), or be reviewed in Beta Bank first? Direct edits are more open; review first is safer for data quality.
 4. **Non-OSM users:** what is published, and where, for users who don't want OSM or Wikimedia accounts? One option is the Beta Bank database under ODbL, with the photo license chosen at upload.
 5. **Launch region:** pick one well-mapped region (for example Czech sandstone, where OSM is rich, or a US area via OpenBeta) to tune the MVP on.
-6. **Offline map tiles:** self-host PMTiles or use a commercial provider whose terms allow offline caching.
+6. **Offline map tiles** (see [§2.3](#23-data-strategy), point 7): self-host PMTiles or use a commercial provider whose terms allow offline caching.
 
 ## 7. Sources
 

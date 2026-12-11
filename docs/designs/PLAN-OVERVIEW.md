@@ -2,32 +2,32 @@
 
 > Status: draft · Last updated: 2026-12-11
 
-This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to that spec. It is only an overview: each phase will get its own concrete plan later.
+This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
 Each step builds on the ones before it, and every step leaves you with something you can run.
 
 ## Phase 0: Foundations (no user-facing features)
 
-1. **Repo skeleton.** Set up a Cargo workspace (`beta-core`, `backend`), an Angular app with Capacitor for Android, the wasm-pack build wired into Angular, and CI.
-2. **`beta-core` domain model.** Add the Area, Route, Pitch, Photo, TopoLine, Tick and BetaNote types (FEATURES.md §5), with provenance fields on every record (§2.3, point 6) and validation.
-3. **B5: Grade parsing and conversion** in `beta-core`. It's pure logic, easy to test, and almost everything else needs it.
-4. **T7 (codec only): `wikimedia_commons:path` encode/decode** in `beta-core`. Check the marker suffix letters against the OsmAPP source now (T4), so the data model is right from the start.
+1. **Repo skeleton.** Set up a Cargo workspace with `crates/beta-core` (shared logic, WASM + native), `crates/beta-server` (Axum API) and `crates/beta-ingest` (ingest workers), an Angular app with Capacitor for Android, the wasm-pack build wired into Angular, and CI.
+2. **`beta-core` domain model.** Add the Area, Route, Pitch, Photo, TopoLine, Tick and BetaNote types ([FEATURES.md §5](../FEATURES.md#5-core-data-model-sketch)), with provenance fields on every record ([§2.3](../FEATURES.md#23-data-strategy), point 6) and validation.
+3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core`. It's pure logic, easy to test, and almost everything else needs it.
+4. **[T7](../FEATURES.md#33-topos-and-drawing-on-the-phone) (codec only): `wikimedia_commons:path` encode/decode** in `beta-core`. Check the marker suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source now ([T4](../FEATURES.md#33-topos-and-drawing-on-the-phone)), so the data model is right from the start.
 
-> **Decision needed before step 5:** pick the launch region (open question 5). Everything after this point gets tuned against real data from it.
+> **Decision needed before step 5:** pick the launch region ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
 
 ## Phase 1: Read-only data path
 
-5. **OSM ingest worker.** Pull from Overpass or a Geofabrik extract for the launch region, map it onto the domain model, and store it in Postgres/PostGIS.
-6. **Backend read API.** Serve the area tree, routes and photos, with attribution and license in the responses.
+5. **OSM ingest worker** (`crates/beta-ingest`). Pull from Overpass or a Geofabrik extract for the launch region, map it onto the domain model, and store it in Postgres/PostGIS.
+6. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4).
 7. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only.
 8. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
 9. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route.
 
 ## Phase 2: Offline (the core promise)
 
-> **Decision needed before step 12:** how to serve offline map tiles (open question 6: self-hosted PMTiles or a provider).
+> **Decision needed before step 12:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
 
-10. **Region packs on the backend.** Bundle data, resized images and paths per crag or area.
+10. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area.
 11. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem.
 12. **B2 Map view** with offline vector tiles.
 13. **B4 Offline search and filters.** The search index lives in `beta-core`.
@@ -59,10 +59,10 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 6: v1 (public release, with iOS)
 
-28. **OpenBeta ingest** (Parquet), kept separate and marked with its source.
+28. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source.
 29. **O3 Delta updates** for downloaded areas
 30. **B6 Near me, B7 Crag info, O6 Approach info and navigation**
-31. **T8 Publish to Commons and OSM.** Decide open questions 3 and 4 first: whether edits go straight to OSM, and where non-OSM users' contributions go.
+31. **T8 Publish to Commons and OSM.** Decide [open questions 3 and 4](../FEATURES.md#6-open-questions) first: whether edits go straight to OSM, and where non-OSM users' contributions go.
 32. **C2 Corrections → C3 Add routes and crags → C6 Moderation.** Ship C6 together with C3, not after it.
 33. **C4 Grade and quality votes**
 34. **T9 Multi-pitch topos, T10 Private sketches**

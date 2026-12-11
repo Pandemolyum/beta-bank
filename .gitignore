@@ -71,3 +71,7 @@ wasm-pack.log
 *~
 .DS_Store
 Thumbs.db
+
+# Claude Code (personal)
+CLAUDE.local.md
+.claude/settings.local.json
