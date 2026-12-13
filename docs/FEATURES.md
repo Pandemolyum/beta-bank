@@ -1,6 +1,6 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2026-12-11
+> Status: draft · Last updated: 2026-12-13
 >
 > Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
@@ -18,6 +18,8 @@ Beta Bank is a mobile-first app for **outdoor** climbers. You can download areas
 | Platforms | Android first, then iOS. |
 | Stack | Angular UI, Rust compiled to WebAssembly for core logic, Rust backend. |
 | Data model | Follow openclimbing.org: OpenStreetMap for route data, Wikimedia Commons for topo photos. |
+| Launch region | North America first. The app stays usable in other regions. |
+| OSM write-back | Edits are reviewed in Beta Bank before they are sent to OSM (see [§2.3](#23-data-strategy), point 5). |
 
 ### Platform delivery
 
@@ -60,7 +62,7 @@ Researched on 2026-12-10. Licenses and API access change over time, so **check e
 3. **OpenBeta fills coverage gaps,** mainly in North America. Because its data is CC0, it can be merged into an ODbL database without conflict.
    - Pushing OpenBeta data *into OSM* is a separate step. It must follow the OSM [Import Guidelines](https://wiki.openstreetmap.org/wiki/Import/Guidelines), which require community discussion first. Until that happens, keep OpenBeta records separate and mark them with their source.
 4. **Licensing consequence:** our merged route database contains OSM data, so it is an ODbL derivative database. It **must stay ODbL** and show attribution ("© OpenStreetMap contributors", "OpenBeta", plus photo authors and licenses). User-uploaded topo photos go to Commons under CC BY-SA 4.0, or stay in our storage under a license the user picks when uploading.
-5. **Write-back, as openclimbing.org does it:** route edits are sent to OSM through the user's own OSM account, using OAuth 2. Photos are uploaded to Wikimedia Commons. Paths are saved as `wikimedia_commons:path`. Users without an OSM account can save edits locally or privately and publish them later.
+5. **Write-back, as openclimbing.org does it:** route edits are sent to OSM through the user's own OSM account, using OAuth 2. Unlike openclimbing.org, edits are first reviewed in Beta Bank. Who reviews them is not decided yet ([open question 3](#6-open-questions)). Photos are uploaded to Wikimedia Commons. Paths are saved as `wikimedia_commons:path`. Users without an OSM account can save edits locally or privately and publish them later.
 6. **Provenance on every record:** source, source ID, license, last sync time, and whether it has local edits.
 7. **Offline base maps:** the OSM tile usage policy **forbids bulk or offline downloads from `tile.openstreetmap.org`**. Offline maps therefore need self-hosted vector tiles, for example Protomaps/PMTiles extracts per region, or a tile provider whose terms allow offline caching.
 
@@ -178,13 +180,18 @@ Splitting the work between Angular and WASM: Angular handles all UI and drawing 
 ## 5. Core data model (sketch)
 
 ```
+SourceEntry { id, source: osm|openbeta|commons|user, source_id,
+              element_type?: node|way|relation, version?, original data (untouched),
+              license, last_synced_at }
 Area        { id, parent_id?, name, kind: country|region|area|crag|sector,
               geometry (point|polygon), description, access_notes,
-              rock_type?, aspect?, source, source_id, license, updated_at }
+              rock_type?, aspect?, source_entries[], updated_at }
 Route       { id, area_id, name, discipline: sport|trad|boulder|mixed|aid|alpine,
-              grades: { system -> value }, length_m?, bolts?, pitches[],
-              fa?, description, source, source_id, license, updated_at }
-Pitch       { index, grade, length_m?, bolts?, description }
+              grades: { system -> Grade }, length?: Length, bolts?, pitches[],
+              safety?, fa?, description, source_entries[], updated_at }
+Pitch       { index, grade?: Grade, length?: Length, bolts?, description }
+Grade       { original text, low, high, uncertain } or unreadable
+Length      { original text, low_m, high_m, approximate } or unreadable
 Photo       { id, area_id, commons_file?, local_uri?, width, height,
               author, license, revision_id? }
 TopoLine    { id, photo_id, route_id, points: [ {x:0..1, y:0..1, marker?} ],
@@ -195,15 +202,23 @@ Edit        { id, user_id, entity, diff, status: local|pending|published|rejecte
               target: beta-bank|osm|commons }
 ```
 
+Rules for these types (decided 2026-12-13):
+
+- **Our own IDs.** `Route.id` is separate from the OSM ID, so ticks and notes survive when a mapper replaces an OSM object.
+- **One SourceEntry per source object.** Records point to it. A route can point to several, for example one from OSM and one from OpenBeta.
+- **Original data is the authority.** `Grade` and `Length` are computed from it on demand and are never written back to OSM.
+- **Grade filters.** A route matches when any part of its grade range is inside the filter. Routes with a missing or unreadable grade, or a wide span such as "3a to 6c", go into a separate "unclear grades" list with a count.
+- Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
+
 `TopoLine.points` maps without loss to `wikimedia_commons:path`. Keep `Photo.revision_id` so that lines can be pinned to a specific image version (see the OSM RFC in [§2.1](#21-usable-open-sources)).
 
 ## 6. Open questions
 
 1. **Camptocamp**: confirm the license and API terms, then decide whether to use it for alpine and multi-pitch routes in Europe.
 2. **cruxle.org / RockTopo**: confirm the exact CC variants and whether bulk import is acceptable to them.
-3. **OSM write-back by default?** (see [§2.3](#23-data-strategy), point 5) Should edits go straight to OSM (as on openclimbing), or be reviewed in Beta Bank first? Direct edits are more open; review first is safer for data quality.
+3. **Who reviews OSM edits?** (see [§2.3](#23-data-strategy), point 5) Decided 2026-12-13: edits are reviewed in Beta Bank before going to OSM. Still open: who reviews them (the author, other users or moderators).
 4. **Non-OSM users:** what is published, and where, for users who don't want OSM or Wikimedia accounts? One option is the Beta Bank database under ODbL, with the photo license chosen at upload.
-5. **Launch region:** pick one well-mapped region (for example Czech sandstone, where OSM is rich, or a US area via OpenBeta) to tune the MVP on.
+5. **Test area:** Decided 2026-12-13: the app launches in North America first. Still open: which well-mapped area there to tune the MVP on.
 6. **Offline map tiles** (see [§2.3](#23-data-strategy), point 7): self-host PMTiles or use a commercial provider whose terms allow offline caching.
 
 ## 7. Sources

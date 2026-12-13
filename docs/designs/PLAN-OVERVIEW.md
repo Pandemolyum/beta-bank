@@ -1,6 +1,6 @@
 # Beta Bank — Plan Overview
 
-> Status: draft · Last updated: 2026-12-11
+> Status: draft · Last updated: 2026-12-13
 
 This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
@@ -8,61 +8,61 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 0: Foundations (no user-facing features)
 
-1. **Repo skeleton.** Set up a Cargo workspace with `crates/beta-core` (shared logic, WASM + native), `crates/beta-server` (Axum API) and `crates/beta-ingest` (ingest workers), an Angular app with Capacitor for Android, the wasm-pack build wired into Angular, and CI.
-2. **`beta-core` domain model.** Add the Area, Route, Pitch, Photo, TopoLine, Tick and BetaNote types ([FEATURES.md §5](../FEATURES.md#5-core-data-model-sketch)), with provenance fields on every record ([§2.3](../FEATURES.md#23-data-strategy), point 6) and validation.
-3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core`. It's pure logic, easy to test, and almost everything else needs it.
+1. **Repo skeleton.** Set up a Cargo workspace with `crates/beta-core` (shared logic, WASM + native), `crates/beta-server` (Axum API) and `crates/beta-ingest` (ingest workers), an Angular app with Capacitor for Android, the wasm-pack build wired into Angular, and CI on GitHub Actions: Rust, WASM and Angular builds and tests, plus an Android debug APK. Check once by hand that a `beta-core` value shows on an Android emulator.
+2. **`beta-core` domain model.** Add the SourceEntry, Area, Route, Pitch, Photo and TopoLine types ([FEATURES.md §5](../FEATURES.md#5-core-data-model-sketch)), with provenance for every record ([§2.3](../FEATURES.md#23-data-strategy), point 6). Parse lengths and other tag values from the original text. A value that can't be parsed never rejects the record.
+3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core`. Almost everything else needs it. Write our own table after comparing existing ones and checking their licenses. Start with YDS and Hueco (V-scale), then French, Font and UIAA. British grades show as text only for now.
 4. **[T7](../FEATURES.md#33-topos-and-drawing-on-the-phone) (codec only): `wikimedia_commons:path` encode/decode** in `beta-core`. Check the marker suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source now ([T4](../FEATURES.md#33-topos-and-drawing-on-the-phone)), so the data model is right from the start.
 
-> **Decision needed before step 5:** pick the launch region ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
+> **Decision needed before step 5:** the launch region is North America; pick the area there to test on ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
 
 ## Phase 1: Read-only data path
 
 5. **OSM ingest worker** (`crates/beta-ingest`). Pull from Overpass or a Geofabrik extract for the launch region, map it onto the domain model, and store it in Postgres/PostGIS.
-6. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4).
-7. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only.
-8. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
-9. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route.
+6. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source. Decide how to handle routes that exist in both OSM and OpenBeta.
+7. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4).
+8. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only.
+9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
+10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route.
 
 ## Phase 2: Offline (the core promise)
 
-> **Decision needed before step 12:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
+> **Decision needed before step 13:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
 
-10. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area.
-11. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem.
-12. **B2 Map view** with offline vector tiles.
-13. **B4 Offline search and filters.** The search index lives in `beta-core`.
-14. **O4 Full offline audit.** Go through every screen above in airplane mode and make sure it all works.
+11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area.
+12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem.
+13. **B2 Map view** with offline vector tiles.
+14. **B4 Offline search and filters.** The search index lives in `beta-core`.
+15. **O4 Full offline audit.** Go through every screen above in airplane mode and make sure it all works.
 
 ## Phase 3: Personal logbook (local-first, no account yet)
 
-15. **L1 Ticks**
-16. **L2 Projects and wishlist**
-17. **L3 Private beta notes**
+16. **L1 Ticks.** Add the Tick type here.
+17. **L2 Projects and wishlist**
+18. **L3 Private beta notes.** Add the BetaNote type here.
 
 ## Phase 4: Drawing topos on the phone (the main differentiator)
 
-18. **T2 Camera and gallery capture,** with resize and compress in WASM.
-19. **T3 Finger drawing:** add, move and delete points, and smooth the line into a curve. Hit-testing and smoothing go in `beta-core`.
-20. **T5 Loupe and undo/redo**
-21. **T4 Markers** (bolt, anchor, crux and so on)
-22. **T6 Several routes per photo, numbered labels, colors by grade**
-23. **T7 Export** to path strings, so drawn topos can be published (T8, step 31).
+19. **T2 Camera and gallery capture,** with resize and compress in WASM.
+20. **T3 Finger drawing:** add, move and delete points, and smooth the line into a curve. Hit-testing and smoothing go in `beta-core`.
+21. **T5 Loupe and undo/redo**
+22. **T4 Markers** (bolt, anchor, crux and so on)
+23. **T6 Several routes per photo, numbered labels, colors by grade**
+24. **T7 Export** to path strings, so drawn topos can be published (T8, step 31).
 
 ## Phase 5: Accounts and sync (completes the MVP)
 
-24. **C1 Accounts** (email or OAuth). Linking OSM and Wikimedia accounts can come later, in step 31.
-25. **Server-side storage for user data.** Ticks, beta notes and drafted topos move from local-only to synced.
-26. **O5 Outbox and sync engine** in `beta-core`, with conflict resolution.
-27. **S2 Dark mode and crag mode**
+25. **C1 Accounts** (email or OAuth). Linking OSM and Wikimedia accounts can come later, in step 31.
+26. **Server-side storage for user data.** Ticks, beta notes and drafted topos move from local-only to synced.
+27. **O5 Outbox and sync engine** in `beta-core`, with conflict resolution. Add the Edit type here.
+28. **S2 Dark mode and crag mode**
 
 **➡️ MVP: first Android release.**
 
 ## Phase 6: v1 (public release, with iOS)
 
-28. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source.
 29. **O3 Delta updates** for downloaded areas
 30. **B6 Near me, B7 Crag info, O6 Approach info and navigation**
-31. **T8 Publish to Commons and OSM.** Decide [open questions 3 and 4](../FEATURES.md#6-open-questions) first: whether edits go straight to OSM, and where non-OSM users' contributions go.
+31. **T8 Publish to Commons and OSM.** Decide [open questions 3 and 4](../FEATURES.md#6-open-questions) first: who reviews edits before they go to OSM, and where non-OSM users' contributions go.
 32. **C2 Corrections → C3 Add routes and crags → C6 Moderation.** Ship C6 together with C3, not after it.
 33. **C4 Grade and quality votes**
 34. **T9 Multi-pitch topos, T10 Private sketches**
@@ -79,3 +79,4 @@ B8 weather forecast, C5 conditions reports, C7 friends, and L5 logbook import fr
 - **Logbook comes before accounts.** L1–L3 work locally first, so they aren't blocked on backend auth work. Sync is added afterwards.
 - **Topo viewing comes long before drawing.** The viewer and the path codec make sure our format matches openclimbing before we build an editor on top of it.
 - **Offline comes right after the first read-only screens.** It's the core promise, and it affects how storage is built. Adding it late would mean rewriting the data layer.
+- **OpenBeta comes in right after OSM.** The app launches in North America, where OpenBeta has about 208,000 climbs and OSM has about 8,000 routes (checked 2026-12-13).
