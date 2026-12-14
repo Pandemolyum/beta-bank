@@ -1,0 +1,21 @@
+---
+paths:
+  - "crates/beta-ingest/**"
+  - "crates/beta-server/**"
+  - "**/*import*"
+  - "**/*ingest*"
+  - "**/*publish*"
+  - "**/*attribution*"
+---
+
+# Data sourcing and licensing
+
+Hard rules (see `docs/FEATURES.md` §2):
+
+- **Provenance on every record:** `source`, `source_id`, `license`, last sync time, has-local-edits flag. Never drop these when transforming or merging.
+- **Merged route DB is an ODbL derivative** and stays ODbL. Attribution: "© OpenStreetMap contributors", "OpenBeta", plus photo author and license per photo.
+- **OpenBeta (CC0)** may be merged into our DB, but those records stay source-tagged and are never pushed into OSM automatically (OSM Import Guidelines require community discussion first).
+- **Banned as data sources:** Mountain Project (no scraping, no imports), theCrag bulk data (NC + negotiated API), UKClimbing, 27crags, Vertical-Life/8a. Importing a *user's own* logbook export from theCrag/Vertical-Life is allowed.
+- **Unverified licenses:** Camptocamp, cruxle.org, RockTopo. Don't write importers until the license is confirmed and recorded in FEATURES.md (use `/check-source-license`).
+- **Map tiles:** never fetch from `tile.openstreetmap.org` (bulk/offline download is forbidden). Use raw OSM extracts (e.g. Geofabrik), pre-built vector tile packages (e.g. Protomaps/PMTiles), or our self-hosted tile server on the home server.
+- **Write-back** to OSM and Wikimedia Commons goes through the *user's own* account via OAuth 2, never a shared service account.

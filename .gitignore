@@ -57,6 +57,7 @@ testem.log
 
 # WebAssembly (wasm-pack / wasm-bindgen)
 pkg/
+/app/src/wasm/
 wasm-pack.log
 *.wasm.map
 
@@ -71,3 +72,7 @@ wasm-pack.log
 *~
 .DS_Store
 Thumbs.db
+
+# Claude Code (personal)
+CLAUDE.local.md
+.claude/settings.local.json

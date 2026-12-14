@@ -1,0 +1,11 @@
+[package]
+name = "beta-ingest"
+description = "Beta Bank ingest workers (stub)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+beta-core = { path = "../beta-core" }

@@ -1,0 +1,27 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+
+const cargoToml = readFileSync(join(__dirname, '../../Cargo.toml'), 'utf8');
+const workspaceVersion = cargoToml.match(/^version = "(.+)"$/m)?.[1] ?? 'no version in Cargo.toml';
+
+test('shows the beta-core version and commit', async ({ page }) => {
+  await page.goto('/');
+
+  await expect(page.getByTestId('core-version')).toHaveText(workspaceVersion);
+  // Not compared with git, because the build may be older than the latest commit.
+  const commit = page.getByTestId('core-commit');
+  await expect(commit).not.toBeEmpty();
+  if (process.env['CI']) await expect(commit).not.toHaveText('unknown');
+  await expect(page.getByTestId('core-error')).toHaveCount(0);
+});
+
+test('shows an error instead of a blank screen when the .wasm file is blocked', async ({
+  page,
+}) => {
+  await page.route('**/*.wasm', (route) => route.abort());
+  await page.goto('/');
+
+  await expect(page.getByTestId('core-error')).not.toBeEmpty();
+  await expect(page.getByTestId('core-version')).toHaveCount(0);
+});

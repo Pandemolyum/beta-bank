@@ -1,0 +1,16 @@
+<main>
+  <h1>Beta Bank</h1>
+  @let state = core();
+  @if (state.status === 'ready') {
+    <p>
+      beta-core <span data-testid="core-version">{{ state.version }}</span>
+    </p>
+    <p>
+      Commit <span data-testid="core-commit">{{ state.commit }}</span>
+    </p>
+  } @else {
+    <p role="alert">
+      Could not load beta-core: <span data-testid="core-error">{{ state.message }}</span>
+    </p>
+  }
+</main>

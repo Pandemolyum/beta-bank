@@ -1,0 +1,56 @@
+{
+  "name": "app",
+  "version": "0.0.0",
+  "scripts": {
+    "setup": "npm ci && playwright install --only-shell chromium && npm run wasm",
+    "wasm": "node scripts/build-wasm.mjs",
+    "prebuild": "npm run wasm",
+    "build": "ng build",
+    "prestart": "npm run wasm",
+    "start": "ng serve",
+    "pretest": "npm run wasm",
+    "test": "ng test --watch=false",
+    "test:wasm": "node --test wasm-tests",
+    "test:e2e": "playwright test",
+    "lint": "eslint . && prettier --check .",
+    "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo clippy -p beta-core --target wasm32-unknown-unknown --locked -- -D warnings && cargo test --workspace --locked",
+    "android:apk": "cap sync android && cd android && ./gradlew assembleDebug",
+    "android:run": "cap run android"
+  },
+  "config": {
+    "wasmPackVersion": "0.15.1"
+  },
+  "engines": {
+    "node": "26.x"
+  },
+  "private": true,
+  "packageManager": "npm@11.21.3",
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@capacitor/android": "~9.2.0",
+    "@capacitor/core": "~9.2.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.1",
+    "@angular/cli": "^22.3.1",
+    "@angular/compiler-cli": "^22.3.0",
+    "@capacitor/cli": "~9.2.0",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "~1.66.0",
+    "angular-eslint": "22.8.0",
+    "eslint": "^10.14.0",
+    "jsdom": "^31.0.0",
+    "prettier": "^3.8.1",
+    "sirv-cli": "~3.0.1",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "8.72.2",
+    "vitest": "^5.0.0"
+  }
+}
