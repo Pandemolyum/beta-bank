@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Beta Bank</string>
+    <string name="title_activity_main">Beta Bank</string>
+    <string name="package_name">dev.local.betabank</string>
+    <string name="custom_url_scheme">dev.local.betabank</string>
+</resources>
