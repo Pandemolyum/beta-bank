@@ -13,7 +13,7 @@ Each step builds on the ones before it, and every step leaves you with something
 3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core`. Almost everything else needs it. Write our own table after comparing existing ones and checking their licenses. Start with YDS and Hueco (V-scale), then French, Font and UIAA. British grades show as text only for now.
 4. **[T7](../FEATURES.md#33-topos-and-drawing-on-the-phone) (codec only): `wikimedia_commons:path` encode/decode** in `beta-core`. Check the marker suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source now ([T4](../FEATURES.md#33-topos-and-drawing-on-the-phone)), so the data model is right from the start.
 
-> **Decision needed before step 5:** the launch region is North America; pick the area there to test on ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
+> **Decided 2026-12-14:** the test area is Red River Gorge, Kentucky ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
 
 > **Not tied to a step** ([details](phase-0a-skeleton-wasm-ci.md#open-questions)):
 >

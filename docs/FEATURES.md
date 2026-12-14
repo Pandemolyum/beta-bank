@@ -208,6 +208,7 @@ Rules for these types (decided 2026-12-13):
 - **One SourceEntry per source object.** Records point to it. A route can point to several, for example one from OSM and one from OpenBeta.
 - **Original data is the authority.** `Grade` and `Length` are computed from it on demand and are never written back to OSM.
 - **Grade filters.** A route matches when any part of its grade range is inside the filter. Routes with a missing or unreadable grade, or a wide span such as "3a to 6c", go into a separate "unclear grades" list with a count.
+- **Trust in critical values** (decided 2026-12-14). Route length and anchor type show how far they can be trusted: unconfirmed (red, with a danger icon), confirmed by 5 users (warning sign), or confirmed by an admin (no warning). Unknown is its own state. A user's confirmation counts as soon as they report that the value is correct. A value reported as wrong goes back to red until a person has reviewed the report. AI may assist the reviewer but never decides. The code for this comes with the feature that collects confirmations ([open question 7](#6-open-questions)).
 - Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
 
 `TopoLine.points` maps without loss to `wikimedia_commons:path`. Keep `Photo.revision_id` so that lines can be pinned to a specific image version (see the OSM RFC in [§2.1](#21-usable-open-sources)).
@@ -218,8 +219,9 @@ Rules for these types (decided 2026-12-13):
 2. **cruxle.org / RockTopo**: confirm the exact CC variants and whether bulk import is acceptable to them.
 3. **Who reviews OSM edits?** (see [§2.3](#23-data-strategy), point 5) Decided 2026-12-13: edits are reviewed in Beta Bank before going to OSM. Still open: who reviews them (the author, other users or moderators).
 4. **Non-OSM users:** what is published, and where, for users who don't want OSM or Wikimedia accounts? One option is the Beta Bank database under ODbL, with the photo license chosen at upload.
-5. **Test area:** Decided 2026-12-13: the app launches in North America first. Still open: which well-mapped area there to tune the MVP on.
+5. **Test area:** Decided 2026-12-13: the app launches in North America first. Decided 2026-12-14: the test area is Red River Gorge, Kentucky.
 6. **Offline map tiles** (see [§2.3](#23-data-strategy), point 7): self-host PMTiles or use a commercial provider whose terms allow offline caching.
+7. **Confirming lengths and anchors** (see the trust rule in [§5](#5-core-data-model-sketch)): which step lets users add and confirm them? [C2](#35-community-and-contribution) (corrections) comes after the MVP. Also open: what happens to a value and its confirmations after a review, and whether a length can be confirmed when its unit, or the part of the route it covers, is unclear.
 
 ## 7. Sources
 
