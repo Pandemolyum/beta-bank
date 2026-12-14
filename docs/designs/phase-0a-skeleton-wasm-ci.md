@@ -269,7 +269,7 @@ Running these checks does not stop a failed pull request from being merged. That
 | After a panic, state kept in `beta-core` is unusable | Not detected | This phase keeps no state. The first design that does must decide how to recover, for example by loading the package again. |
 | Pinned versions become outdated or insecure. CI actions pinned to a hash get no fixes by themselves. | Not detected | The README sets the rule: check for updates by hand at the start of each phase, then run CI and the emulator check. |
 | A build-time download is harmful: an npm install script, or a program that wasm-pack downloads | Not detected | Partly mitigated. Lockfiles and pinned versions fix what is downloaded, and the CI workflow has read-only access to the repo. We have not checked whether wasm-pack verifies its downloads. |
-| A debug APK from CI does not install over one built elsewhere, because debug signing keys are normally made per machine | Android refuses the installation. We have not tested this. | Uninstall the old app first, which deletes its data. Accepted while no test install holds real data. |
+| A debug APK from CI does not install over one built elsewhere, because debug signing keys are normally made per machine | Android refuses the installation (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`, seen on 2026-12-14). | Uninstall the old app first, which deletes its data. Accepted while no test install holds real data. |
 | A browser keeps an old `.wasm` file after a web deployment | Not detected | **Not handled.** See [Open Questions](#open-questions). The Android app should not be affected, because its files are inside the APK. |
 
 Scalability limits do not apply yet: this phase has no users, no data and no running server.

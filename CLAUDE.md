@@ -4,12 +4,35 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). It is in the **pre-code stage**: no source, build system or tests yet.
+Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works, but there are no features yet: the app shows one placeholder page.
 
+- [`README.md`](README.md): tools to install, all commands, and the manual Android check.
 - [`docs/FEATURES.md`](docs/FEATURES.md): the spec (vision, data sources and licensing, features by tier, architecture, data model, open questions). Read it before design decisions.
 - [`docs/designs/PLAN-OVERVIEW.md`](docs/designs/PLAN-OVERVIEW.md): the build order, by phase.
 
-When scaffolding code, add the real build, lint and test commands here (including how to run a single test).
+## Commands
+
+Run from `app/`. `build`, `start` and `test` rebuild the WASM package first; `npx ng ...` does not.
+
+| Command | What it does |
+|---|---|
+| `npm run setup` | First-time setup: npm packages, test browser, WASM package |
+| `npm run build` | WASM package, then the production web app |
+| `npm start` | WASM package, then the development server |
+| `npm run wasm` | WASM package only |
+| `npm run lint` | ESLint and Prettier for `app/` |
+| `npm run check:rust` | rustfmt, clippy (native and WASM) and native tests |
+| `npm test` | Angular unit tests |
+| `npm run test:wasm` | Calls the WASM package from Node |
+| `npm run test:e2e` | Checks the last production build in Chromium; run `npm run build` first |
+| `npm run android:apk` | Debug APK from the last production build |
+| `npm run android:run -- --target <id>` | Runs the last production build on a device |
+
+Run one test:
+
+- Rust: `cargo test -p beta-core <name>`
+- Angular: `npx ng test --watch=false --filter '<name>'`
+- WASM: `node --test --test-name-pattern '<name>' wasm-tests`
 
 ## Architecture in one paragraph
 
@@ -17,16 +40,17 @@ Angular UI wrapped with Capacitor (Android first), plus a shared Rust crate `bet
 
 ## Folder structure
 
-Items marked *(planned)* don't exist yet; create them in this shape.
-
 ```
 beta-bank/
-├── Cargo.toml              # (planned) workspace root
-├── crates/                 # (planned)
+├── README.md
+├── Cargo.toml              # workspace root
+├── rust-toolchain.toml     # pinned Rust version
+├── .github/workflows/      # CI
+├── crates/
 │   ├── beta-core/          # shared domain logic: built to WASM for the app and natively for the server
-│   ├── beta-server/        # Axum API, region packs, OSM/Commons publishing proxy
-│   └── beta-ingest/        # OSM (Overpass/Geofabrik) and OpenBeta (Parquet) ingest workers
-├── app/                    # (planned) Angular + Capacitor app; wasm-pack output goes to app/src/wasm/beta-core
+│   ├── beta-server/        # Axum API, region packs, OSM/Commons publishing proxy (stub until step 7)
+│   └── beta-ingest/        # OSM (Overpass/Geofabrik) and OpenBeta (Parquet) ingest workers (stub until steps 5 and 6)
+├── app/                    # Angular + Capacitor app; wasm-pack output goes to app/src/wasm/beta-core (generated, not in git)
 ├── docs/
 │   ├── FEATURES.md         # the spec
 │   └── designs/            # build plans (PLAN-OVERVIEW.md)

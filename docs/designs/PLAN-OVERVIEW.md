@@ -1,6 +1,6 @@
 # Beta Bank — Plan Overview
 
-> Status: draft · Last updated: 2026-12-13
+> Status: draft · Last updated: 2026-12-14
 
 This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
@@ -8,18 +8,25 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 0: Foundations (no user-facing features)
 
-1. **Repo skeleton.** Set up a Cargo workspace with `crates/beta-core` (shared logic, WASM + native), `crates/beta-server` (Axum API) and `crates/beta-ingest` (ingest workers), an Angular app with Capacitor for Android, the wasm-pack build wired into Angular, and CI on GitHub Actions: Rust, WASM and Angular builds and tests, plus an Android debug APK. Check once by hand that a `beta-core` value shows on an Android emulator.
+1. **Repo skeleton** ([design](phase-0a-skeleton-wasm-ci.md)). Set up a Cargo workspace with `crates/beta-core` (shared logic, WASM + native), `crates/beta-server` (Axum API) and `crates/beta-ingest` (ingest workers), both as stubs for now, an Angular app with Capacitor for Android, the wasm-pack build wired into Angular, and CI on GitHub Actions: Rust, WASM and Angular builds and tests, plus an Android debug APK. Check once by hand that a `beta-core` value shows on an Android emulator.
 2. **`beta-core` domain model.** Add the SourceEntry, Area, Route, Pitch, Photo and TopoLine types ([FEATURES.md §5](../FEATURES.md#5-core-data-model-sketch)), with provenance for every record ([§2.3](../FEATURES.md#23-data-strategy), point 6). Parse lengths and other tag values from the original text. A value that can't be parsed never rejects the record.
 3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core`. Almost everything else needs it. Write our own table after comparing existing ones and checking their licenses. Start with YDS and Hueco (V-scale), then French, Font and UIAA. British grades show as text only for now.
 4. **[T7](../FEATURES.md#33-topos-and-drawing-on-the-phone) (codec only): `wikimedia_commons:path` encode/decode** in `beta-core`. Check the marker suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source now ([T4](../FEATURES.md#33-topos-and-drawing-on-the-phone)), so the data model is right from the start.
 
 > **Decision needed before step 5:** the launch region is North America; pick the area there to test on ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
 
+> **Not tied to a step** ([details](phase-0a-skeleton-wasm-ci.md#open-questions)):
+>
+> - Before the first web deployment, stop browsers from keeping an old `.wasm` file.
+> - Before anyone keeps real data in a test install, choose the final Android application ID.
+
 ## Phase 1: Read-only data path
 
 5. **OSM ingest worker** (`crates/beta-ingest`). Pull from Overpass or a Geofabrik extract for the launch region, map it onto the domain model, and store it in Postgres/PostGIS.
 6. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source. Decide how to handle routes that exist in both OSM and OpenBeta.
 7. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4).
+> **Before step 8:** test the app on an older Android WebView. The minimum is set to 119, but only versions 145 and 158 were tested.
+
 8. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only.
 9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
 10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route.

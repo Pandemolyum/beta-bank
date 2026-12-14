@@ -1,6 +1,6 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2026-12-13
+> Status: draft · Last updated: 2026-12-14
 >
 > Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
@@ -173,7 +173,7 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 └───────────────────────────────────────────────────────────────────┘
 ```
 
-Planned repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`.
+Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The server and ingest crates are stubs for now.
 
 Splitting the work between Angular and WASM: Angular handles all UI and drawing interaction. Rust/WASM holds the logic that must be identical on the phone and on the server, plus the CPU-heavy work (images, search, sync).
 

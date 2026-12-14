@@ -17,7 +17,7 @@ case "$file" in
       fi
     fi
     ;;
-  */app/*.ts|*/app/*.html|*/app/*.scss|*/app/*.css|*/app/*.json)
+  */app/*.ts|*/app/*.html|*/app/*.scss|*/app/*.css|*/app/*.json|*/app/*.js|*/app/*.mjs)
     appdir="$CLAUDE_PROJECT_DIR/app"
     [ -x "$appdir/node_modules/.bin/prettier" ] && \
       (cd "$appdir" && ./node_modules/.bin/prettier --write --log-level warn "$file")
