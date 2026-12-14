@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-13
-*   **Last updated:** 2026-12-13
+*   **Last updated:** 2026-12-14
 
 --------------------------------------------------------------------------------
 
@@ -359,8 +359,8 @@ The author chose between the options in A to F. The others are technical choices
 1.  Rust workspace and crates (files 1 to 10). `cargo test` passes.
 2.  Angular app, WASM build and `BetaCore` service (files 11 to 29). The value shows in a desktop browser.
 3.  Node and browser tests (files 30 to 32). `test:wasm` and `test:e2e` pass.
-4.  Android project (files 33 to 35). Check CUJ 2 on an emulator.
-5.  CI (file 36). The repo owner pushes the branch and opens the pull request, because the project settings do not let Claude push. Then install the APK from CI on an emulator and check the page.
+4.  Android project (files 33 to 35). Check CUJ 2 on an emulator or a phone.
+5.  CI (file 36). The repo owner pushes the branch and opens the pull request, because the project settings do not let Claude push. Then install the APK from CI on an emulator or a phone and check the page.
 6.  Documentation and project instructions (files 37 to 46).
 
 Commit after each step, so that a fault can be traced to one step.
@@ -548,17 +548,19 @@ The runner needs no Android SDK step: [its image](https://github.com/actions/run
 | Check | How | Expected result |
 |---|---|---|
 | CUJ 1, fresh clone | Clone into a new folder. Run `npm run setup`, `lint`, `test`, `test:wasm`, `build`, `test:e2e` and `check:rust`. | All pass with no other steps, on a machine with the tools that the README lists |
-| CUJ 2, change Rust | Change the text that `version()` returns, without committing. Run `npm run build`, then `npm run android:run` with an emulator running. | The emulator shows the new text, and the current commit with `-dirty` |
+| CUJ 2, change Rust | Change the text that `version()` returns, without committing. Run `npm run build`, then `npm run android:run` with an emulator running or a phone connected. | The screen shows the new text, and the current commit with `-dirty` |
 | CUJ 3, missing export | Remove `coreVersion` from `boundary.rs` on a test branch | `npm run build` fails and names `coreVersion`. `npm run test:wasm` fails too. |
 | Wrong wasm-pack version | Change `config.wasmPackVersion` on a test branch, then run `npm run build` | It exits with an error and prints the install command |
 | Failed WASM build | Add a syntax error to `lib.rs` on a test branch, then run `npm run build` | It exits with an error before `ng build` starts |
 | Missing asset | Remove the asset entry from `angular.json` on a test branch | `test:e2e` fails. `lint`, `test`, `test:wasm` and `build` pass. |
 | Server has no JS bindings | `cargo tree -p beta-server` | `wasm-bindgen` is not listed |
-| Outdated WebView | Set `minWebViewVersion` to 999 on a test branch and run on the emulator | The update page shows. This worked in a throwaway project. |
-| Manual emulator check | Use an emulator with API 37, such as `Medium_Phone_API_37.0` from Android Studio. Remove the app from CUJ 2 with `adb uninstall dev.local.betabank`. Download the APK from the CI run and install it with `adb install`. | The page shows the version and the commit that CI built. For a pull request, that is GitHub's temporary merge commit, not the latest commit on the branch. |
+| Outdated WebView | Set `minWebViewVersion` to 999 on a test branch and run on an emulator or a phone | The update page shows. |
+| Manual emulator check | Use an emulator with API 37, such as `Medium_Phone_API_37.0` from Android Studio, or a phone with USB debugging. Remove the app from CUJ 2 with `adb uninstall dev.local.betabank`. Download the APK from the CI run and install it with `adb install`. | The page shows the version and the commit that CI built. For a pull request, that is GitHub's temporary merge commit, not the latest commit on the branch. |
 | CI | Open a pull request, then merge it | All three jobs pass on both events |
 
 The rows that use a test branch are done once, by hand, and are not merged. They show that the build, `test:wasm` and `test:e2e` fail for the faults they are meant to catch, and that the update page appears. Lint, formatting and clippy are not tested this way.
+
+**Emulator or phone:** on 2026-12-14 the emulator did not fit in the memory of a developer machine with 8 GB, even without Gradle running. CUJ 2 and the outdated WebView check were done on a Pixel 9 Pro (API 37, WebView 158) instead, and both passed.
 
 There is no coverage target, because this phase has almost no logic. Phase 0b sets one for the parsers.
 
