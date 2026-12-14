@@ -57,6 +57,7 @@ testem.log
 
 # WebAssembly (wasm-pack / wasm-bindgen)
 pkg/
+/app/src/wasm/
 wasm-pack.log
 *.wasm.map
 

@@ -1,0 +1,18 @@
+[package]
+name = "beta-core"
+description = "Shared domain logic for Beta Bank, built natively for the server and to WASM for the app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib: the WASM package for the app. rlib: the library the server crates use.
+crate-type = ["cdylib", "rlib"]
+
+# Selected by build target, not by a Cargo feature: a forgotten feature flag
+# would give a WASM package without exports and no error.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+console_error_panic_hook = "0.1"
+wasm-bindgen = "0.2"
