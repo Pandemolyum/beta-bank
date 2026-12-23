@@ -883,6 +883,8 @@ Each file in `fixtures/expected/` is a list of entries such as these:
 
 OSM records come from the Overpass API by ID, with `out meta center`. `user`, `uid` and `changeset` are then removed. OpenBeta records come from its GraphQL API, and photos from the Commons API. Data can change after this design was written, so the tests check the saved files, not these descriptions.
 
+Contains information from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). OpenBeta data is under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 | File | Records | What it tests |
 |---|---|---|
 | `osm/red-river-gorge.json` and `openbeta/red-river-gorge.json` | Golden Snow Cone (node 7123582791, climb `91a8acd6-ef35-56a7-9b9a-63e1b222ebf3`), Sams Boy Toy (7123582586, `882873c6-9575-57e0-b3b0-bc694cff2e36`), Barren Gold (7123582489, `9b2090aa-4edb-5013-ba04-2f61e54bb661`), Alpha Dog (7116988891, `2aba95d4-cac5-5f29-8305-a5d702f4f7ca`), Hot September (node 7313037216), the OSM crags that contain them, and the OpenBeta area "Bear's Den, The" (`dfaefd99-8fd5-574c-b8ba-f870ad066e53`) with its parents | CUJ 1, see the values below |

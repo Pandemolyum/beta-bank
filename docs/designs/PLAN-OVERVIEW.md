@@ -1,6 +1,6 @@
 # Beta Bank — Plan Overview
 
-> Status: draft · Last updated: 2026-12-14
+> Status: draft · Last updated: 2026-12-23
 
 This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
@@ -19,6 +19,7 @@ Each step builds on the ones before it, and every step leaves you with something
 >
 > - Before the first web deployment, stop browsers from keeping an old `.wasm` file.
 > - Before anyone keeps real data in a test install, choose the final Android application ID.
+> - Before the first web deployment or release, ship the license notices of everything that the app contains: npm packages, Rust crates, Android libraries and the grade tables. Show them on a "Licenses" screen that works offline. Today only the notice of the [grade tables](../../crates/beta-core/data/sandbag/README.md) is in the build, and no screen links to it.
 
 ## Phase 1: Read-only data path
 

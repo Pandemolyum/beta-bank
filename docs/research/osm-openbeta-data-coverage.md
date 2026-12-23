@@ -1,9 +1,11 @@
 # What OSM and OpenBeta Contain
 
-*   **Last updated:** 2026-12-14
+*   **Last updated:** 2026-12-23
 *   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), and steps 5 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
+
+Contains information from [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). OpenBeta data is under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 The scripts and queries were not saved, so the numbers cannot be repeated exactly. "Read" means that a parser returned a value, not that the value is right.
 

@@ -1,6 +1,6 @@
 // Builds crates/beta-core into app/src/wasm/beta-core. The only place that calls wasm-pack.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { copyFileSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const appDir = join(import.meta.dirname, '..');
@@ -47,6 +47,13 @@ const build = spawnSync(
   { stdio: 'inherit', env: { ...process.env, BETA_COMMIT: commit } },
 );
 if (build.status !== 0) fail('wasm-pack failed');
+
+// The grade tables are inside the .wasm file, and their license requires its notice in every copy.
+// angular.json puts both files in the web build, which is also what the Android app contains.
+copyFileSync(
+  join(repoDir, 'crates', 'beta-core', 'data', 'sandbag', 'LICENSE'),
+  join(outDir, 'sandbag-LICENSE.txt'),
+);
 
 const { size } = statSync(join(outDir, 'beta_core_bg.wasm'));
 console.log(`build-wasm: beta_core_bg.wasm is ${(size / 1024).toFixed(1)} KB (commit ${commit})`);
