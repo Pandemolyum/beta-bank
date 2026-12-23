@@ -87,6 +87,8 @@ Each step builds on the ones before it, and every step leaves you with something
 
 B8 weather forecast, C5 conditions reports, C7 friends, and L5 logbook import from theCrag or Vertical-Life.
 
+Also reading the YDS grades below 5.0, such as `3rd`, `4th` and `Easy 5th` (decided 2026-12-23: later, not in Phase 0). Until then they count as unreadable and keep their text. OpenBeta has [794 of them](phase-0b-data-types-grades-topo.md#what-we-have-already-tried).
+
 ## Why this order
 
 - **Logbook comes before accounts.** L1–L3 work locally first, so they aren't blocked on backend auth work. Sync is added afterwards.
