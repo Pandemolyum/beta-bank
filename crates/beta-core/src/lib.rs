@@ -2,8 +2,24 @@
 //!
 //! Compiled natively for the server crates and to WASM for the app.
 
+// Common causes of a panic. The parsers must not crash on any input.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing,
+        clippy::string_slice
+    )
+)]
+
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod boundary;
+pub mod grade;
+pub mod length;
+mod number;
+pub mod topo;
 
 /// The version of this crate.
 pub fn version() -> &'static str {

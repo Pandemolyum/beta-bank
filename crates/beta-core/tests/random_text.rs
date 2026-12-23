@@ -1,0 +1,68 @@
+//! Feeds random texts to every parser. None may crash.
+
+use beta_core::grade::{Grade, System};
+use beta_core::length::{Covers, Length};
+use beta_core::topo::TopoPath;
+
+const TEXTS: usize = 100_000;
+const MAX_PIECES: usize = 12;
+const PIECES: [&str; 34] = [
+    "5.", "5.10", "5.9", "V", "VB", "V-easy", "6", "7", "0", "1", "11", "a", "b", "c", "+", "-",
+    "/", "?", " ", ".", ",", "|", ":", "0.40", "0.3,0.4", "0.1,0.2B", "A", "m", "ft", "'", "é",
+    "🙂", "inf", "e3",
+];
+
+/// The SplitMix64 generator. The fixed start value makes a failure repeatable.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) % limit as u64) as usize
+    }
+
+    fn text(&mut self) -> String {
+        let pieces = self.below(MAX_PIECES + 1);
+        (0..pieces)
+            .map(|_| PIECES[self.below(PIECES.len())])
+            .collect()
+    }
+}
+
+#[test]
+fn no_parser_crashes() {
+    let mut random = Random(20_261_214);
+    let (mut grades, mut lengths, mut lines) = (0, 0, 0);
+    for _ in 0..TEXTS {
+        let text = random.text();
+
+        for name in ["yds", "hueco", "french", "font", "uiaa", "saxon"] {
+            let system = System::from_name(name);
+            let grade = Grade::read(system.clone(), &text);
+            if let Some((first, last)) = grade.rows() {
+                assert!(first <= last, "{name} {text:?}: {first} to {last}");
+                assert!(grade.convert(&system).is_some(), "{name} {text:?}");
+                grades += 1;
+            }
+        }
+
+        if let Some(metres) = Length::read(&text, Covers::NotStated).metres {
+            assert!(metres > 0.0 && metres.is_finite(), "{text:?}: {metres}");
+            lengths += 1;
+        }
+
+        if let Some(mut path) = TopoPath::parse(&text) {
+            assert_eq!(path.encode(), text);
+            assert!(path.move_point(0, 0.5, 0.5));
+            lines += 1;
+        }
+    }
+    // Without readable texts, the checks above would test nothing.
+    assert!(
+        grades > 100 && lengths > 100 && lines > 100,
+        "{grades} {lengths} {lines}"
+    );
+}

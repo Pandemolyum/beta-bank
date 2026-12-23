@@ -16,3 +16,7 @@ crate-type = ["cdylib", "rlib"]
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 console_error_panic_hook = "0.1"
 wasm-bindgen = "0.2"
+
+# Only the tests read JSON. The app and the server don't include it.
+[dev-dependencies]
+serde_json = "1"
