@@ -31,7 +31,7 @@
                 "input": "public"
               },
               {
-                "glob": "*.wasm",
+                "glob": "{*.wasm,sandbag-LICENSE.txt}",
                 "input": "src/wasm/beta-core",
                 "output": "wasm"
               }

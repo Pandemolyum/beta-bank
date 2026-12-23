@@ -1,0 +1,22 @@
+[
+  {
+    "text": "0.40,0.2B:|0.3,0.4whatever🙂|0.5,0.6A",
+    "points": [
+      { "x": 0.4, "y": 0.2, "marker": "B", "dotted": true },
+      { "x": 0.3, "y": 0.4, "marker": "whatever🙂", "dotted": false },
+      { "x": 0.5, "y": 0.6, "marker": "A", "dotted": false }
+    ],
+    "move": { "index": 2, "x": 0.12345, "y": 2, "result": "0.40,0.2B:|0.3,0.4whatever🙂|0.123,1A" }
+  },
+  {
+    "text": "0.176,1.001|0.27,0.581B",
+    "points": [
+      { "x": 0.176, "y": 1.001, "marker": "", "dotted": false },
+      { "x": 0.27, "y": 0.581, "marker": "B", "dotted": false }
+    ]
+  },
+  { "text": "File:ABOAG.jpg", "unreadable": true },
+  { "text": "0.1", "unreadable": true },
+  { "text": "0.1,0.2|", "unreadable": true },
+  { "text": "", "unreadable": true }
+]

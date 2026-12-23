@@ -1,6 +1,6 @@
 # Beta Bank — Plan Overview
 
-> Status: draft · Last updated: 2026-12-14
+> Status: draft · Last updated: 2026-12-23
 
 This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
@@ -13,12 +13,13 @@ Each step builds on the ones before it, and every step leaves you with something
 3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core`. Almost everything else needs it. Write our own table after comparing existing ones and checking their licenses. Start with YDS and Hueco (V-scale), then French, Font and UIAA. British grades show as text only for now.
 4. **[T7](../FEATURES.md#33-topos-and-drawing-on-the-phone) (codec only): `wikimedia_commons:path` encode/decode** in `beta-core`. Check the marker suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source now ([T4](../FEATURES.md#33-topos-and-drawing-on-the-phone)), so the data model is right from the start.
 
-> **Decision needed before step 5:** the launch region is North America; pick the area there to test on ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
+> **Decided 2026-12-14:** the test area is Red River Gorge, Kentucky ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
 
 > **Not tied to a step** ([details](phase-0a-skeleton-wasm-ci.md#open-questions)):
 >
 > - Before the first web deployment, stop browsers from keeping an old `.wasm` file.
 > - Before anyone keeps real data in a test install, choose the final Android application ID.
+> - Before the first web deployment or release, ship the license notices of everything that the app contains: npm packages, Rust crates, Android libraries and the grade tables. Show them on a "Licenses" screen that works offline. Today only the notice of the [grade tables](../../crates/beta-core/data/sandbag/README.md) is in the build, and no screen links to it.
 
 ## Phase 1: Read-only data path
 

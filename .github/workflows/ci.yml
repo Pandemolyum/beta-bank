@@ -28,7 +28,10 @@ jobs:
         with:
           node-version-file: app/.nvmrc
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --locked --version "$(node -p "require('./package.json').config.cargoLlvmCovVersion")"
       - run: npm run check:rust
+      - run: npm run coverage:rust
 
   web:
     runs-on: ubuntu-24.04

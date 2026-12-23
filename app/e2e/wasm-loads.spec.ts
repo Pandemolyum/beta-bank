@@ -25,3 +25,10 @@ test('shows an error instead of a blank screen when the .wasm file is blocked', 
   await expect(page.getByTestId('core-error')).not.toBeEmpty();
   await expect(page.getByTestId('core-version')).toHaveCount(0);
 });
+
+test('the web build contains the license of the grade tables', async ({ request }) => {
+  const response = await request.get('/wasm/sandbag-LICENSE.txt');
+
+  expect(response.ok()).toBe(true);
+  expect(await response.text()).toContain('Copyright (c) 2022 OpenBeta');
+});

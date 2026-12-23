@@ -1,0 +1,358 @@
+//! Reading climbing grades and converting them between systems.
+//!
+//! Uses the tables from OpenBeta's sandbag library, see
+//! `data/sandbag/README.md`. Reading a grade means finding its rows in a table.
+//! Later rows are harder, so rows can be compared and converted.
+
+use std::sync::OnceLock;
+
+/// First and last row of a grade, both included.
+type Rows = (usize, usize);
+
+/// A column of a table, from the easiest to the hardest row.
+type Column = [&'static str];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum System {
+    Yds,
+    /// The V scale.
+    Hueco,
+    French,
+    Font,
+    Uiaa,
+    /// Kept as text only, such as British or Saxon grades.
+    Other(String),
+}
+
+/// A grade as a source wrote it, and the rows that it covers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grade {
+    system: System,
+    text: String,
+    rows: Option<Rows>,
+    uncertain: bool,
+}
+
+impl System {
+    /// Any unknown name gives `Other`.
+    pub fn from_name(name: &str) -> System {
+        match name {
+            "yds" => System::Yds,
+            "hueco" => System::Hueco,
+            "french" => System::French,
+            "font" => System::Font,
+            "uiaa" => System::Uiaa,
+            other => System::Other(other.to_string()),
+        }
+    }
+
+    fn column(&self) -> Option<&'static Column> {
+        let tables = tables();
+        match self {
+            System::Yds => Some(&tables.yds),
+            System::Hueco => Some(&tables.hueco),
+            System::French => Some(&tables.french),
+            System::Font => Some(&tables.font),
+            System::Uiaa => Some(&tables.uiaa),
+            System::Other(_) => None,
+        }
+    }
+
+    fn is_boulder(&self) -> bool {
+        matches!(self, System::Hueco | System::Font)
+    }
+}
+
+impl Grade {
+    /// Never fails. A grade that can't be read keeps its text and has no rows.
+    pub fn read(system: System, text: &str) -> Grade {
+        let trimmed = text.trim_matches(' ');
+        let (grade, uncertain) = match trimmed.strip_suffix('?') {
+            Some(rest) => (rest.trim_end_matches(' '), true),
+            None => (trimmed, false),
+        };
+        let rows = system.column().and_then(|column| {
+            read_one(&system, column, grade).or_else(|| read_two(&system, column, grade))
+        });
+        Grade {
+            system,
+            text: text.to_string(),
+            rows,
+            uncertain,
+        }
+    }
+
+    pub fn system(&self) -> &System {
+        &self.system
+    }
+
+    /// The text as the source wrote it.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The source put a question mark after the grade.
+    pub fn uncertain(&self) -> bool {
+        self.uncertain
+    }
+
+    /// The first and last row in the table, or `None` if unreadable.
+    pub fn rows(&self) -> Option<(usize, usize)> {
+        self.rows
+    }
+
+    /// The lowest and highest matching grade in another system.
+    ///
+    /// Returns `None` if this grade is unreadable, or if only one of the two
+    /// systems is for boulders.
+    pub fn convert(&self, target: &System) -> Option<(String, String)> {
+        if self.system.is_boulder() != target.is_boulder() {
+            return None;
+        }
+        let (first, last) = self.rows?;
+        let column = target.column()?;
+        let entry = |row: usize| {
+            let text = column.get(row)?;
+            Some(match target {
+                // The table has these in lower case.
+                System::Font => text.to_ascii_uppercase(),
+                _ => text.to_string(),
+            })
+        };
+        Some((entry(first)?, entry(last)?))
+    }
+}
+
+/// Reads a single grade, such as `5.10a`, `5.10`, `5.9+` or `V-easy`.
+fn read_one(system: &System, column: &Column, text: &str) -> Option<Rows> {
+    if *system == System::Yds && !text.starts_with("5.") {
+        return None;
+    }
+    if *system == System::Hueco && text.eq_ignore_ascii_case("V-easy") {
+        return join(find(column, "VB-")?, find(column, "VB+")?);
+    }
+    find(column, text)
+        .or_else(|| {
+            let (rest, half) = split_half(text)?;
+            let (first, last) = find(column, rest)?;
+            let rows: Vec<Rows> = (first..=last).map(|row| (row, row)).collect();
+            half.of(&rows)
+        })
+        .or_else(|| {
+            let (number, half) = match split_half(text) {
+                Some((number, half)) => (number, half),
+                None => (text, Half::Both),
+            };
+            half.of(&letter_grades(system, column, number))
+        })
+}
+
+/// Reads two grades, such as `V2-3`, `6+/7-` or `5.10d/11a`.
+fn read_two(system: &System, column: &Column, text: &str) -> Option<Rows> {
+    text.match_indices(['/', '-'])
+        .find_map(|(index, separator)| {
+            let first_text = text.get(..index)?.trim_end_matches(' ');
+            let second_text = text
+                .get(index..)?
+                .strip_prefix(separator)?
+                .trim_start_matches(' ');
+            // Otherwise this is the minus sign of a grade, such as `6-/6`.
+            if separator == "-"
+                && !second_text.starts_with(|c: char| c.is_ascii_digit() || matches!(c, 'V' | 'v'))
+            {
+                return None;
+            }
+            let first = read_one(system, column, first_text)?;
+            // The second grade can leave out the start that it shares with the
+            // first: `5.10b/c` is tried as `c`, `5c`, `5.c`, `5.1c` and `5.10c`.
+            // The whole first text is never put in front, so that `V2/1` is not
+            // read as V2 to V21.
+            first_text
+                .char_indices()
+                .filter_map(|(end, _)| first_text.get(..end))
+                .find_map(|start| {
+                    let second = read_one(system, column, &format!("{start}{second_text}"))?;
+                    join(first, second)
+                })
+        })
+}
+
+/// From the start of the first grade to the end of the second. `None` if the
+/// second is easier.
+fn join(first: Rows, second: Rows) -> Option<Rows> {
+    (first.0 <= second.0 && first.1 <= second.1).then_some((first.0, second.1))
+}
+
+/// The first to last row with this entry.
+fn find(column: &Column, text: &str) -> Option<Rows> {
+    let matches = |entry: &&str| entry.eq_ignore_ascii_case(text);
+    let first = column.iter().position(matches)?;
+    let last = column.iter().rposition(matches)?;
+    Some((first, last))
+}
+
+/// The rows of each different entry that is this number and a letter, such as
+/// `6a`, `6a+` and so on for `6`. Empty if the text is not only a number, or
+/// if the system has no letters.
+fn letter_grades(system: &System, column: &Column, number: &str) -> Vec<Rows> {
+    let digits = match system {
+        System::Yds => number.strip_prefix("5."),
+        System::French | System::Font => Some(number),
+        _ => None,
+    };
+    if !digits.is_some_and(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_digit())) {
+        return Vec::new();
+    }
+    let mut entries: Vec<&str> = column
+        .iter()
+        .copied()
+        .filter(|entry| {
+            entry
+                .strip_prefix(number)
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_alphabetic()))
+        })
+        .collect();
+    entries.dedup();
+    entries
+        .iter()
+        .filter_map(|entry| find(column, entry))
+        .collect()
+}
+
+#[derive(Clone, Copy)]
+enum Half {
+    Both,
+    Lower,
+    Upper,
+}
+
+impl Half {
+    /// From the first to the last row of this half. Both halves include the
+    /// middle entry of an odd number.
+    fn of(self, entries: &[Rows]) -> Option<Rows> {
+        let half = entries.len().div_ceil(2);
+        let part = match self {
+            Half::Both => entries,
+            Half::Lower => entries.get(..half)?,
+            Half::Upper => entries.get(entries.len() - half..)?,
+        };
+        Some((part.first()?.0, part.last()?.1))
+    }
+}
+
+/// Splits `+` or `-` off the end.
+fn split_half(text: &str) -> Option<(&str, Half)> {
+    if let Some(rest) = text.strip_suffix('+') {
+        return Some((rest, Half::Upper));
+    }
+    text.strip_suffix('-').map(|rest| (rest, Half::Lower))
+}
+
+struct Tables {
+    yds: Vec<&'static str>,
+    french: Vec<&'static str>,
+    uiaa: Vec<&'static str>,
+    hueco: Vec<&'static str>,
+    font: Vec<&'static str>,
+}
+
+fn tables() -> &'static Tables {
+    static TABLES: OnceLock<Tables> = OnceLock::new();
+    TABLES.get_or_init(|| {
+        let routes = include_str!("../data/sandbag/routes.csv");
+        let boulder = include_str!("../data/sandbag/boulder.csv");
+        let mut yds = read_column(routes, "yds");
+        for entry in &mut yds {
+            // One row has `5` where `5.0` is expected.
+            if *entry == "5" {
+                *entry = "5.0";
+            }
+        }
+        Tables {
+            yds,
+            french: read_column(routes, "french"),
+            uiaa: read_column(routes, "uiaa"),
+            hueco: read_column(boulder, "v"),
+            font: read_column(boulder, "font"),
+        }
+    })
+}
+
+/// A missing column or cell gives empty texts, which a test looks for.
+fn read_column(csv: &'static str, name: &str) -> Vec<&'static str> {
+    let mut lines = csv.lines();
+    let index = lines
+        .next()
+        .and_then(|header| header.split(',').position(|cell| cell == name));
+    lines
+        .map(|line| {
+            index
+                .and_then(|index| line.split(',').nth(index))
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SYSTEMS: [System; 5] = [
+        System::Yds,
+        System::Hueco,
+        System::French,
+        System::Font,
+        System::Uiaa,
+    ];
+
+    #[test]
+    fn every_column_is_complete() {
+        for system in SYSTEMS {
+            let column = system.column().unwrap();
+            assert_eq!(column.len(), 108, "{system:?}");
+            assert!(column.iter().all(|entry| !entry.is_empty()), "{system:?}");
+        }
+    }
+
+    #[test]
+    fn every_table_entry_reads_as_its_own_rows() {
+        for system in SYSTEMS {
+            for (row, entry) in system.column().unwrap().iter().enumerate() {
+                let (first, last) = Grade::read(system.clone(), entry).rows().unwrap();
+                assert!(first <= row && row <= last, "{system:?} {entry}");
+                // All rows of an entry are next to each other.
+                let rows = &system.column().unwrap()[first..=last];
+                assert!(
+                    rows.iter().all(|other| other == entry),
+                    "{system:?} {entry}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn both_halves_include_the_middle_row() {
+        assert_eq!(Grade::read(System::Yds, "5.9").rows(), Some((52, 56)));
+        assert_eq!(Grade::read(System::Yds, "5.9-").rows(), Some((52, 54)));
+        assert_eq!(Grade::read(System::Yds, "5.9+").rows(), Some((54, 56)));
+    }
+
+    #[test]
+    fn keeps_the_text_of_an_unreadable_grade() {
+        let grade = Grade::read(System::French, " progetto/WIP? ");
+        assert_eq!(grade.text(), " progetto/WIP? ");
+        assert_eq!(grade.system(), &System::French);
+        assert!(grade.uncertain());
+        assert_eq!(grade.rows(), None);
+    }
+
+    #[test]
+    fn other_systems_have_no_rows_and_no_conversion() {
+        let saxon = Grade::read(System::from_name("saxon"), "VI");
+        assert_eq!(saxon.system(), &System::Other("saxon".to_string()));
+        assert_eq!(saxon.rows(), None);
+        assert_eq!(saxon.convert(&System::Uiaa), None);
+        let yds = Grade::read(System::Yds, "5.9");
+        assert_eq!(yds.convert(&System::Other("saxon".to_string())), None);
+    }
+}
