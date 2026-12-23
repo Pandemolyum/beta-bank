@@ -2,6 +2,14 @@
 paths:
   - "crates/beta-ingest/**"
   - "crates/beta-server/**"
+  - "crates/beta-core/data/**"
+  - "crates/beta-core/src/osm.rs"
+  - "crates/beta-core/src/openbeta.rs"
+  - "crates/beta-core/src/photo.rs"
+  - "crates/beta-core/src/source.rs"
+  - "crates/beta-core/src/route.rs"
+  - "crates/beta-core/src/area.rs"
+  - "fixtures/**"
   - "**/*import*"
   - "**/*ingest*"
   - "**/*publish*"
@@ -12,9 +20,11 @@ paths:
 
 Hard rules (see `docs/FEATURES.md` §2):
 
-- **Provenance on every record:** `source`, `source_id`, `license`, last sync time, has-local-edits flag. Never drop these when transforming or merging.
-- **Merged route DB is an ODbL derivative** and stays ODbL. Attribution: "© OpenStreetMap contributors", "OpenBeta", plus photo author and license per photo.
+- **Provenance on every record:** `source`, `source_id`, `license`, last sync time. Never drop these when transforming or merging. Local edits are not a flag: a route or an area has them if one of its records comes from a user.
+- **Merged route DB is an ODbL derivative** and stays ODbL. Attribution: "© OpenStreetMap contributors", "OpenBeta", plus the credit of each photo.
+- **Photo credit:** `Attribution` if the photo has one, otherwise the author (`Artist`); the license name with a link to `LicenseUrl`; a link to the file page on Commons; and a note if we changed the image, for example by resizing it. API responses and region packs must carry all of these.
 - **OpenBeta (CC0)** may be merged into our DB, but those records stay source-tagged and are never pushed into OSM automatically (OSM Import Guidelines require community discussion first).
+- **OpenBeta's French grades are calculated** from the YDS grade, and we assume the same for Font and UIAA. Never show them as a second opinion.
 - **Banned as data sources:** Mountain Project (no scraping, no imports), theCrag bulk data (NC + negotiated API), UKClimbing, 27crags, Vertical-Life/8a. Importing a *user's own* logbook export from theCrag/Vertical-Life is allowed.
 - **Unverified licenses:** Camptocamp, cruxle.org, RockTopo. Don't write importers until the license is confirmed and recorded in FEATURES.md (use `/check-source-license`).
 - **Map tiles:** never fetch from `tile.openstreetmap.org` (bulk/offline download is forbidden). Use raw OSM extracts (e.g. Geofabrik), pre-built vector tile packages (e.g. Protomaps/PMTiles), or our self-hosted tile server on the home server.

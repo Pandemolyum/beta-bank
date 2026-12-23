@@ -5,3 +5,5 @@ Index of what this reviewer has learned. One line per entry; details in sibling 
 <!-- Add entries like: - Camptocamp license confirmed CC BY-SA 4.0 on YYYY-MM-DD (see FEATURES.md §2.1) -->
 
 - [Shipped license notices gap](shipped-license-notices-gap.md) — the build ships only the notice of the sandbag tables; npm, Rust and Android notices are missing
+- [Commons attribution fields](commons-attribution-fields.md) — author and license name are not enough for CC BY photos; check when photos are served or shown
+- [Fixture data decisions](fixture-data-decisions.md) — horosvaz.cz tags, first-ascent names and mapper IDs in the test records: already judged

@@ -1,0 +1,66 @@
+# Test data
+
+Used by the tests in [`crates/beta-core/tests/`](../crates/beta-core/tests/) and [`app/wasm-tests/`](../app/wasm-tests/). Not part of the app or the server.
+
+The [MIT license](../LICENSE) of the code does **not** cover the records in `osm/`, `openbeta/` and `commons/`.
+
+| Folder | Source | License | Attribution |
+|---|---|---|---|
+| `osm/` | [OpenStreetMap](https://www.openstreetmap.org/copyright), through the [Overpass API](https://overpass-api.de/) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | © OpenStreetMap contributors |
+| `openbeta/` | [OpenBeta](https://openbeta.io/), through its [GraphQL API](https://api.openbeta.io) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | OpenBeta |
+| `commons/` | [Wikimedia Commons](https://commons.wikimedia.org/), through its [API](https://commons.wikimedia.org/w/api.php). Only metadata, no photos. | Per photo, see below | Per photo, see below |
+| `expected/` | Made for this project. Some single texts are copied from OSM tags. | [MIT](../LICENSE) | |
+
+All records were fetched on 2026-12-23. Real data changes, so the tests check these files and not the live sources. The [Phase 0b design](../docs/designs/phase-0b-data-types-grades-topo.md#real-records) lists what each record tests.
+
+## `osm/`
+
+Objects are fetched by ID, together with the members of a route relation and the crags that contain an object:
+
+```text
+[out:json][timeout:60];
+(node(id:…);way(id:…);rel(id:…);)->.a;
+.a out meta center;
+.a >; out meta center;
+.a <; out meta center;
+```
+
+Only the objects that a test needs are kept, and the names and IDs of mappers are removed (`user`, `uid` and `changeset`). Remove them from new records too. The objects are otherwise unchanged. The header of the answer is shortened, and each object is on one line.
+
+## `openbeta/`
+
+The answers of these queries, combined into one file. The values are unchanged. First-ascent names are kept, because they are part of the route data.
+
+```graphql
+climb(uuid: "…") {
+  uuid name fa length boltsCount safety
+  grades { yds vscale french font uiaa ewbank brazilianCrux wi }
+  type { trad sport bouldering deepwatersolo alpine snow ice mixed aid tr }
+  metadata { lat lng leftRightIndex }
+  content { description location protection }
+  pitches { id }
+  parent { uuid }
+}
+area(uuid: "…") {
+  uuid areaName
+  metadata { leaf isBoulder isDestination lat lng leftRightIndex }
+  content { description }
+  ancestors
+}
+```
+
+## `commons/`
+
+The answer of this query, not changed:
+
+```text
+https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2
+  &prop=imageinfo&iiprop=timestamp|size|extmetadata&titles=File:<name>|File:<name>
+```
+
+The license below is that of the photo. Text from the file page, such as the description, is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and structured data is under CC0.
+
+| Photo | Author | License |
+|---|---|---|
+| [Roviště - El Krakonoš.jpg](https://commons.wikimedia.org/wiki/File:Rovi%C5%A1t%C4%9B_-_El_Krakono%C5%A1.jpg) | [Jvaclavik](https://commons.wikimedia.org/wiki/User:Jvaclavik) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Roviště - El Krakonoš2.jpg](https://commons.wikimedia.org/wiki/File:Rovi%C5%A1t%C4%9B_-_El_Krakono%C5%A12.jpg) | [Jvaclavik](https://commons.wikimedia.org/wiki/User:Jvaclavik) | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
