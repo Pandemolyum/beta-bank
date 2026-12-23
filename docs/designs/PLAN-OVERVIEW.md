@@ -24,7 +24,7 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 1: Read-only data path
 
-5. **OSM ingest worker** (`crates/beta-ingest`). Pull from Overpass or a Geofabrik extract for the launch region, map it onto the domain model, and store it in Postgres/PostGIS. OSM can describe one climb with several objects, such as a line with a bottom and a top point: link them. Measure the memory and storage that the [original data](../research/import-storage-and-sync-notes.md) needs.
+5. **OSM ingest worker** ([design](phase-1a-osm-import.md), `crates/beta-ingest`). Pull from Overpass for the launch region (later from a Geofabrik extract), map it onto the domain model, and store it in Postgres/PostGIS. OSM can describe one climb with several objects, such as a line with a bottom and a top point: link them. Measure the memory and storage that the [original data](../research/import-storage-and-sync-notes.md) needs.
 
 > **Decision needed before step 6:** import OpenBeta from its API or its export? Only the API has the order of routes along the wall and area IDs ([details](phase-0b-data-types-grades-topo.md#open-questions)).
 
