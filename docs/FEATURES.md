@@ -40,8 +40,8 @@ Researched on 2026-12-10. Licenses and API access change over time, so **check e
 |---|---|---|---|---|
 | **OpenStreetMap (OSM) climbing tags** | Crags, sectors, routes, grades, bolt counts, lengths, geometry | **ODbL 1.0** (share-alike; attribution required) | Overpass API for queries, OSM API v0.6 for editing (OAuth 2), planet/regional extracts (Geofabrik) | The base layer that openclimbing.org uses. Main tags: `sport=climbing`, `climbing=crag/area/route/route_bottom/route_top`, `climbing:grade:{uiaa,french,yds_class,font,hueco,…}`, `climbing:bolts`, `climbing:length`. Multi-pitch routes are modeled with relations. Coverage is strongest in Central Europe, especially Czechia. |
 | **Wikimedia Commons** | Topo photos | Per file, mostly **CC BY-SA 4.0** / CC BY / CC0 | MediaWiki API, uploads through OAuth | openclimbing.org stores topo photos here. OSM features link to photos with `wikimedia_commons=File:…`. |
-| **`wikimedia_commons:path` (OSM tag)** | Route line drawn over a Commons photo | ODbL (it is an OSM tag) | Comes with the OSM data | Holds X,Y points normalized to 0–1 and separated by `\|`. It is the de facto open topo-line format from OsmAPP/openclimbing. **Beta Bank should read and write this format.** There is an open RFC about lines breaking when the image is replaced, and a versioned `oldid` variant has been proposed. |
-| **OpenBeta** | About 230k climbs (Nov 2026 export), mostly North America, with area hierarchy, grades, descriptions, FA | **CC0** for climbing data (photos and code excluded); API code is AGPL-3.0 | GraphQL API (`https://api.openbeta.io`, introspection enabled); weekly **Parquet exports** (`OpenBeta/parquet-exporter`); `OpenBeta/climbing-data` repo | The best source for US coverage. CC0 means no share-alike obligations. The project is active in 2026 (new Android app, iOS in development). Reported climb counts jumped between exports, so validate them when importing. The grade tables from [`OpenBeta/sandbag`](https://github.com/OpenBeta/sandbag) are separate: they are under the MIT license, and [copied into `beta-core`](../crates/beta-core/data/sandbag/README.md). |
+| **`wikimedia_commons:path` (OSM tag)** | Route line drawn over a Commons photo | ODbL (it is an OSM tag) | Comes with the OSM data | Holds X,Y points normalized to 0–1 and separated by `\|`. A letter after a point is a marker, and a `:` means that the segment to the next point is dotted. It is the de facto open topo-line format from OsmAPP/openclimbing. **Beta Bank should read and write this format.** There is an open RFC about lines breaking when the image is replaced, and a versioned `oldid` variant has been proposed. |
+| **OpenBeta** | About 230k climbs (Nov 2026 export), mostly North America, with area hierarchy, grades, descriptions, FA | **CC0** for climbing data (photos and code excluded); API code is AGPL-3.0 | GraphQL API (`https://api.openbeta.io`, introspection enabled); weekly **Parquet exports** (`OpenBeta/parquet-exporter`); `OpenBeta/climbing-data` repo | The best source for US coverage. CC0 means no share-alike obligations. The project is active in 2026 (new Android app, iOS in development). Reported climb counts jumped between exports, so validate them when importing. The API has the order of routes along the wall and area IDs, and the export has neither. The grade tables from [`OpenBeta/sandbag`](https://github.com/OpenBeta/sandbag) are separate: they are under the MIT license, and [copied into `beta-core`](../crates/beta-core/data/sandbag/README.md). |
 | **cruxle.org** | Photo topos and routes, wiki-style | **Creative Commons** (exact variant not confirmed); software AGPL | No documented public API found | Possible source for photos and topos. The exact CC license needs checking before any import. |
 | **RockTopo (rocktopo.org)** | German-language crag topos | **Creative Commons** (contributors license their work as CC) | No documented API found | Small, regional. Possibly worth importing by hand with attribution. |
 | **Camptocamp.org** | Alpine, rock and multi-pitch routes, mainly the Alps/Europe | **Not verified.** Believed to be CC BY-SA, but our searches did not confirm it | Public REST API (not verified in this research) | A strong candidate for alpine and multi-pitch routes in Europe. **Check the license and API terms before use.** |
@@ -57,13 +57,13 @@ Researched on 2026-12-10. Licenses and API access change over time, so **check e
 
 ### 2.3 Data strategy
 
-1. **The canonical model follows OSM's climbing schema.** Our internal structure (area, crag, sector, route) maps one-to-one onto OSM tags and relations, so edits can be written back to OSM.
+1. **The canonical model follows OSM's climbing schema.** Our internal structure (area, crag, boulder, route) maps one-to-one onto OSM tags and relations, so edits can be written back to OSM.
 2. **OSM is the primary source,** pulled through Overpass or regional extracts into our backend.
 3. **OpenBeta fills coverage gaps,** mainly in North America. Because its data is CC0, it can be merged into an ODbL database without conflict.
    - Pushing OpenBeta data *into OSM* is a separate step. It must follow the OSM [Import Guidelines](https://wiki.openstreetmap.org/wiki/Import/Guidelines), which require community discussion first. Until that happens, keep OpenBeta records separate and mark them with their source.
 4. **Licensing consequence:** our merged route database contains OSM data, so it is an ODbL derivative database. It **must stay ODbL** and show attribution ("© OpenStreetMap contributors", "OpenBeta", plus photo authors and licenses). User-uploaded topo photos go to Commons under CC BY-SA 4.0, or stay in our storage under a license the user picks when uploading.
 5. **Write-back, as openclimbing.org does it:** route edits are sent to OSM through the user's own OSM account, using OAuth 2. Unlike openclimbing.org, edits are first reviewed in Beta Bank. Who reviews them is not decided yet ([open question 3](#6-open-questions)). Photos are uploaded to Wikimedia Commons. Paths are saved as `wikimedia_commons:path`. Users without an OSM account can save edits locally or privately and publish them later.
-6. **Provenance on every record:** source, source ID, license, last sync time, and whether it has local edits.
+6. **Provenance on every record:** source, source ID, license and last sync time. A route has local edits if one of its records comes from a user.
 7. **Offline base maps:** the OSM tile usage policy **forbids bulk or offline downloads from `tile.openstreetmap.org`**. Offline maps therefore need self-hosted vector tiles, for example Protomaps/PMTiles extracts per region, or a tile provider whose terms allow offline caching.
 
 ---
@@ -103,7 +103,7 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 | T1 | Topo viewer: photo with vector route lines, pinch-zoom, tap a line to open the route, highlight one route | MVP |
 | T2 | Take a photo or pick one from the gallery; it is resized and compressed on the device (Rust/WASM) before saving or uploading | MVP |
 | T3 | **Draw a route line with your finger:** add, move and delete points, and smooth the line into a curve | MVP |
-| T4 | Markers on the line: bolt, anchor/belay, piton, crux, start, top. These map to the point suffixes used by openclimbing's path format (check the exact suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source) | MVP |
+| T4 | Markers on the line: bolt, anchor/belay, piton, sling, unfinished, crux, start, top. The first five are point suffixes in openclimbing's path format (`B`, `A`, `P`, `S`, `U`, see the [OsmAPP source](https://github.com/zbycz/osmapp/blob/24ec893f9fffca1270f2eb390cb2bb65b76c7953/src/components/FeaturePanel/Climbing/utils/boltCodes.ts)). Crux, start and top are not part of the format, so step 22 of the [plan](designs/PLAN-OVERVIEW.md#phase-4-drawing-topos-on-the-phone-the-main-differentiator) must decide how to store them | MVP |
 | T5 | Magnifier/loupe under the finger for precise placement; undo/redo | MVP |
 | T6 | Several routes on one photo, numbered labels, line colors by grade | MVP |
 | T7 | Import and export [`wikimedia_commons:path`](#21-usable-open-sources) so topos work with OSM and openclimbing | MVP |
@@ -180,38 +180,46 @@ Splitting the work between Angular and WASM: Angular handles all UI and drawing 
 ## 5. Core data model (sketch)
 
 ```
-SourceEntry { id, source: osm|openbeta|commons|user, source_id,
-              element_type?: node|way|relation, version?, original data (untouched),
-              license, last_synced_at }
-Area        { id, parent_id?, name, kind: country|region|area|crag|sector,
-              geometry (point|polygon), description, access_notes,
-              rock_type?, aspect?, source_entries[], updated_at }
-Route       { id, area_id, name, discipline: sport|trad|boulder|mixed|aid|alpine,
-              grades: { system -> Grade }, length?: Length, bolts?, pitches[],
-              safety?, fa?, description, source_entries[], updated_at }
-Pitch       { index, grade?: Grade, length?: Length, bolts?, description }
-Grade       { original text, low, high, uncertain } or unreadable
-Length      { original text, low_m, high_m, approximate } or unreadable
-Photo       { id, area_id, commons_file?, local_uri?, width, height,
-              author, license, revision_id? }
-TopoLine    { id, photo_id, route_id, points: [ {x:0..1, y:0..1, marker?} ],
-              pitch_index? }
+Source      osm(node|way|relation, number) | openbeta(climb|area, uuid) |
+            commons(file name) | user(contribution id)
+SourceInfo  { source, version?, license, synced_at, original data (untouched) }
+
+Area        { id, records: AreaRecord[] }
+AreaRecord  { info: SourceInfo, names, kind: area|crag|boulder, place?,
+              description?, parents: Source[] }
+Route       { id, records: RouteRecord[] }
+RouteRecord { info: SourceInfo, names, grades: Grade[], styles, length?: Length,
+              bolts?: Count, pitch_count?: Count, pitches: Pitch[],
+              anchor?: Anchor, first_ascent?, safety?, description?, place?,
+              parents: { area: Source, order? }[], topo_lines: TopoLine[] }
+Names       { main?, others[], has_no_name }
+Pitch       { info?: SourceInfo, number, grades: Grade[], length?: Length }
+Anchor      { tags, kind?, bolt_count?: Count, unstable }
+Place       { latitude, longitude, what: start|top|centre|its area }
+Grade       { system, original text, first and last table row, uncertain } or unreadable
+Length      { original text, metres, unit_stated, covers: whole route|not stated }
+            or unreadable
+Count       { original text, number | some } or unreadable
+Photo       { info: SourceInfo, author, width, height }
+TopoLine    { tag, photo?, original text,
+              points: [ {x, y, marker?, dotted_after} ] } or unreadable
 Tick        { id, user_id, route_id, date, style, partner?, notes, private }
 BetaNote    { id, user_id, route_id, text, sketch?, private=true }
 Edit        { id, user_id, entity, diff, status: local|pending|published|rejected,
               target: beta-bank|osm|commons }
 ```
 
-Rules for these types (decided 2026-12-13):
+The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explains the fields. Rules for these types (decided 2026-12-13, changed 2026-12-23):
 
 - **Our own IDs.** `Route.id` is separate from the OSM ID, so ticks and notes survive when a mapper replaces an OSM object.
-- **One SourceEntry per source object.** Records point to it. A route can point to several, for example one from OSM and one from OpenBeta.
-- **Original data is the authority.** `Grade` and `Length` are computed from it on demand and are never written back to OSM.
+- **One record per source.** A record holds what one source says, so every value has a source. A route can have several, for example one from OSM and one from OpenBeta. If they disagree, both values stay available.
+- **Local edits are records from a user.** There is no separate flag. Importing a source again never changes them.
+- **Original data is the authority.** The other fields are read from it, and can be read again if a parser improves. `Grade` and `Length` are never written back to OSM.
 - **Grade filters.** A route matches when any part of its grade range is inside the filter. Routes with a missing or unreadable grade, or a wide span such as "3a to 6c", go into a separate "unclear grades" list with a count.
 - **Trust in critical values** (decided 2026-12-14). Route length and anchor type show how far they can be trusted: unconfirmed (red, with a danger icon), confirmed by 5 users (warning sign), or confirmed by an admin (no warning). Unknown is its own state. A user's confirmation counts as soon as they report that the value is correct. A value reported as wrong goes back to red until a person has reviewed the report. AI may assist the reviewer but never decides. The code for this comes with the feature that collects confirmations ([open question 7](#6-open-questions)).
 - Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
 
-`TopoLine.points` maps without loss to `wikimedia_commons:path`. Keep `Photo.revision_id` so that lines can be pinned to a specific image version (see the OSM RFC in [§2.1](#21-usable-open-sources)).
+`TopoLine.points` maps without loss to `wikimedia_commons:path`. A photo keeps its upload time as the `version` in its `SourceInfo`. An imported line cannot say which version it was drawn on, because the tag does not contain it (see the OSM RFC in [§2.1](#21-usable-open-sources)). Steps 19 and 20 of the [plan](designs/PLAN-OVERVIEW.md#phase-4-drawing-topos-on-the-phone-the-main-differentiator) decide how a line drawn in the app is tied to its photo.
 
 ## 6. Open questions
 

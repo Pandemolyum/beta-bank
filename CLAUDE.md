@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works, but there are no features yet: the app shows one placeholder page.
+Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers and grade conversion, but the app still shows one placeholder page.
 
 - [`README.md`](README.md): tools to install, all commands, and the manual Android check.
 - [`docs/FEATURES.md`](docs/FEATURES.md): the spec (vision, data sources and licensing, features by tier, architecture, data model, open questions). Read it before design decisions.
@@ -22,6 +22,7 @@ Run from `app/`. `build`, `start` and `test` rebuild the WASM package first; `np
 | `npm run wasm` | WASM package only |
 | `npm run lint` | ESLint and Prettier for `app/` |
 | `npm run check:rust` | rustfmt, clippy (native and WASM) and native tests |
+| `npm run coverage:rust` | Test coverage of the parsers in `beta-core` (at least 90%); needs `cargo-llvm-cov` |
 | `npm test` | Angular unit tests |
 | `npm run test:wasm` | Calls the WASM package from Node |
 | `npm run test:e2e` | Checks the last production build in Chromium; run `npm run build` first |
@@ -51,6 +52,7 @@ beta-bank/
 │   ├── beta-server/        # Axum API, region packs, OSM/Commons publishing proxy (stub until step 7)
 │   └── beta-ingest/        # OSM (Overpass/Geofabrik) and OpenBeta (Parquet) ingest workers (stub until steps 5 and 6)
 ├── app/                    # Angular + Capacitor app; wasm-pack output goes to app/src/wasm/beta-core (generated, not in git)
+├── fixtures/               # test data: expected parser results and real records, with their own licenses (README.md)
 ├── docs/
 │   ├── FEATURES.md         # the spec
 │   └── designs/            # build plans (PLAN-OVERVIEW.md)

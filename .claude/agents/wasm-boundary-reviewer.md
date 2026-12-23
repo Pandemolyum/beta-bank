@@ -17,7 +17,7 @@ Read `.claude/rules/rust-core.md` and `.claude/rules/angular.md` first.
 Look for:
 1. Domain logic implemented in TypeScript that belongs in beta-core (grades, validation, topo geometry, path encode/decode, search, sync/merge).
 2. Code in beta-core that won't build for `wasm32-unknown-unknown` (fs, net, threads, tokio, system time) or that pulls `wasm-bindgen` into the server build instead of selecting it by build target.
-3. Exported WASM surface growth: new exports that leak internal types, chatty fine-grained calls that should be one batched call, or non-serde types crossing the boundary.
+3. Exported WASM surface growth: new exports that leak internal types, chatty fine-grained calls that should be one batched call, or a class object passed to Rust by value. The methods of `TopoLine` that read one point are accepted.
 4. Logic that would behave differently on phone and server.
 5. Large new dependencies that bloat the .wasm.
 

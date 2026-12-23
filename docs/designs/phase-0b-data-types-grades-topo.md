@@ -494,6 +494,7 @@ Commit after each step. Merge steps 1 to 3 before step 4 starts. All commands ru
 | 4 | `crates/beta-core/src/grade.rs` | Create | `System`, `Grade` and the rules in [Grade rules](#grade-rules). Includes the two tables with `include_str!`, so they are part of the program. |
 | 5 | `crates/beta-core/src/length.rs` | Create | `Length` and `Covers`, see [Length rules](#length-rules). |
 | 6 | `crates/beta-core/src/topo.rs` | Create | `TopoPath`, `Point`, `Marker` and `Coordinate`, see [Topo line rules](#topo-line-rules). A comment cites the OsmAPP file with the marker letters. |
+| 6a | `crates/beta-core/src/number.rs` | Create | Splits a decimal number off the start of a text. Shared by files 5 and 6. |
 | 7 | `fixtures/expected/grades.json`, `lengths.json`, `topo-lines.json` | Create | Texts and the results that they must give, see [Expected results](#expected-results). Used by files 8 and 11. |
 | 8 | `crates/beta-core/tests/expected.rs` | Create | Checks every entry in file 7 in the native build. |
 | 9 | `crates/beta-core/tests/random_text.rs` | Create | Builds 100,000 texts from pieces such as `5.`, `V`, `/`, `\|`, `é` and an emoji, at most 12 pieces each. A small generator in the test file uses a fixed start value, so that a failure can be repeated. No parser may crash, no range may be in the wrong order, and each topo line that can be read must be written back unchanged. |
@@ -671,7 +672,7 @@ Upper and lower case are the same in every rule. The rules are applied in this o
 5.  The text ends in `+` or `-`, and the table has the rest of it: the upper or lower half of its rows. For an odd number of rows, both halves include the middle row.
 6.  YDS, French or Font with only a number, such as `5.10` or `6`, with or without `+` or `-`: all letter grades with that number, or the upper or lower half of them. Each different entry counts as one grade, including entries with `+`: French `6` has six, from `6a` to `6c+`. For an odd number of grades, both halves include the middle one.
 7.  Two grades joined by `/`, or by `-` followed by a digit or `V`, with or without spaces around it: from the first row of the first grade to the last row of the second. Each part is read with rules 2 to 6. The second part may leave out the start that it shares with the first, as in `5.10b/c`, `5.10d/11a`, `V2-3` and `7a+/b`:
-    *   Try the second part as it is written. Then try it with the first character of the first part in front, then the first two, and so on.
+    *   Try the second part as it is written. Then try it with the first character of the first part in front, then the first two, and so on, but never the whole first part. Otherwise `V2/1` would be read as V2 to V21.
     *   Use the first result that can be read and is not easier than the first grade. A grade is easier if its first or last row comes before the first or last row of the other.
     *   If there is none, the text is unreadable.
 8.  Anything else is unreadable.
@@ -729,7 +730,7 @@ Input: the type, ID, version, position and tags of one object, the IDs of the ar
 | Tag | Field |
 |---|---|
 | `name` | `names.main` |
-| `alt_name`, `old_name`, `official_name`, `loc_name`, `short_name`, `name:*` | `names.others` |
+| `alt_name`, `old_name`, `official_name`, `loc_name`, `short_name`, `name:*` | `names.others`. A `name:*` tag with a further part, such as `name:etymology:wikidata`, is not a name. |
 | `noname=yes` | `names.has_no_name` |
 | `climbing:grade:<system>` with no further part | `grades`. `yds_class` is YDS, and `fb` and `fontainebleau` are Font. |
 | `climbing:<style>`, where `<style>` is `sport`, `trad`, `boulder`, `toprope`, `ice`, `mixed`, `aid` or `deepwater` | `styles`, unless the value is `no`. Others, such as `climbing:speed`, stay in `original`. |

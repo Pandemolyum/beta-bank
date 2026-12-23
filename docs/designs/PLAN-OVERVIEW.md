@@ -9,9 +9,9 @@ Each step builds on the ones before it, and every step leaves you with something
 ## Phase 0: Foundations (no user-facing features)
 
 1. **Repo skeleton** ([design](phase-0a-skeleton-wasm-ci.md)). Set up a Cargo workspace with `crates/beta-core` (shared logic, WASM + native), `crates/beta-server` (Axum API) and `crates/beta-ingest` (ingest workers), both as stubs for now, an Angular app with Capacitor for Android, the wasm-pack build wired into Angular, and CI on GitHub Actions: Rust, WASM and Angular builds and tests, plus an Android debug APK. Check once by hand that a `beta-core` value shows on an Android emulator.
-2. **`beta-core` domain model.** Add the SourceEntry, Area, Route, Pitch, Photo and TopoLine types ([FEATURES.md §5](../FEATURES.md#5-core-data-model-sketch)), with provenance for every record ([§2.3](../FEATURES.md#23-data-strategy), point 6). Parse lengths and other tag values from the original text. A value that can't be parsed never rejects the record.
-3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core`. Almost everything else needs it. Write our own table after comparing existing ones and checking their licenses. Start with YDS and Hueco (V-scale), then French, Font and UIAA. British grades show as text only for now.
-4. **[T7](../FEATURES.md#33-topos-and-drawing-on-the-phone) (codec only): `wikimedia_commons:path` encode/decode** in `beta-core`. Check the marker suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source now ([T4](../FEATURES.md#33-topos-and-drawing-on-the-phone)), so the data model is right from the start.
+2. **`beta-core` domain model** ([design](phase-0b-data-types-grades-topo.md#records-and-sources)). Add the Area, Route and Photo types, with one record per source ([FEATURES.md §5](../FEATURES.md#5-core-data-model-sketch)), so that every value has a source ([§2.3](../FEATURES.md#23-data-strategy), point 6). Parse lengths and other tag values from the original text. A value that can't be parsed never rejects the record.
+3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core` ([design](phase-0b-data-types-grades-topo.md#reading-grades)). Almost everything else needs it. Uses the tables from OpenBeta's sandbag library (MIT), not our own. Start with YDS and Hueco (V-scale), then French, Font and UIAA. British grades show as text only for now.
+4. **[T7](../FEATURES.md#33-topos-and-drawing-on-the-phone) (codec only): `wikimedia_commons:path` encode/decode** in `beta-core` ([design](phase-0b-data-types-grades-topo.md#topo-lines)). Check the marker suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source now ([T4](../FEATURES.md#33-topos-and-drawing-on-the-phone)), so the data model is right from the start.
 
 > **Decided 2026-12-14:** the test area is Red River Gorge, Kentucky ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
 
@@ -19,11 +19,15 @@ Each step builds on the ones before it, and every step leaves you with something
 >
 > - Before the first web deployment, stop browsers from keeping an old `.wasm` file.
 > - Before anyone keeps real data in a test install, choose the final Android application ID.
+> - The [trust rule](../FEATURES.md#5-core-data-model-sketch) for lengths and anchors needs confirmations from users. Which step collects them is [open question 7](../FEATURES.md#6-open-questions).
 > - Before the first web deployment or release, ship the license notices of everything that the app contains: npm packages, Rust crates, Android libraries and the grade tables. Show them on a "Licenses" screen that works offline. Today only the notice of the [grade tables](../../crates/beta-core/data/sandbag/README.md) is in the build, and no screen links to it.
 
 ## Phase 1: Read-only data path
 
-5. **OSM ingest worker** (`crates/beta-ingest`). Pull from Overpass or a Geofabrik extract for the launch region, map it onto the domain model, and store it in Postgres/PostGIS.
+5. **OSM ingest worker** (`crates/beta-ingest`). Pull from Overpass or a Geofabrik extract for the launch region, map it onto the domain model, and store it in Postgres/PostGIS. OSM can describe one climb with several objects, such as a line with a bottom and a top point: link them. Measure the memory and storage that the [original data](../research/import-storage-and-sync-notes.md) needs.
+
+> **Decision needed before step 6:** import OpenBeta from its API or its export? Only the API has the order of routes along the wall and area IDs ([details](phase-0b-data-types-grades-topo.md#open-questions)).
+
 6. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source. Decide how to handle routes that exist in both OSM and OpenBeta.
 7. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4).
 > **Before step 8:** test the app on an older Android WebView. The minimum is set to 119, but only versions 145 and 158 were tested.
@@ -50,12 +54,12 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 4: Drawing topos on the phone (the main differentiator)
 
-19. **T2 Camera and gallery capture,** with resize and compress in WASM.
-20. **T3 Finger drawing:** add, move and delete points, and smooth the line into a curve. Hit-testing and smoothing go in `beta-core`.
+19. **T2 Camera and gallery capture,** with resize and compress in WASM. Decide, together with step 20, how a drawn line is tied to a photo that may not be published yet.
+20. **T3 Finger drawing:** add, move and delete points, and smooth the line into a curve. Hit-testing and smoothing go in `beta-core`. Decide what identifies a drawn line, because it has no OSM tag.
 21. **T5 Loupe and undo/redo**
-22. **T4 Markers** (bolt, anchor, crux and so on)
+22. **T4 Markers** (bolt, anchor, crux and so on). Decide first how to store crux, start and top, which are not part of the path format.
 23. **T6 Several routes per photo, numbered labels, colors by grade**
-24. **T7 Export** to path strings, so drawn topos can be published (T8, step 31).
+24. **T7 Export** to path strings, so drawn topos can be published (T8, step 31). Check the limit of 255 characters for an OSM value, which is about 20 points.
 
 ## Phase 5: Accounts and sync (completes the MVP)
 
