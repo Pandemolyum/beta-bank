@@ -1,9 +1,9 @@
 # Phase 0b: Climbing Data Types, Grades and Topo Lines
 
 *   **Author:** Pandemolyum
-*   **Status:** Draft
+*   **Status:** Approved
 *   **Date:** 2026-12-14
-*   **Last updated:** 2026-12-14
+*   **Last updated:** 2026-12-23
 
 --------------------------------------------------------------------------------
 
