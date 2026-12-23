@@ -12,7 +12,7 @@ Install these tools first:
 |---|---|---|
 | [rustup](https://rustup.rs/) | Any recent version. It installs the Rust version in [`rust-toolchain.toml`](rust-toolchain.toml) by itself. | Everything |
 | [Node](https://nodejs.org/) | 26 (CI uses the version in [`app/.nvmrc`](app/.nvmrc)) | Everything |
-| [wasm-pack](https://crates.io/crates/wasm-pack) | Exactly 0.15.1: `cargo install wasm-pack --version 0.15.1 --locked` | Everything except `check:rust` |
+| [wasm-pack](https://crates.io/crates/wasm-pack) | Exactly 0.15.2: `cargo install wasm-pack --version 0.15.2 --locked` | Everything except `check:rust` |
 | JDK | 21 or newer | Android |
 | [Android SDK](https://developer.android.com/studio) | Platform 37. Set `ANDROID_HOME` to its folder. | Android |
 
