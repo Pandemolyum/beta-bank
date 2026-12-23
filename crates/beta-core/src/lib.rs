@@ -16,9 +16,16 @@
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod boundary;
+
+pub mod area;
 pub mod grade;
 pub mod length;
 mod number;
+pub mod openbeta;
+pub mod osm;
+pub mod photo;
+pub mod route;
+pub mod source;
 pub mod topo;
 
 /// The version of this crate.
