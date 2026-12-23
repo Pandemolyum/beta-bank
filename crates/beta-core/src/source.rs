@@ -34,6 +34,8 @@ pub struct SourceInfo {
     pub source: Source,
     /// OSM: the version of the object. Commons: the upload time.
     pub version: Option<String>,
+    /// An SPDX ID for OSM and OpenBeta, and the name that Commons gives for a
+    /// photo. The same license can have two texts, such as `CC0-1.0` and `CC0`.
     pub license: String,
     /// UTC, such as `2026-12-14T09:30:00Z`, given by the caller.
     pub synced_at: String,

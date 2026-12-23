@@ -4,6 +4,9 @@ use std::collections::BTreeMap;
 
 use crate::source::{Source, SourceInfo};
 
+/// A complete credit needs more than the author and the license. These values
+/// are in `info.original`: `Attribution`, which replaces the author if it is
+/// present, and `LicenseUrl`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Photo {
     pub info: SourceInfo,

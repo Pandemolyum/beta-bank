@@ -25,11 +25,29 @@ Objects are fetched by ID, together with the members of a route relation and the
 .a <; out meta center;
 ```
 
-Only the objects that a test needs are kept. The names and IDs of mappers are removed (`user`, `uid` and `changeset`). Nothing else is changed. Remove them from new records too.
+Only the objects that a test needs are kept, and the names and IDs of mappers are removed (`user`, `uid` and `changeset`). Remove them from new records too. The objects are otherwise unchanged. The header of the answer is shortened, and each object is on one line.
 
 ## `openbeta/`
 
-The answers for `climb(uuid: …)` and `area(uuid: …)`, with the fields that [`openbeta.rs`](../crates/beta-core/src/openbeta.rs) reads and a few more. Not changed.
+The answers of these queries, combined into one file. The values are unchanged. First-ascent names are kept, because they are part of the route data.
+
+```graphql
+climb(uuid: "…") {
+  uuid name fa length boltsCount safety
+  grades { yds vscale french font uiaa ewbank brazilianCrux wi }
+  type { trad sport bouldering deepwatersolo alpine snow ice mixed aid tr }
+  metadata { lat lng leftRightIndex }
+  content { description location protection }
+  pitches { id }
+  parent { uuid }
+}
+area(uuid: "…") {
+  uuid areaName
+  metadata { leaf isBoulder isDestination lat lng leftRightIndex }
+  content { description }
+  ancestors
+}
+```
 
 ## `commons/`
 
@@ -39,6 +57,8 @@ The answer of this query, not changed:
 https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2
   &prop=imageinfo&iiprop=timestamp|size|extmetadata&titles=File:<name>|File:<name>
 ```
+
+The license below is that of the photo. Text from the file page, such as the description, is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and structured data is under CC0.
 
 | Photo | Author | License |
 |---|---|---|

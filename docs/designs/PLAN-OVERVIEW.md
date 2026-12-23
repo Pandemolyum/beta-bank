@@ -29,12 +29,13 @@ Each step builds on the ones before it, and every step leaves you with something
 > **Decision needed before step 6:** import OpenBeta from its API or its export? Only the API has the order of routes along the wall and area IDs ([details](phase-0b-data-types-grades-topo.md#open-questions)).
 
 6. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source. Decide how to handle routes that exist in both OSM and OpenBeta.
-7. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4).
+7. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4). Responses and region packs must carry the full photo credit.
+
 > **Before step 8:** test the app on an older Android WebView. The minimum is set to 119, but only versions 145 and 158 were tested.
 
 8. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only.
 9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
-10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route.
+10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route. Show the full photo credit. The author is HTML: convert it to plain text, and don't show the photo if nothing is left.
 
 ## Phase 2: Offline (the core promise)
 
