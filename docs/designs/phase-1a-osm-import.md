@@ -1,7 +1,7 @@
 # Phase 1a: OSM Import
 
 *   **Author:** Pandemolyum
-*   **Status:** Draft
+*   **Status:** Approved
 *   **Date:** 2026-12-23
 *   **Last updated:** 2026-12-24
 
@@ -305,7 +305,7 @@ With throwaway scripts and containers, and the real data:
 | The [SQL](#the-sql) with `sqlx` 0.9.1, and a transaction that is dropped | Works. The tests compile without a database. |
 | The [container](#the-container-and-the-scripts), stopped, started, and created again with the same volume | The data is still there |
 
-**Not tried yet:** the rules as Rust code, IDs for areas in the real database, and the memory that loaded records need.
+**Tried on 2026-12-24 with the finished import:** the rules as Rust code, IDs for areas, and the memory of the records. The counts are those of [the table above](#what-osm-has-for-red-river-gorge), and a second import kept all 1,776 IDs. The [measurements](../research/osm-openbeta-data-coverage.md#memory-and-storage) are with the other data.
 
 ### How it is tested
 
@@ -497,6 +497,9 @@ pub fn join(elements: &BTreeMap<OsmId, OsmElement>) -> Joined;
 /// pitches as `members`, in the order of the relation, then every other part.
 /// All have the group's `parents`.
 pub fn objects(group: &Group, elements: &BTreeMap<OsmId, OsmElement>) -> Vec<OsmObject>;
+
+/// Two names are the same if this is equal. The report uses it too.
+pub fn comparable_name(name: &str) -> Option<String>;
 ```
 
 *   Members that are not in the answer are ignored, such as a path in a relation.
@@ -620,6 +623,8 @@ pub struct Link {
     pub is_main: bool,
     /// `missing_since` is set.
     pub is_missing: bool,
+    /// An object can be neither missing nor in the answer.
+    pub is_in_answer: bool,
 }
 
 pub enum Assigned { Kept(String), TakenOver(String), New }
@@ -645,9 +650,11 @@ pub fn plan(groups: &[Group], links: &[Link]) -> Plan;
 `plan` returns all links and not only the IDs, so that the tests check the same rules that the import uses. It follows "The links after the import" in [How IDs stay the same](#how-ids-stay-the-same):
 
 1.  Start with the given links.
-2.  Remove the links of every object that is not missing. Keep one exception: the main link of an ID that no group received, if the object is still the same `What` as the ID.
-3.  Links of missing objects to an ID that a group received become part links.
+2.  Remove the links of every object in the answer. Keep one exception: the main link of an ID that no group received, unless the object is now in a group with another `What`.
+3.  Links of all other objects to an ID that a group received become part links.
 4.  Add the links of all groups.
+
+An object can be neither missing nor in the answer: one without a position, or one outside the box. Its links stay, so that it has its ID when it returns. An earlier version of this design would have removed them.
 
 An ID "has no main object in OSM any more" if none of its links has `is_main` without `is_missing`. A part is a top if its `Why` is `Top`.
 
@@ -709,8 +716,10 @@ docker run --detach --name beta-bank-db --memory 512m \
 "db:start": "node scripts/db.mjs start",
 "db:stop": "node scripts/db.mjs stop",
 "import:osm": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- osm",
-"test:db": "node scripts/db.mjs run cargo test -p beta-ingest --locked -- --ignored"
+"test:db": "node scripts/db.mjs run cargo test -p beta-ingest --locked -- --ignored --test-threads=2"
 ```
+
+Two tests at a time, because each one loads PostGIS into a new database. Four at once [need more than 512 MB](../research/osm-openbeta-data-coverage.md#memory-and-storage).
 
 To change the image later, change the digest, remove the container by hand and start again. The volume stays.
 
@@ -763,6 +772,7 @@ The job uses `db:start` and not a service of GitHub Actions, so that the digest 
 *   A point with its own ID becomes part of a line that has another ID. The line is replaced by a new one through the same point: the new line takes the ID of the old line. The same with a relation and its pitches.
 *   A group with several IDs takes the lowest.
 *   A climb that becomes an area gets a new ID.
+*   An object that is neither missing nor in the answer keeps its ID.
 *   2,500 sequences of 4 random answers, with the generator of `random_text.rs` and a fixed start value: no ID is used twice, and importing each answer a second time gives only `Kept` and the same links.
 
 **Storing and stopping** (`crates/beta-ingest/tests/import.rs`). Each test gets its own database from `#[sqlx::test]`, with the migrations applied and no rows. It has `#[ignore = "needs a database"]`, so `check:rust` compiles it but does not run it.

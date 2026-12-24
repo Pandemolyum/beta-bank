@@ -2,7 +2,7 @@
 
 A mobile-first, offline-capable app for outdoor climbers: areas, routes and topos (photos with route lines drawn on them), built on open data from OpenStreetMap and Wikimedia Commons. Android comes first. The same build also runs as a web app.
 
-The project is at an early stage: the shared Rust code can read climbing records, but the app shows one placeholder page. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
+The project is at an early stage: one command imports the climbs of Red River Gorge from OpenStreetMap into a database, but the app shows one placeholder page. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
 
 ## Set up
 
@@ -14,6 +14,7 @@ Install these tools first:
 | [Node](https://nodejs.org/) | 26 (CI uses the version in [`app/.nvmrc`](app/.nvmrc)) | Everything |
 | [wasm-pack](https://crates.io/crates/wasm-pack) | Exactly 0.15.2: `cargo install wasm-pack --version 0.15.2 --locked` | Everything except `check:rust` |
 | [cargo-llvm-cov](https://crates.io/crates/cargo-llvm-cov) | 0.9.4: `cargo install cargo-llvm-cov --version 0.9.4 --locked` | Only `coverage:rust` |
+| [Docker](https://docs.docker.com/engine/install/) | Any recent version | The database: `db:start`, `import:osm` and `test:db` |
 | JDK | 21 or newer | Android |
 | [Android SDK](https://developer.android.com/studio) | Platform 37. Set `ANDROID_HOME` to its folder. | Android |
 
@@ -40,11 +41,24 @@ Run these from `app/`.
 | `npm run test:e2e` | Checks the last production build in Chromium |
 | `npm run lint` | Checks code and formatting in `app/` |
 | `npm run check:rust` | Checks Rust formatting, runs clippy for both targets, and runs the native tests |
-| `npm run coverage:rust` | Measures how many lines of the Rust parsers the tests run. Fails below 90%. |
+| `npm run coverage:rust` | Measures how many lines of the Rust parsers and the joining rules the tests run. Fails below 90%. |
+| `npm run db:start` | Creates or starts the database in Docker, and waits until it answers |
+| `npm run db:stop` | Stops the database. The data stays. |
+| `npm run import:osm -- red-river-gorge` | Downloads the region from OpenStreetMap and stores it in the database. Run it again to update. |
+| `npm run test:db` | Runs the tests that need the database, each in a database of its own |
 | `npm run android:apk` | Builds a debug APK from the last production build (Linux and macOS only) |
 | `npm run android:run` | Installs and starts the last production build on an emulator or phone. `-- --target <id>` selects the device; `adb devices` lists the IDs. |
 
 `test:e2e`, `android:apk` and `android:run` don't rebuild the web app, so run `npm run build` before them.
+
+## The database
+
+PostgreSQL 18 with PostGIS runs in the container `beta-bank-db`, reachable only from this computer (`127.0.0.1:5432`) and limited to 512 MB of memory. Its data is in the Docker volume of the same name. The import applies the [migrations](crates/beta-ingest/migrations/) by itself.
+
+- **License:** the imported data is under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), not under the MIT license of the code. A copy of the database that you pass on stays under the ODbL and needs the attribution "[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)".
+- **Saved answers:** each import saves the answer of the server in `target/osm/`. These files contain the names of mappers, so don't pass them on. `--file <path>` imports one again.
+- **Too many objects gone:** the import stops if more than 10% of the region, and more than 20 objects, are gone from OpenStreetMap. Read its report. If the change is real, run the command that it prints.
+- **Start again:** `docker rm --force beta-bank-db` and `docker volume rm beta-bank-db` delete the database. A new one gives every climb a new ID.
 
 ## Check the app on Android
 
@@ -65,5 +79,6 @@ Tool and action versions are pinned and don't update by themselves. At the start
 
 The code is under the [MIT license](LICENSE). Climbing data has its own licenses, see [the spec](docs/FEATURES.md#2-open-climbing-data-sources-research). In this repo:
 
+- **The database:** the data that you import is under the ODbL, see [The database](#the-database).
 - **Test data:** the records in [`fixtures/`](fixtures/README.md) come from OpenStreetMap (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)), OpenBeta and Wikimedia Commons. They are not under the MIT license of the code.
 - **Grade tables:** [`crates/beta-core/data/sandbag/`](crates/beta-core/data/sandbag/README.md) contains OpenBeta's tables under their own MIT license.

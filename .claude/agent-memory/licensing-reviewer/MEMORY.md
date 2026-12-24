@@ -7,3 +7,4 @@ Index of what this reviewer has learned. One line per entry; details in sibling 
 - [Shipped license notices gap](shipped-license-notices-gap.md) — the build ships only the notice of the sandbag tables; npm, Rust and Android notices are missing
 - [Commons attribution fields](commons-attribution-fields.md) — author and license name are not enough for CC BY photos; check when photos are served or shown
 - [Fixture data decisions](fixture-data-decisions.md) — horosvaz.cz tags, first-ascent names and mapper IDs in the test records: already judged
+- [OSM table license decision](osm-table-license-decision.md) — `osm_object` has no license column on purpose; what to check when other sources, an API or exports arrive

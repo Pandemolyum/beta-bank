@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers and grade conversion, but the app still shows one placeholder page.
+Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion and the rules that join OSM objects. `beta-ingest` imports Red River Gorge from OSM into PostGIS. The app still shows one placeholder page.
 
 - [`README.md`](README.md): tools to install, all commands, and the manual Android check.
 - [`docs/FEATURES.md`](docs/FEATURES.md): the spec (vision, data sources and licensing, features by tier, architecture, data model, open questions). Read it before design decisions.
@@ -22,7 +22,10 @@ Run from `app/`. `build`, `start` and `test` rebuild the WASM package first; `np
 | `npm run wasm` | WASM package only |
 | `npm run lint` | ESLint and Prettier for `app/` |
 | `npm run check:rust` | rustfmt, clippy (native and WASM) and native tests |
-| `npm run coverage:rust` | Test coverage of the parsers in `beta-core` (at least 90%); needs `cargo-llvm-cov` |
+| `npm run coverage:rust` | Test coverage of the parsers and the joining rules in `beta-core` (at least 90%); needs `cargo-llvm-cov` |
+| `npm run db:start`, `npm run db:stop` | Starts and stops the development database (PostGIS in Docker) |
+| `npm run import:osm -- red-river-gorge` | Imports the region from Overpass into the database; `--file <answer>` imports a saved answer |
+| `npm run test:db` | Tests of `beta-ingest` that need the database; run `npm run db:start` first |
 | `npm test` | Angular unit tests |
 | `npm run test:wasm` | Calls the WASM package from Node |
 | `npm run test:e2e` | Checks the last production build in Chromium; run `npm run build` first |
@@ -50,7 +53,7 @@ beta-bank/
 ├── crates/
 │   ├── beta-core/          # shared domain logic: built to WASM for the app and natively for the server
 │   ├── beta-server/        # Axum API, region packs, OSM/Commons publishing proxy (stub until step 7)
-│   └── beta-ingest/        # OSM (Overpass/Geofabrik) and OpenBeta (Parquet) ingest workers (stub until steps 5 and 6)
+│   └── beta-ingest/        # OSM (Overpass/Geofabrik) and OpenBeta (Parquet) ingest workers (OpenBeta is a stub until step 6)
 ├── app/                    # Angular + Capacitor app; wasm-pack output goes to app/src/wasm/beta-core (generated, not in git)
 ├── fixtures/               # test data: expected parser results and real records, with their own licenses (README.md)
 ├── docs/
