@@ -3,138 +3,19 @@
 //! `import.json` is made up. It has a relation with two pitches, two lines that
 //! share a top, a line with a bottom point, and a crag that contains them.
 
-use std::collections::{BTreeMap, BTreeSet};
+mod common;
 
-use beta_core::osm_join::{OsmElement, OsmId};
+use std::collections::BTreeSet;
+
 use beta_core::source::OsmKind::{Node, Relation, Way};
-use beta_ingest::overpass::{Answer, Details, REGIONS, read};
-use beta_ingest::report::{Joins, Report, Unreadable};
+use beta_ingest::overpass::read;
+use beta_ingest::region::REGIONS;
+use beta_ingest::report::{Joins, Unreadable};
 use beta_ingest::store::{Outcome, import, write};
+use common::{
+    FILE, TABLES, add, at, count, dump, file, imported, lines, links, main_id, points, time,
+};
 use sqlx::PgPool;
-
-const TABLES: [&str; 5] = [
-    "import_run",
-    "osm_object",
-    "osm_member",
-    "climbing_id",
-    "source_link",
-];
-
-const FILE: &str = include_str!("import.json");
-
-/// `(source, id)` and `is_main`.
-type Links = BTreeMap<(String, String), bool>;
-
-// ---------- Answers ----------
-
-fn file() -> Answer {
-    read(FILE).unwrap()
-}
-
-/// `day` is in January 2026. The file is from day 10.
-fn at(day: u32, mut answer: Answer) -> Answer {
-    answer.data_time = time(day);
-    answer
-}
-
-fn time(day: u32) -> String {
-    format!("2026-01-{day:02}T00:00:00Z")
-}
-
-fn empty() -> Answer {
-    let mut answer = file();
-    answer.elements.clear();
-    answer.details.clear();
-    answer
-}
-
-fn add(answer: &mut Answer, id: OsmId, climbing: &str, nodes: &[u64]) {
-    let element = OsmElement {
-        kind: id.0,
-        id: id.1,
-        version: 1,
-        latitude: 37.6,
-        longitude: -83.6,
-        tags: BTreeMap::from([("climbing".to_string(), climbing.to_string())]),
-        nodes: nodes.to_vec(),
-        members: Vec::new(),
-    };
-    let details = Details {
-        edited_at: time(1),
-        roles: Vec::new(),
-    };
-    answer.elements.insert(id, element);
-    answer.details.insert(id, details);
-}
-
-/// Climbs that are single points, with the IDs from `first` on.
-fn points(first: u64, count: u64) -> Answer {
-    let mut answer = empty();
-    for id in first..first + count {
-        add(&mut answer, (Node, id), "route_bottom", &[]);
-    }
-    answer
-}
-
-fn lines(lines: &[(u64, &[u64])], points: &[u64]) -> Answer {
-    let mut answer = empty();
-    for (id, nodes) in lines {
-        add(&mut answer, (Way, *id), "route", nodes);
-    }
-    for id in points {
-        add(&mut answer, (Node, *id), "route_bottom", &[]);
-    }
-    answer
-}
-
-// ---------- The database ----------
-
-async fn imported(pool: &PgPool, answer: &Answer) -> Report {
-    match import(pool, &REGIONS[0], answer, false).await.unwrap() {
-        Outcome::Imported(report) => report,
-        Outcome::TooManyGone(report) => panic!("stopped:\n{report}"),
-    }
-}
-
-async fn count(pool: &PgPool, table: &str) -> i64 {
-    let query = format!("SELECT count(*) FROM {table}");
-    sqlx::query_scalar(sqlx::AssertSqlSafe(query))
-        .fetch_one(pool)
-        .await
-        .unwrap()
-}
-
-/// Every row of every table as text.
-async fn dump(pool: &PgPool) -> Vec<String> {
-    let mut rows = Vec::new();
-    for table in TABLES {
-        let query = format!("SELECT t::text FROM {table} t ORDER BY 1");
-        let table_rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
-            .fetch_all(pool)
-            .await
-            .unwrap();
-        rows.extend(table_rows.into_iter().map(|row| format!("{table} {row}")));
-    }
-    rows
-}
-
-async fn links(pool: &PgPool) -> Links {
-    let rows: Vec<(String, String, bool)> =
-        sqlx::query_as("SELECT source, id::text, is_main FROM source_link")
-            .fetch_all(pool)
-            .await
-            .unwrap();
-    let rows = rows.into_iter();
-    rows.map(|(source, id, is_main)| ((source, id), is_main))
-        .collect()
-}
-
-/// The ID whose main object this is.
-fn main_id(links: &Links, source: &str) -> String {
-    let mut mains = links.iter().filter(|(_, is_main)| **is_main);
-    let ((_, id), _) = mains.find(|((s, _), _)| s == source).unwrap();
-    id.clone()
-}
 
 async fn missing_since(pool: &PgPool, id: i64) -> Option<String> {
     sqlx::query_scalar(

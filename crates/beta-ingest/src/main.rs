@@ -4,15 +4,25 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs, path};
 
 use beta_ingest::Error;
-use beta_ingest::overpass::{self, Answer, DELAYS, REGIONS, Region, URL};
-use beta_ingest::store::{Outcome, import};
+use beta_ingest::http::{Body, DELAYS, fetch};
+use beta_ingest::region::{REGIONS, Region};
+use beta_ingest::store;
+use beta_ingest::{openbeta, openbeta_store, overpass};
+use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
-const USAGE: &str = "usage: beta-ingest osm <region> [--file <answer>] [--accept-missing]";
+const USAGE: &str = "usage: beta-ingest osm|openbeta <region> [--file <answer>] [--accept-missing]";
 const NO_DATABASE: &str = "Start it from app/ with: npm run db:start";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+#[derive(Clone, Copy, PartialEq)]
+enum Command {
+    Osm,
+    OpenBeta,
+}
+
 struct Arguments {
+    command: Command,
     region: &'static Region,
     file: Option<PathBuf>,
     accept_missing: bool,
@@ -38,9 +48,11 @@ fn main() -> ExitCode {
 }
 
 fn read_arguments(mut texts: impl Iterator<Item = String>) -> Result<Arguments, String> {
-    if texts.next().as_deref() != Some("osm") {
-        return Err("the first argument must be osm".to_string());
-    }
+    let command = match texts.next().as_deref() {
+        Some("osm") => Command::Osm,
+        Some("openbeta") => Command::OpenBeta,
+        _ => return Err("the first argument must be osm or openbeta".to_string()),
+    };
     let (mut region, mut file, mut accept_missing) = (None, None, false);
     while let Some(text) = texts.next() {
         match text.as_str() {
@@ -58,6 +70,7 @@ fn read_arguments(mut texts: impl Iterator<Item = String>) -> Result<Arguments, 
         }
     }
     Ok(Arguments {
+        command,
         region: region.ok_or("the region is missing")?,
         file,
         accept_missing,
@@ -66,8 +79,9 @@ fn read_arguments(mut texts: impl Iterator<Item = String>) -> Result<Arguments, 
 
 /// Returns false if a check stopped the import.
 fn run(arguments: &Arguments) -> Result<bool, Error> {
+    let name = arguments.command.name();
     let address = env::var("DATABASE_URL").map_err(|_| {
-        format!("DATABASE_URL is not set. {NO_DATABASE}, and use npm run import:osm")
+        format!("DATABASE_URL is not set. {NO_DATABASE}, and use npm run import:{name}")
     })?;
     // The download blocks, so it ends before the runtime for the database starts.
     let (file, text) = match &arguments.file {
@@ -77,61 +91,143 @@ fn run(arguments: &Arguments) -> Result<bool, Error> {
                 .map_err(|error| format!("can't read {}: {error}", file.display()))?;
             (file, text)
         }
-        None => {
-            println!("Asking Overpass for {}", arguments.region.name);
-            let text = overpass::fetch(arguments.region, URL, &DELAYS)?;
-            (save(arguments.region, &text)?, text)
-        }
+        None => download(arguments)?,
     };
-    let outcome = overpass::read(&text).and_then(|answer| {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        runtime.block_on(store(&address, arguments, &answer))
-    });
-    match outcome.map_err(|error| format!("{error}\nAnswer: {}", file.display()))? {
-        Outcome::Imported(mut report) => {
-            report.file = Some(file.display().to_string());
-            print!("\n{report}");
-            println!("\nImported.");
-            Ok(true)
-        }
-        Outcome::TooManyGone(mut report) => {
-            report.file = Some(file.display().to_string());
-            print!("\n{report}");
-            println!(
-                "\nNOT imported, and the database is unchanged: {} of {} objects are gone.\n\
-                 If that is right, accept exactly this data with:\n  \
-                 npm run import:osm -- {} --accept-missing --file {}",
-                report.newly_gone,
-                report.known,
-                arguments.region.name,
-                file.display()
-            );
-            Ok(false)
-        }
-    }
+    let result = match arguments.command {
+        Command::Osm => import_osm(&address, arguments, &file, &text),
+        Command::OpenBeta => import_openbeta(&address, arguments, &file, &text),
+    };
+    let problem = result.map_err(|error| format!("{error}\nAnswer: {}", file.display()))?;
+    let Some(problem) = problem else {
+        println!("\nImported.");
+        return Ok(true);
+    };
+    println!(
+        "\nNOT imported, and the database is unchanged: {problem}.\n\
+         If that is right, accept exactly this data with:\n  \
+         npm run import:{name} -- {} --accept-missing --file {}",
+        arguments.region.name,
+        file.display()
+    );
+    Ok(false)
 }
 
-/// The file contains the names of mappers, so it must not be passed on.
-fn save(region: &Region, text: &str) -> Result<PathBuf, Error> {
+/// Prints the report, and returns why a check stopped the import.
+fn import_osm(
+    address: &str,
+    arguments: &Arguments,
+    file: &Path,
+    text: &str,
+) -> Result<Option<String>, Error> {
+    let answer = overpass::read(text)?;
+    let outcome = with_database(address, async |pool| {
+        store::import(pool, arguments.region, &answer, arguments.accept_missing).await
+    })?;
+    let (mut report, is_imported) = outcome.into_report();
+    report.file = Some(file.display().to_string());
+    print!("\n{report}");
+    let problem = format!("{} of {} objects are gone", report.newly_gone, report.known);
+    Ok((!is_imported).then_some(problem))
+}
+
+/// Prints the report, and returns why a check stopped the import.
+fn import_openbeta(
+    address: &str,
+    arguments: &Arguments,
+    file: &Path,
+    text: &str,
+) -> Result<Option<String>, Error> {
+    let answer = openbeta::read(text, arguments.region)?;
+    let outcome = with_database(address, async |pool| {
+        openbeta_store::import(pool, arguments.region, &answer, arguments.accept_missing).await
+    })?;
+    let (mut report, is_imported) = outcome.into_report();
+    report.file = Some(file.display().to_string());
+    print!("\n{report}");
+    let mut problems = Vec::new();
+    if report.too_many_gone {
+        problems.push(format!(
+            "{} of {} areas and climbs are gone",
+            report.areas.newly_gone + report.climbs.newly_gone,
+            report.areas.known + report.climbs.known
+        ));
+    }
+    if report.too_few_climbs {
+        problems.push(format!(
+            "the answer has {} climbs, but the region says {}",
+            report.climbs.read, answer.total_climbs
+        ));
+    }
+    Ok((!is_imported).then(|| problems.join(", and ")))
+}
+
+/// Returns the path and the text of the saved answer.
+fn download(arguments: &Arguments) -> Result<(PathBuf, String), Error> {
+    let region = arguments.region;
+    // The time of the request, because the answer of OpenBeta has none.
     let seconds = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-    let folder = Path::new("target").join("osm");
+    let text = match arguments.command {
+        Command::Osm => {
+            println!("Asking Overpass for {}", region.name);
+            let query = overpass::query(region);
+            fetch("Overpass", overpass::URL, &Body::Form(&query), &DELAYS)?
+        }
+        Command::OpenBeta => {
+            println!("Asking OpenBeta for {}", region.name);
+            let query = serde_json::json!({ "query": openbeta::query(region) }).to_string();
+            let answer = fetch("OpenBeta", openbeta::URL, &Body::Json(&query), &DELAYS)?;
+            openbeta::wrap(seconds, &answer)
+        }
+    };
+    let file = save(arguments.command.name(), region, seconds, "json", &text)?;
+    Ok((file, text))
+}
+
+/// Saves a text in `target/<folder>`. An answer from Overpass contains the names of
+/// mappers, so it must not be passed on.
+fn save(
+    folder: &str,
+    region: &Region,
+    seconds: u64,
+    extension: &str,
+    text: &str,
+) -> Result<PathBuf, Error> {
+    let folder = Path::new("target").join(folder);
     fs::create_dir_all(&folder)?;
-    let file = path::absolute(folder.join(format!("{}-{seconds}.json", region.name)))?;
+    let name = format!("{}-{seconds}.{extension}", region.name);
+    let file = path::absolute(folder.join(name))?;
     fs::write(&file, text)?;
     Ok(file)
 }
 
-async fn store(address: &str, arguments: &Arguments, answer: &Answer) -> Result<Outcome, Error> {
-    let pool = PgPoolOptions::new()
-        .max_connections(1)
-        .acquire_timeout(CONNECT_TIMEOUT)
-        .connect(address)
-        .await
-        .map_err(|error| format!("the database does not answer ({error}). {NO_DATABASE}"))?;
-    sqlx::migrate!().run(&pool).await?;
-    let outcome = import(&pool, arguments.region, answer, arguments.accept_missing).await;
-    pool.close().await;
-    outcome
+/// Connects to the database, updates its tables, and runs one import.
+fn with_database<R>(
+    address: &str,
+    import: impl AsyncFnOnce(&PgPool) -> Result<R, Error>,
+) -> Result<R, Error> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(CONNECT_TIMEOUT)
+            .connect(address)
+            .await
+            .map_err(|error| format!("the database does not answer ({error}). {NO_DATABASE}"))?;
+        sqlx::migrate!().run(&pool).await?;
+        let result = import(&pool).await;
+        pool.close().await;
+        result
+    })
+}
+
+impl Command {
+    /// The name in the command line, and of the folder in `target/`.
+    fn name(self) -> &'static str {
+        match self {
+            Command::Osm => "osm",
+            Command::OpenBeta => "openbeta",
+        }
+    }
 }
