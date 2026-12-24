@@ -43,7 +43,7 @@ Each step builds on the ones before it, and every step leaves you with something
 
 > **Before step 8:** test the app on an older Android WebView. The minimum is set to 119, but only versions 145 and 158 were tested.
 
-8. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only. A crag such as Chica Bonita Wall contains OSM areas, and also climbs that only OpenBeta has, whose side is unknown: decide how to show them. The position of an OpenBeta climb is that of its crag. The [open questions](phase-1b-openbeta-import.md#open-questions) of the OpenBeta import are about closed climbs, and about areas that only their position tells apart.
+8. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only. A crag such as Chica Bonita Wall contains OSM areas, and also climbs that only OpenBeta has, whose side is unknown: decide how to show them. The position of an OpenBeta climb is that of its crag. The [open questions](phase-1b-openbeta-import.md#open-questions) of the OpenBeta import are about closed climbs, and about areas that only their position tells apart. Until step 32, nobody reviews doubtful matches between the sources: decide if the screen says "sources disagree" when the grades of a climb don't overlap.
 9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
 10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route. Show the full photo credit. The author is HTML: convert it to plain text, and don't show the photo if nothing is left.
 
@@ -92,7 +92,10 @@ Each step builds on the ones before it, and every step leaves you with something
 29. **O3 Delta updates** for downloaded areas
 30. **B6 Near me, B7 Crag info, O6 Approach info and navigation**
 31. **T8 Publish to Commons and OSM.** Decide [open questions 3 and 4](../FEATURES.md#6-open-questions) first: who reviews edits before they go to OSM, and where non-OSM users' contributions go.
-32. **C2 Corrections → C3 Add routes and crags → C6 Moderation.** Ship C6 together with C3, not after it.
+32. **C2 Corrections → C3 Add routes and crags → C6 Moderation.** Ship C6 together with C3, not after it. The review queue also gets the doubtful matches between OSM and OpenBeta, because a person must decide about them:
+    - **Flag** a match if the grades don't overlap and another climb nearby with a similar name fits the grade better, such as ["Table of Colors"](../research/osm-openbeta-data-coverage.md#with-the-rules-of-the-import). Different grades alone are not enough: 99 matches in Red River Gorge have them, and most are only one step apart. Also flag climbs that fit more than one, such as "Creep Show", and pairs with similar names.
+    - **Decide:** a reviewer can say "same climb" or "different climbs".
+    - **Remember:** every import makes the matches again, so it must respect these decisions.
 33. **C4 Grade and quality votes**
 34. **T9 Multi-pitch topos, T10 Private sketches**
 35. **L4 Stats, L6 Logbook export**
