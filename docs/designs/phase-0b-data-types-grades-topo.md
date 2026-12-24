@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-14
-*   **Last updated:** 2026-12-23
+*   **Last updated:** 2026-12-24
 
 --------------------------------------------------------------------------------
 
@@ -94,7 +94,7 @@ The main risk is the opposite one: designing types that nothing uses yet. To lim
 
 None of these block this phase. Each one lists the step that needs the answer, if it is known.
 
-*   **OpenBeta source (step 6):** the export has no order along the wall and no area IDs, but the API has both. Which one should the import use?
+*   **OpenBeta source (step 6):** answered on 2026-12-24. The import [uses the API](phase-1b-openbeta-import.md#alternative-a-the-weekly-parquet-export), because the export has no order along the wall and no area IDs.
 *   **Disagreement between sources (step 8):** what does the screen show?
 *   **Placeholder names (step 8):** 880 OpenBeta climbs are named "Unknown", 474 "[Redacted]" and 349 "Unnamed". This phase keeps that text. Should the screen show it as a name?
 *   **Topo viewer at launch (step 10):** only 6 photos in North America have lines in OSM today. What does the viewer show there?
@@ -783,12 +783,12 @@ True and false arrive as the texts `true` and `false`. Fields that are `null` ar
 | `boltsCount` | `bolts` |
 | `pitches` | Not read, because it was empty for every climb that we looked at. It stays in `original`. |
 
-This assumes that step 6 imports from the API, which is still an [open question](#open-questions). If it chooses the export, the names in this table and in the rules below must be checked again, and there is no order along the wall.
+Step 6 [imports from the API](phase-1b-openbeta-import.md), so these names are right.
 
 *   **Not recorded:** empty text, `-1`, `UNSPECIFIED`, and a first ascent of `unknown`, in upper or lower case. They stay in `original`.
 *   **Grades:** the `yds` field is read as a V grade if it starts with `V` or `v`. The same grade in `vscale` is not added twice. If there is a YDS or V grade, the French, Font and UIAA fields are ignored, for the reason in [Reading grades](#reading-grades).
 *   **Place:** for a climb, `what` is "its area", because OpenBeta gives a climb the position of its area. For an area, it is "centre".
-*   **Order:** kept if it is 0 or more.
+*   **Order:** kept if it is 0 or more, and not `999999`. OpenBeta writes this number if [nobody has set the order](phase-1b-openbeta-import.md#the-order-along-the-wall).
 *   **Styles:** each `type` field that is true.
 *   **Area kind:** boulder if `metadata.isBoulder` is true, crag if `metadata.leaf` is true, otherwise area.
 

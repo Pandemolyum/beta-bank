@@ -307,7 +307,7 @@ With throwaway scripts and the real data, on 2026-12-24:
 | The rules for climbs and areas | The counts in this document |
 | Deleting each matched climb from one source, for all 963 matches and both sources | No climb gets a different match |
 
-**Not tried yet:** the SQL, the rules as Rust code, and the memory of the import.
+**Tried on 2026-12-24 with the finished import:** the SQL, the rules as Rust code, and the memory. All counts are those of [the tables above](#how-the-two-sources-fit-together), and importing both sources again changed no ID and no link. The [measurements](../research/osm-openbeta-data-coverage.md#the-openbeta-import) and the [matches with very different grades](../research/osm-openbeta-data-coverage.md#with-the-rules-of-the-import) are with the other data.
 
 ### How it is tested
 
@@ -334,7 +334,7 @@ No automated test calls OpenBeta.
 | A fault in the matching also blocks the OSM import | The import fails, and the database is unchanged | Accepted, see [Alternative F](#alternative-f-a-separate-command-for-the-matching) |
 | Text from OpenBeta contains something harmful | Not detected | Anyone can edit OpenBeta. As in [Phase 1a](phase-1a-osm-import.md#risks--mitigations), text reaches the database only as bound parameters, the report escapes it, and screens must treat it as plain text. |
 | OpenBeta contains text that it had no right to publish | Not detected | The [dispute with Mountain Project](../FEATURES.md#22-closed-or-restricted-do-not-use-as-data-sources) is known. No climb or area of the region has a description today. Every object can be found and removed by its source. |
-| Development needs too much memory | The import prints its own memory | Not measured yet. The answer is 1.6 MB, less than twice that of OSM, and the OSM import used 21 MB. |
+| Development needs too much memory | The import prints its own memory | [Measured](../research/osm-openbeta-data-coverage.md#the-openbeta-import): 34 to 37 MB, and 22 MB for the OSM import with the matching. |
 
 ## Alternatives Considered
 

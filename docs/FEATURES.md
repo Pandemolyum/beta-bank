@@ -167,14 +167,14 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 ┌───────────────────────────────┴───────────────────────────────────┐
 │ Backend (Rust, e.g. Axum) + PostgreSQL/PostGIS + object storage   │
 │   • shares the `beta-core` crate (same validation & grade logic)  │
-│   • ingest workers: OSM (Overpass/extracts), OpenBeta (Parquet)   │
+│   • ingest workers: OSM (Overpass/extracts), OpenBeta (API)       │
 │   • builds region "packs" (data + resized images + tiles)         │
 │   • user data: accounts, ticks, private beta, votes, moderation   │
 │   • publishing proxy: OSM API, Wikimedia Commons API (OAuth 2)    │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
-Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The ingest crate imports OSM ([design](designs/phase-1a-osm-import.md)). Its OpenBeta part and the server crate are stubs for now.
+Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The ingest crate imports OSM ([design](designs/phase-1a-osm-import.md)) and OpenBeta ([design](designs/phase-1b-openbeta-import.md)). It uses the API of OpenBeta and not the Parquet export, because only the API has area IDs and the order of routes along the wall (decided 2026-12-24). The server crate is a stub for now.
 
 Splitting the work between Angular and WASM: Angular handles all UI and drawing interaction. Rust/WASM holds the logic that must be identical on the phone and on the server, plus the CPU-heavy work (images, search, sync).
 
@@ -214,6 +214,7 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 
 - **Our own IDs.** `Route.id` is separate from the OSM ID, so ticks and notes survive when a mapper replaces an OSM object.
 - **IDs follow the main object** (decided 2026-12-24). Several OSM objects can describe one climb, such as a line with a bottom and a top point. One of them is the main object, and only it says which climb an ID stands for ([rules](designs/phase-1a-osm-import.md#how-ids-stay-the-same)). An ID whose main object became a part of another climb is another name for that climb.
+- **Every OpenBeta climb and area has its own ID** (decided 2026-12-24). If OSM has the same climb or area, the ID of the OSM one counts, and the ID of the OpenBeta one is another name for it ([rules](designs/phase-1b-openbeta-import.md#how-ids-stay-the-same)). Unclear matches stay apart.
 - **One record per source.** A record holds what one source says, so every value has a source. A route can have several, for example one from OSM and one from OpenBeta. If they disagree, both values stay available.
 - **Local edits are records from a user.** There is no separate flag. Importing a source again never changes them.
 - **Original data is the authority.** The other fields are read from it, and can be read again if a parser improves. `Grade` and `Length` are never written back to OSM.
@@ -222,18 +223,20 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **Trust in critical values** (decided 2026-12-14). Route length and anchor type show how far they can be trusted: unconfirmed (red, with a danger icon), confirmed by 5 users (warning sign), or confirmed by an admin (no warning). Unknown is its own state. A user's confirmation counts as soon as they report that the value is correct. A value reported as wrong goes back to red until a person has reviewed the report. AI may assist the reviewer but never decides. The code for this comes with the feature that collects confirmations ([open question 7](#6-open-questions)).
 - Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
 
-The database stores the original OSM data and not the records, because they can be read from it at any time ([tables](designs/phase-1a-osm-import.md#tables), decided 2026-12-24):
+The database stores the original data and not the records, because they can be read from it at any time (tables for [OSM](designs/phase-1a-osm-import.md#tables) and [OpenBeta](designs/phase-1b-openbeta-import.md#tables), decided 2026-12-24):
 
 ```
-import_run   { id, region, data_time, imported_at }
-osm_object   { kind, osm_id, version, edited_at, tags, place, node_ids,
-               synced_at, missing_since? }
-osm_member   { relation_id, position, kind, osm_id, role }
-climbing_id  { id, what: route|area, created_at }
-source_link  { source, id, is_main }
+import_run       { id, region, source, data_time, imported_at }
+osm_object       { kind, osm_id, version, edited_at, tags, place, node_ids,
+                   synced_at, missing_since? }
+osm_member       { relation_id, position, kind, osm_id, role }
+openbeta_object  { kind, uuid, parent?, region?, fields, place?,
+                   synced_at, missing_since? }
+climbing_id      { id, what: route|area, created_at }
+source_link      { source, id, is_main }
 ```
 
-An object that is gone from OSM is marked with `missing_since` and never deleted.
+An object that is gone from its source is marked with `missing_since` and never deleted.
 
 `TopoLine.points` maps without loss to `wikimedia_commons:path`. A photo keeps its upload time as the `version` in its `SourceInfo`. An imported line cannot say which version it was drawn on, because the tag does not contain it (see the OSM RFC in [§2.1](#21-usable-open-sources)). Steps 19 and 20 of the [plan](designs/PLAN-OVERVIEW.md#phase-4-drawing-topos-on-the-phone-the-main-differentiator) decide how a line drawn in the app is tied to its photo.
 

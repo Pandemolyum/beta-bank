@@ -26,28 +26,34 @@ Each step builds on the ones before it, and every step leaves you with something
 
 5. **OSM ingest worker** ([design](phase-1a-osm-import.md), `crates/beta-ingest`). Pull from Overpass for the launch region (later from a Geofabrik extract), map it onto the domain model, and store it in Postgres/PostGIS. OSM can describe one climb with several objects, such as a line with a bottom and a top point: link them. Measure the memory and storage that the [original data](../research/import-storage-and-sync-notes.md) needs.
 
-> **Decision needed before step 6:** import OpenBeta from its API or its export? Only the API has the order of routes along the wall and area IDs ([details](phase-0b-data-types-grades-topo.md#open-questions)).
+> **Decided 2026-12-24:** OpenBeta is imported from its API and not from its export. Only the API has the order of routes along the wall and area IDs ([why](phase-1b-openbeta-import.md#alternative-a-the-weekly-parquet-export)).
 
-6. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source. Decide how to handle routes that exist in both OSM and OpenBeta. Replace only the links of its own source. Decide if an OpenBeta object can be the main object of an ID, because an ID [has only one](phase-1a-osm-import.md#tables). The OSM import does not see main objects of other sources: before one exists, also a user record, teach it to, and test it.
+6. **OpenBeta ingest** ([design](phase-1b-openbeta-import.md), `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source. Work out which climbs and areas exist in both OSM and OpenBeta. Every OpenBeta object is the main object of [its own ID](phase-1b-openbeta-import.md#how-ids-stay-the-same). The OSM import never sees these IDs.
 7. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4). Responses and region packs must carry the full photo credit. From the [OSM import](phase-1a-osm-import.md#notes-for-later-steps):
    - Decide how a server loads a `Route`, and in which crate.
    - Decide where the links between areas and climbs are kept, and guard every walk up the area tree against loops.
-   - If a climb still has objects in OSM, don't show values from its missing ones.
-   - An ID whose main object is a part of another climb is another name for that climb. Answer with the climb, and don't list it twice.
+   - If a climb still has objects in a source, don't show values from its missing ones. This is true for OSM and for OpenBeta.
+   - An ID whose main object is a part of another climb is another name for that climb. Answer with the climb, and don't list it twice. That climb can itself have another name, so follow the links to the end.
+
+   From the [OpenBeta import](phase-1b-openbeta-import.md#notes-for-later-steps):
+   - An OSM area is inside an OpenBeta crag if all matched climbs directly in it are in that crag. Derive this from the part links, or decide here to store it.
+   - A matched climb is in an OSM area and in the OpenBeta crag around it, so don't list it twice.
+
+> **Before a user record can be the main object of an ID:** teach the OSM import about main objects from users, and test it. It sees only those of OSM. Both imports also make the links between the sources again each time, and would remove one that a person made: they must keep it. For OpenBeta objects the first point is [not necessary](phase-1b-openbeta-import.md#how-ids-stay-the-same).
 
 > **Before step 8:** test the app on an older Android WebView. The minimum is set to 119, but only versions 145 and 158 were tested.
 
-8. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only.
+8. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only. A crag such as Chica Bonita Wall contains OSM areas, and also climbs that only OpenBeta has, whose side is unknown: decide how to show them. The position of an OpenBeta climb is that of its crag. The [open questions](phase-1b-openbeta-import.md#open-questions) of the OpenBeta import are about closed climbs, and about areas that only their position tells apart.
 9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
 10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route. Show the full photo credit. The author is HTML: convert it to plain text, and don't show the photo if nothing is left.
 
-> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it.
+> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box.
 
 ## Phase 2: Offline (the core promise)
 
 > **Decision needed before step 13:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
 
-11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on.
+11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on. If phones keep our IDs from here on, first settle what step 16 says about climbs that are deleted and created again.
 12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem.
 13. **B2 Map view** with offline vector tiles.
 14. **B4 Offline search and filters.** The search index lives in `beta-core`.
@@ -57,7 +63,7 @@ Each step builds on the ones before it, and every step leaves you with something
 
 16. **L1 Ticks.** Add the Tick type here. Before the first tick ([why](phase-1a-osm-import.md#risks--mitigations)):
     - Backups of the database.
-    - A rule for climbs that are deleted and drawn again: the same name and a short distance, if the old main object is gone and only one climb fits, also if the new climb already has an ID. "Creep Show" is two climbs with the same name, 45 m apart, so choose the distance with care.
+    - A rule for climbs that are deleted and drawn again: the same name and a short distance, if the old main object is gone and only one climb fits, also if the new climb already has an ID. "Creep Show" is two climbs with the same name, 45 m apart, so choose the distance with care. The rule must cover [both sources](phase-1b-openbeta-import.md#how-ids-stay-the-same). If a match moves from a deleted OSM climb to a new one, both have matched the same OpenBeta climb: keep the old link then, because it shows where the old ID should lead.
     - A report of changed names.
     - A way for phones to learn that an old ID leads to another climb.
 17. **L2 Projects and wishlist**

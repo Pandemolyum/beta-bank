@@ -1,7 +1,7 @@
 # What OSM and OpenBeta Contain
 
 *   **Last updated:** 2026-12-24
-*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), and steps 6 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
+*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), and steps 7 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
 
@@ -11,7 +11,7 @@ The scripts and queries were not saved, so the numbers cannot be repeated exactl
 
 ## Samples
 
-All data was fetched on 2026-12-14.
+All data was fetched on 2026-12-14, except where a section names another date.
 
 | Sample | Size |
 |---|---|
@@ -34,17 +34,90 @@ All data was fetched on 2026-12-14.
 | First ascent | Almost none in North America | 64% of the export |
 | Description | 4% in North America | Under 1% of the export |
 | Safety rating (PG, R, X) | Not seen | 6% of the export |
-| Order of routes along the wall | Not stored | Only in the API. Complete and unique in 179 of 196 Red River Gorge crags. |
+| Order of routes along the wall | Not stored | Only in the API. Complete and unique in 179 of 196 Red River Gorge crags. In the other 17, `999999` stands for "not set". |
 | Area tree | Thin: 2,214 of 2,952 North American areas and crags have no parent | Complete from country to crag. All 224 Red River Gorge areas have a name, a position and a full chain of parents. |
 | Topo lines | 12 objects on 6 photos in North America | Not checked. Photos are outside the CC0 license. |
 
-**The OpenBeta export has less than the API.** It has no route order and no area IDs. It gives area names only, down to 5 levels, while Red River Gorge uses 6. Step 6 has to choose between them.
+**The OpenBeta export has less than the API.** It has no route order and no area IDs. It gives area names only, down to 5 levels, while Red River Gorge uses 6. The [import](../designs/phase-1b-openbeta-import.md) therefore uses the API.
 
 **Some areas have two parents:** 5 areas and 3 routes across both OSM regions. The samples contain no loops, but that does not prove that there are none.
 
 ## How well the sources match
 
-Red River Gorge, Kentucky. Nobody checked the matches by hand.
+Red River Gorge, Kentucky. Nobody checked the matches at the crag.
+
+### With the rules of the import
+
+Measured on 2026-12-24 with the finished [OpenBeta import](../designs/phase-1b-openbeta-import.md#which-climbs-are-the-same), on data of the same day. The import gave exactly the counts that throwaway scripts had given for the design.
+
+| What | Count |
+|---|---|
+| Climbs in OSM / OpenBeta | 1,607 / 2,674 |
+| Climbs matched in both, at most 575 m apart | 963 |
+| Climbs after matching | 3,318: 963 in both, 644 only in OSM, 1,711 only in OpenBeta |
+| Climbs that fit, but not one to one | "Creep Show", twice in OSM and once in OpenBeta |
+| Areas in OSM / OpenBeta | 169 / 226 |
+| OSM areas that match an OpenBeta area, at most 686 m apart | 93. For 48 of them, no matched climb supports the match. |
+| OSM areas inside a larger OpenBeta crag | 40, in 14 crags |
+| OSM areas without a link | 36. 15 of them contain climbs. |
+| OSM areas with matched climbs in several OpenBeta crags | 0 of the 85 with a matched climb |
+| Matches with a YDS grade in both | 935. In 99 of them, the grades don't overlap. |
+
+**Very different grades:** in 10 of the 99, the grades are at least a full number apart. A grade without a letter counts as its whole number, so 5.9 and 5.10b are closer than that. Nobody knows yet which of these are wrong matches and which are only wrong grades.
+
+| Climb | OSM | OpenBeta | OpenBeta crag | Distance |
+|---|---|---|---|---|
+| Capstan | 5.6 | 5.10a | Shipyard, The | 103 m |
+| Don't Do It | 5.2 | 5.6 | Bear's Den, The | 95 m |
+| Golden Snow Cone | 5.12d | 5.10c | Bear's Den, The | 47 m |
+| Groundhog | 5.6 | 5.3 | Tower Rock | 13 m |
+| Calypso III | 5.2 | 5.5 | Fortress Wall | 93 m |
+| Guernica | 5.11a | 5.12b | The Gallery | 148 m |
+| American Crack | 5.4 | 5.6 | Fortress Wall | 21 m |
+| American Wall | 5.3 | 5.5 | Fortress Wall | 25 m |
+| Return to Zoe | 5.6 | 5.4 | Left Field | 31 m |
+| Turkey Crossing | 5.4 | 5.6 | Crossroads, The | 42 m |
+
+**"Table of Colors" is probably a wrong match.** Each source has two climbs whose names start like this, and the grades fit the other way round. In OpenBeta, both are at the crag Left Flank.
+
+| Source | Climb | Grade | Match |
+|---|---|---|---|
+| OSM | Table of Colors | 5.13b | OpenBeta's "Table of Colors" |
+| OSM | Table of Colors (original start) | 5.13a | None |
+| OpenBeta | Table of Colors | 5.13a | OSM's "Table of Colors" |
+| OpenBeta | Table of Colors Direct | 5.13b | None |
+
+**Similar names that are not matched:** 23 pairs look like the same climb, 19 with another spelling (at most 20% of the letters differ) and 4 with other text in brackets. The design counted 22. Its script was not saved, but a limit just below 20% leaves out only "Reach the Beach". The import [leaves them apart](../designs/phase-1b-openbeta-import.md#alternative-g-also-match-similar-names).
+
+| OSM | OpenBeta |
+|---|---|
+| Aurthur King Of The Britons | Arthur, King of the Britons |
+| Dead Man Chest Hair | Dead Man's Chest Hair |
+| End of the Innocence | End of Innocence |
+| Fire and Finesse | Fire and Finess |
+| Four Shower Tokens, A Guiness and My Girl | Four Shower Tokens, a Guinness, and My Girl |
+| L'lle Au Ciel | L'ile Au Ciel |
+| Lichening Bolt | Lichenimg Bolt |
+| MILF Money | MlLF Money. |
+| Minumum Creep | Minimum Creep |
+| Pushin' Up Daisies | Pushing Up Daisies |
+| Reach the Beach | Reach for the Beach |
+| Red Hot Chili Pepper | Red Hot Chilli Pepper |
+| Relaxed Atmosphere | Relaxed Atmoshere |
+| Sparky Goes Crack Climbing | Sparkey Goes Crack Climbing |
+| Stefanie Bauer Route | Stephanie Bauer Route |
+| Team Wilander | Team Wilder(?) |
+| Toxicondendron | Toxicodendron |
+| Tusken Raider | Tuskan Raider |
+| Welcome to Ole Kentuck | Welcome to ol' Kentuck |
+| Are the Pies Fresh? (first anchor) | Are The Pies Fresh? (to 1st set of anchors) |
+| Ballnuts and Brassies | Ball Nuts and Brassies (Aka Broken Ankles) |
+| Bozo's Bogus Booty Biner | Bozo's Bogus Booty Biner (BBBB) |
+| The High Hard One | The High Hard One (aka Subman) |
+
+### The first estimate
+
+Measured on 2026-12-14 with other rules. The numbers above replace these.
 
 | Check | Result |
 |---|---|
@@ -57,10 +130,10 @@ Red River Gorge, Kentucky. Nobody checked the matches by hand.
 | Crags with the same name in both | Only 38 |
 | OpenBeta areas that cover several OSM crags | 11 |
 
-**For step 6:**
+**What the import made of this:**
 
-*   Crags match better through their routes than by name.
-*   One OpenBeta area must be able to link to several OSM crags.
+*   Climbs show which crag an OSM area belongs to. Areas match by name and place only if no climb contradicts it.
+*   One OpenBeta crag can contain several OSM areas.
 
 ## Lengths
 
@@ -114,6 +187,8 @@ Measured on 2026-12-23 and 2026-12-24, for the [OSM import](../designs/phase-1a-
 
 ## Memory and storage
 
+### The OSM import
+
 The import of Red River Gorge on 2026-12-24: 1,804 objects, on the development computer, with a debug build.
 
 | What | Measured |
@@ -126,6 +201,19 @@ The import of Red River Gorge on 2026-12-24: 1,804 objects, on the development c
 | Importing a saved answer | 2.1 s the first time, and 1.6 s again |
 
 Each test database costs about 100 MB of memory while it is set up, because it loads PostGIS. Four at once were more than the container's limit of 512 MB, and the system ended PostgreSQL. `test:db` therefore runs two at a time, with a peak of 278 MB.
+
+### The OpenBeta import
+
+Red River Gorge on 2026-12-24, on the same computer and also with a debug build: 228 areas and 2,674 climbs, in an answer of 1.6 MB.
+
+| What | Measured |
+|---|---|
+| Building all 2,674 climb records and 226 area records | 1.0 to 5.8 MB more memory. Part of it reuses memory that reading the answer had freed. |
+| The whole import program | 34 to 37 MB. The next OSM import needed 22 MB, as before. |
+| Our tables with their indexes | 8.4 MB after one import of OpenBeta, a second one, and one of OSM. `openbeta_object` has 3.4 MB of it and `source_link` 2.2 MB. |
+| The whole database | 25 MB |
+| The container of the database | 125 MB after imports and tests |
+| Importing | 10 s with the download, and about 2 s from a saved answer. Both include the matching. |
 
 ## What other apps do
 

@@ -841,5 +841,5 @@ File 23 adds these to the build plan:
 None of these block this phase.
 
 *   **Climbs that are gone from OSM (step 8):** show them with a note, or hide them?
-*   **Crags called "Right Side" (steps 6 and 8):** if OpenBeta does not give them a parent area, how does a screen tell eight of them apart?
+*   **Crags called "Right Side" (steps 6 and 8):** if OpenBeta does not give them a parent area, how does a screen tell eight of them apart? Six of the eight are [inside an OpenBeta crag](phase-1b-openbeta-import.md#how-the-two-sources-fit-together) that tells them apart. The other two are a [question for step 8](phase-1b-openbeta-import.md#open-questions).
 *   **Joining by hand:** which step gives someone a way to join or separate climbs that the rules get wrong? The import would have to respect it every time.
