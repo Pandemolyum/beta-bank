@@ -1,6 +1,8 @@
 //! Loads the real records in `fixtures/` and checks the user journeys of the
 //! Phase 0b design. `fixtures/README.md` says where the records come from.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use beta_core::area::{Area, AreaKind, AreaRecord};
@@ -11,6 +13,7 @@ use beta_core::osm::{self, OsmObject, OsmRecord};
 use beta_core::photo::{self, CommonsFile, PhotoError};
 use beta_core::route::{AnchorKind, Count, CountValue, PlaceKind, Route, RouteRecord, Style};
 use beta_core::source::{OpenBetaKind, OsmKind, Source, SourceInfo};
+use common::{as_text, openbeta_areas, openbeta_climbs};
 use serde_json::Value;
 
 const SYNCED_AT: &str = "2026-12-23T09:00:00Z";
@@ -123,63 +126,12 @@ fn tags(value: &Value) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// A text as it is, and any other value as JSON.
-fn as_text(value: &Value) -> String {
-    value
-        .as_str()
-        .map_or_else(|| value.to_string(), str::to_string)
-}
-
-/// Joins the names inside an object with a dot, and leaves out `null`.
-fn flatten(prefix: &str, value: &Value, fields: &mut BTreeMap<String, String>) {
-    match value {
-        Value::Null => {}
-        Value::Object(object) => {
-            for (key, value) in object {
-                let key = if prefix.is_empty() {
-                    key.clone()
-                } else {
-                    format!("{prefix}.{key}")
-                };
-                flatten(&key, value, fields);
-            }
-        }
-        value => {
-            fields.insert(prefix.to_string(), as_text(value));
-        }
-    }
-}
-
-fn openbeta_file() -> Value {
-    serde_json::from_str(include_str!(
-        "../../../fixtures/openbeta/red-river-gorge.json"
-    ))
-    .unwrap()
-}
-
-fn openbeta_object(json: &Value, parent: Option<&Value>) -> OpenBetaObject {
-    let mut fields = BTreeMap::new();
-    flatten("", json, &mut fields);
-    OpenBetaObject {
-        uuid: json["uuid"].as_str().unwrap().to_string(),
-        parent: parent.map(as_text),
-        latitude: json["metadata"]["lat"].as_f64(),
-        longitude: json["metadata"]["lng"].as_f64(),
-        fields,
-    }
-}
+const OPENBETA: &str = include_str!("../../../fixtures/openbeta/red-river-gorge.json");
 
 fn climbs() -> Vec<RouteRecord> {
-    let file = openbeta_file();
-    let climbs = file["climbs"].as_array().unwrap().iter();
-    climbs
-        .map(|json| {
-            openbeta::read_climb(
-                &openbeta_object(json, json["parent"].get("uuid")),
-                SYNCED_AT,
-            )
-        })
-        .collect()
+    let climbs = openbeta_climbs(OPENBETA);
+    let records = climbs.iter().map(|c| openbeta::read_climb(c, SYNCED_AT));
+    records.collect()
 }
 
 fn climb(name: &str) -> RouteRecord {
@@ -187,16 +139,10 @@ fn climb(name: &str) -> RouteRecord {
     climbs().into_iter().find(is_match).unwrap()
 }
 
-/// The ancestors of an area end with the area itself.
-fn openbeta_areas() -> Vec<AreaRecord> {
-    let file = openbeta_file();
-    let areas = file["areas"].as_array().unwrap().iter();
-    areas
-        .map(|json| {
-            let parent = json["ancestors"].as_array().unwrap().iter().rev().nth(1);
-            openbeta::read_area(&openbeta_object(json, parent), SYNCED_AT)
-        })
-        .collect()
+fn openbeta_area_records() -> Vec<AreaRecord> {
+    let areas = openbeta_areas(OPENBETA);
+    let records = areas.iter().map(|a| openbeta::read_area(a, SYNCED_AT));
+    records.collect()
 }
 
 fn commons_files() -> Vec<CommonsFile> {
@@ -728,7 +674,7 @@ fn openbeta_grades_that_are_calculated_are_used_only_alone() {
 
 #[test]
 fn openbeta_areas_form_a_tree() {
-    let areas = openbeta_areas();
+    let areas = openbeta_area_records();
     let names: Vec<_> = areas
         .iter()
         .map(|a| a.names.main.as_deref().unwrap())
@@ -754,7 +700,7 @@ fn openbeta_areas_form_a_tree() {
 
 #[test]
 fn an_area_links_records_like_a_route() {
-    let record = openbeta_areas().remove(4);
+    let record = openbeta_area_records().remove(4);
     let source = Source::OpenBeta(
         OpenBetaKind::Area,
         "dfaefd99-8fd5-574c-b8ba-f870ad066e53".to_string(),
@@ -895,4 +841,18 @@ fn bolts_belong_to_the_route_or_to_the_anchor() {
         assert_eq!(number(anchor.bolt_count.as_ref()), Some(value));
         assert_eq!(anchor.tags["climbing:bolts"], text);
     }
+}
+
+#[test]
+fn a_placeholder_is_not_an_order_along_the_wall() {
+    let order = |value: &str| {
+        let mut climb = openbeta_climbs(OPENBETA).remove(0);
+        let key = "metadata.leftRightIndex".to_string();
+        climb.fields.insert(key, value.to_string());
+        openbeta::read_climb(&climb, SYNCED_AT).parents[0].order
+    };
+    assert_eq!(order("0"), Some(0));
+    assert_eq!(order("13"), Some(13));
+    assert_eq!(order("-1"), None);
+    assert_eq!(order("999999"), None);
 }

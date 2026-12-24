@@ -8,6 +8,7 @@ paths:
   - "crates/beta-core/src/openbeta.rs"
   - "crates/beta-core/src/photo.rs"
   - "crates/beta-core/src/source.rs"
+  - "crates/beta-core/src/source_match.rs"
   - "crates/beta-core/src/route.rs"
   - "crates/beta-core/src/area.rs"
   - "fixtures/**"

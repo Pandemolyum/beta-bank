@@ -8,6 +8,10 @@ use crate::length::{Covers, Length};
 use crate::route::{Count, Names, ParentLink, Place, PlaceKind, RouteRecord, Style};
 use crate::source::{OpenBetaKind, Source, SourceInfo};
 
+/// OpenBeta writes this as the order along the wall if nobody has set it. In Red
+/// River Gorge, it is the only order that repeats inside a crag.
+const ORDER_NOT_SET: u32 = 999_999;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpenBetaObject {
     pub uuid: String,
@@ -55,10 +59,11 @@ pub fn read_climb(object: &OpenBetaObject, synced_at: &str) -> RouteRecord {
         parents: parent(object)
             .map(|area| ParentLink {
                 area,
-                // -1 means that the order is unknown, and does not parse.
+                // -1 also means that the order is unknown, and does not parse.
                 order: object
                     .recorded("metadata.leftRightIndex")
-                    .and_then(|text| text.parse().ok()),
+                    .and_then(|text| text.parse().ok())
+                    .filter(|order| *order != ORDER_NOT_SET),
             })
             .into_iter()
             .collect(),
