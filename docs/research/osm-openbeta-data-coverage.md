@@ -1,7 +1,7 @@
 # What OSM and OpenBeta Contain
 
-*   **Last updated:** 2026-12-23
-*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), and steps 5 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
+*   **Last updated:** 2026-12-24
+*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), and steps 6 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
 
@@ -100,6 +100,32 @@ Anchor data is rare and spread over several tags: `climbing:anchor` (about 50 us
 *   1,265 values come from numbered tags such as `wikimedia_commons:2:path`, so one object can have lines on several photos.
 *   All 200 photos in the sample have an author and a license.
 *   The topo viewer (step 10) has almost nothing to show in North America at launch.
+
+## How OSM maps areas and tops
+
+Measured on 2026-12-23 and 2026-12-24, for the [OSM import](../designs/phase-1a-osm-import.md#the-problem).
+
+| Region | Finding |
+|---|---|
+| Red River Gorge | 197 area objects describe 169 areas. 20 areas are a relation with a cliff line of the same name inside it. 8 are two separate objects with the same name, 16 to 232 m apart. |
+| Red River Gorge | None of the 93 crag relations is in an area. 28 of 1,607 climbs are in no relation: 7 are a point on the line of a crag, and 21 have no area. |
+| Shawangunks | 10 route lines contain 8 bottom points and 9 tops as vertices. 14 more tops are on no line. |
+| Quebec | A relation groups the lines of the pitches. |
+
+## Memory and storage
+
+The import of Red River Gorge on 2026-12-24: 1,804 objects, on the development computer, with a debug build.
+
+| What | Measured |
+|---|---|
+| Building all 1,607 climb records and 197 area records | 3.4 to 3.5 MB more memory, about 2 KB per record |
+| The whole import program | 21 MB |
+| Our tables with their indexes | 1.8 MB after the first import, and 2.9 MB after the second. Every import writes each object again. |
+| The whole database | 18 MB, most of it PostGIS itself |
+| The container of the database | 27 MB after a restart, and about 100 MB after imports and tests |
+| Importing a saved answer | 2.1 s the first time, and 1.6 s again |
+
+Each test database costs about 100 MB of memory while it is set up, because it loads PostGIS. Four at once were more than the container's limit of 512 MB, and the system ended PostgreSQL. `test:db` therefore runs two at a time, with a peak of 278 MB.
 
 ## What other apps do
 

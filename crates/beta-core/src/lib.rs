@@ -23,6 +23,7 @@ pub mod length;
 mod number;
 pub mod openbeta;
 pub mod osm;
+pub mod osm_join;
 pub mod photo;
 pub mod route;
 pub mod source;

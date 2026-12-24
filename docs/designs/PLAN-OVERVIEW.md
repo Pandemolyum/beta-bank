@@ -1,6 +1,6 @@
 # Beta Bank — Plan Overview
 
-> Status: draft · Last updated: 2026-12-23
+> Status: draft · Last updated: 2026-12-24
 
 This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
@@ -24,12 +24,16 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 1: Read-only data path
 
-5. **OSM ingest worker** (`crates/beta-ingest`). Pull from Overpass or a Geofabrik extract for the launch region, map it onto the domain model, and store it in Postgres/PostGIS. OSM can describe one climb with several objects, such as a line with a bottom and a top point: link them. Measure the memory and storage that the [original data](../research/import-storage-and-sync-notes.md) needs.
+5. **OSM ingest worker** ([design](phase-1a-osm-import.md), `crates/beta-ingest`). Pull from Overpass for the launch region (later from a Geofabrik extract), map it onto the domain model, and store it in Postgres/PostGIS. OSM can describe one climb with several objects, such as a line with a bottom and a top point: link them. Measure the memory and storage that the [original data](../research/import-storage-and-sync-notes.md) needs.
 
 > **Decision needed before step 6:** import OpenBeta from its API or its export? Only the API has the order of routes along the wall and area IDs ([details](phase-0b-data-types-grades-topo.md#open-questions)).
 
-6. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source. Decide how to handle routes that exist in both OSM and OpenBeta.
-7. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4). Responses and region packs must carry the full photo credit.
+6. **OpenBeta ingest** (Parquet, `crates/beta-ingest`; see [§2.3](../FEATURES.md#23-data-strategy), point 3), kept separate and marked with its source. Decide how to handle routes that exist in both OSM and OpenBeta. Replace only the links of its own source. Decide if an OpenBeta object can be the main object of an ID, because an ID [has only one](phase-1a-osm-import.md#tables). The OSM import does not see main objects of other sources: before one exists, also a user record, teach it to, and test it.
+7. **Backend read API** (`crates/beta-server`). Serve the area tree, routes and photos, with attribution and license in the responses (see [§2.3](../FEATURES.md#23-data-strategy), point 4). Responses and region packs must carry the full photo credit. From the [OSM import](phase-1a-osm-import.md#notes-for-later-steps):
+   - Decide how a server loads a `Route`, and in which crate.
+   - Decide where the links between areas and climbs are kept, and guard every walk up the area tree against loops.
+   - If a climb still has objects in OSM, don't show values from its missing ones.
+   - An ID whose main object is a part of another climb is another name for that climb. Answer with the climb, and don't list it twice.
 
 > **Before step 8:** test the app on an older Android WebView. The minimum is set to 119, but only versions 145 and 158 were tested.
 
@@ -37,11 +41,13 @@ Each step builds on the ones before it, and every step leaves you with something
 9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
 10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route. Show the full photo credit. The author is HTML: convert it to plain text, and don't show the photo if nothing is left.
 
+> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it.
+
 ## Phase 2: Offline (the core promise)
 
 > **Decision needed before step 13:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
 
-11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area.
+11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on.
 12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem.
 13. **B2 Map view** with offline vector tiles.
 14. **B4 Offline search and filters.** The search index lives in `beta-core`.
@@ -49,7 +55,11 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 3: Personal logbook (local-first, no account yet)
 
-16. **L1 Ticks.** Add the Tick type here.
+16. **L1 Ticks.** Add the Tick type here. Before the first tick ([why](phase-1a-osm-import.md#risks--mitigations)):
+    - Backups of the database.
+    - A rule for climbs that are deleted and drawn again: the same name and a short distance, if the old main object is gone and only one climb fits, also if the new climb already has an ID. "Creep Show" is two climbs with the same name, 45 m apart, so choose the distance with care.
+    - A report of changed names.
+    - A way for phones to learn that an old ID leads to another climb.
 17. **L2 Projects and wishlist**
 18. **L3 Private beta notes.** Add the BetaNote type here.
 
@@ -86,6 +96,8 @@ Each step builds on the ones before it, and every step leaves you with something
 ## Later
 
 B8 weather forecast, C5 conditions reports, C7 friends, and L5 logbook import from theCrag or Vertical-Life.
+
+Also reading the YDS grades below 5.0, such as `3rd`, `4th` and `Easy 5th` (decided 2026-12-23: later, not in Phase 0). Until then they count as unreadable and keep their text. OpenBeta has [794 of them](phase-0b-data-types-grades-topo.md#what-we-have-already-tried).
 
 ## Why this order
 
