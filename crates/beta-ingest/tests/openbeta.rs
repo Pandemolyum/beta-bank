@@ -375,6 +375,8 @@ async fn too_few_climbs_stop(pool: PgPool) {
         (200, 21, false),
         (220, 22, true),
         (220, 23, false),
+        // A total that can't be right.
+        (u64::MAX, u64::MAX - 5, false),
     ] {
         // On a first import, no object is gone.
         clear(&pool).await;

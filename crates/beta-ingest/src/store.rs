@@ -19,7 +19,7 @@ use crate::report::{Joins, Memory, MissingClimb, Named, NearbyAreas, Report, Unr
 /// An import stops if more objects than this are newly gone, and also more than
 /// this share of the region.
 const MAX_GONE: usize = 20;
-const MAX_GONE_PERCENT: usize = 10;
+const MAX_GONE_PERCENT: u128 = 10;
 
 /// Any fixed number. Only the imports use a lock.
 const LOCK: i64 = 1;
@@ -154,7 +154,9 @@ pub(crate) async fn insert_run(
 
 /// More are missing than a real change explains.
 pub(crate) fn is_too_many(missing: usize, total: usize) -> bool {
-    missing > MAX_GONE && missing * 100 > total * MAX_GONE_PERCENT
+    // `total` can come from an answer, so it can be any number.
+    let (share, limit) = (missing as u128 * 100, total as u128 * MAX_GONE_PERCENT);
+    missing > MAX_GONE && share > limit
 }
 
 /// Finds the stored objects in the box that are not in the answer. An object

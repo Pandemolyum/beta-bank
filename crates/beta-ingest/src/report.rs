@@ -216,7 +216,7 @@ impl MatchReport {
     pub fn list_text(&self) -> String {
         let mut text = "Contains information from OpenStreetMap, © OpenStreetMap contributors, \
              ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/, and from OpenBeta, \
-             CC0 1.0\n"
+             CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/\n"
             .to_string();
         for line in &self.matches {
             text.push_str(&format!("{line}\n"));

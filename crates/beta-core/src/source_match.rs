@@ -81,7 +81,7 @@ pub fn match_sources(
         .iter()
         .filter_map(|climb| {
             let crag = crags.get(crag_of.get(climb.uuid.as_str())?)?;
-            candidate(climb, "name", crag)
+            candidate(climb, crag)
         })
         .collect();
     let (climbs, unclear_climbs) =
@@ -113,7 +113,7 @@ pub fn match_sources(
 
     let openbeta_areas: Vec<Candidate<&str>> = areas
         .iter()
-        .filter_map(|area| candidate(area, "areaName", area))
+        .filter_map(|area| candidate(area, area))
         .collect();
     let (areas, unclear_areas) = one_to_one(&from_osm(What::Area), &openbeta_areas, |osm, area| {
         belongs.get(osm).is_none_or(|crag| *crag == area)
@@ -207,12 +207,11 @@ fn without_article(name: &str) -> &str {
 /// `located` is the object whose position counts.
 fn candidate<'a>(
     object: &'a OpenBetaObject,
-    name: &str,
     located: &OpenBetaObject,
 ) -> Option<Candidate<&'a str>> {
     Some(Candidate {
         id: &object.uuid,
-        name: compared_name(object.fields.get(name)?)?,
+        name: compared_name(object.name()?)?,
         position: position(located)?,
     })
 }

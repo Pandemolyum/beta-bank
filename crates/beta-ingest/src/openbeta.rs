@@ -309,7 +309,10 @@ mod tests {
         ] {
             assert!(query.contains(&text), "{query}");
         }
-        assert!(!query.contains("above2") && !query.contains("parent"));
+        // `parent` gives errors, and the others are names of users and photos.
+        for text in ["above2", "parent", "authorMetadata", "media"] {
+            assert!(!query.contains(text), "{text} is in {query}");
+        }
         assert_eq!(query.matches('{').count(), query.matches('}').count());
     }
 }

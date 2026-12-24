@@ -236,9 +236,9 @@ fn report(data: &Data, matches: &Matches, before: &PartLinks, after: &PartLinks)
     let area_by_uuid = by_uuid(&data.areas);
     let climb_by_uuid = by_uuid(&data.climbs);
     let line = |kind: OpenBetaKind| {
-        let (by_uuid, key) = match kind {
-            OpenBetaKind::Area => (&area_by_uuid, "areaName"),
-            OpenBetaKind::Climb => (&climb_by_uuid, "name"),
+        let by_uuid = match kind {
+            OpenBetaKind::Area => &area_by_uuid,
+            OpenBetaKind::Climb => &climb_by_uuid,
         };
         let groups = &groups;
         move |(osm, uuid): &Pair| {
@@ -255,7 +255,7 @@ fn report(data: &Data, matches: &Matches, before: &PartLinks, after: &PartLinks)
                 openbeta: Source::OpenBeta(kind, uuid.clone()).to_string(),
                 metres: distance(data.elements.get(osm)?, openbeta),
                 osm_name: osm_name(group, &data.elements).unwrap_or_default().into(),
-                openbeta_name: openbeta.fields.get(key).cloned().unwrap_or_default(),
+                openbeta_name: openbeta.name().unwrap_or_default().into(),
                 osm_grades,
                 openbeta_grades,
             })

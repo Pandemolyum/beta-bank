@@ -89,6 +89,11 @@ pub fn read_area(object: &OpenBetaObject, synced_at: &str) -> AreaRecord {
 }
 
 impl OpenBetaObject {
+    /// The name of a climb or of an area, as its record has it.
+    pub fn name(&self) -> Option<&str> {
+        self.recorded("name").or_else(|| self.recorded("areaName"))
+    }
+
     /// The text of a field, or `None` if it means that nothing is recorded.
     fn recorded(&self, key: &str) -> Option<&str> {
         let text = self.fields.get(key)?.as_str();
