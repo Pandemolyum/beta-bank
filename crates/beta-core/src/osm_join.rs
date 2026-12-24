@@ -321,6 +321,13 @@ fn areas_of_objects(
     areas_of
 }
 
+/// Two names are the same if this is equal. `None` if the name has no letter and
+/// no digit, which is never the same as another name.
+pub fn comparable_name(name: &str) -> Option<String> {
+    let name: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
+    (!name.is_empty()).then(|| name.to_lowercase())
+}
+
 fn key((kind, number): OsmId) -> Key {
     (Reverse(kind), number)
 }
@@ -357,10 +364,7 @@ impl OsmElement {
         self.kind == OsmKind::Way && self.tags.get("climbing").is_some_and(|tag| tag == "route")
     }
 
-    /// The name for comparing. `None` if it has no letter and no digit.
     fn name(&self) -> Option<String> {
-        let name = self.tags.get("name")?;
-        let name: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
-        (!name.is_empty()).then(|| name.to_lowercase())
+        comparable_name(self.tags.get("name")?)
     }
 }

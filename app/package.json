@@ -17,7 +17,8 @@
     "coverage:rust": "cargo llvm-cov -p beta-core --locked --fail-under-lines 90 --ignore-filename-regex '/(lib|source|route|area|photo|osm|openbeta)\\.rs$'",
     "db:start": "node scripts/db.mjs start",
     "db:stop": "node scripts/db.mjs stop",
-    "test:db": "node scripts/db.mjs run cargo test -p beta-ingest --locked -- --ignored",
+    "import:osm": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- osm",
+    "test:db": "node scripts/db.mjs run cargo test -p beta-ingest --locked -- --ignored --test-threads=2",
     "android:apk": "cap sync android && cd android && ./gradlew assembleDebug",
     "android:run": "cap run android"
   },

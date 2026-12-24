@@ -1,0 +1,288 @@
+//! What an import did.
+
+use std::fmt;
+
+use beta_core::area::AreaRecord;
+use beta_core::grade::Grade;
+use beta_core::length::Length;
+use beta_core::osm_join::OsmId;
+use beta_core::route::{Count, CountValue, RouteRecord};
+use beta_core::source::Source;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Report {
+    pub region: String,
+    pub data_time: String,
+    pub file: Option<String>,
+
+    pub read: usize,
+    pub new: usize,
+    /// Objects with another `version`.
+    pub changed: usize,
+    pub newly_gone: usize,
+    /// Objects that are no longer missing.
+    pub back: usize,
+    /// Stored objects in the box before the import, without the missing ones.
+    pub known: usize,
+    /// More objects are gone than a real change explains.
+    pub too_many_gone: bool,
+    pub without_position: Vec<OsmId>,
+
+    pub climbs: usize,
+    pub areas: usize,
+    pub joins: Joins,
+    pub nearby_areas: Vec<NearbyAreas>,
+    pub kept_apart: Vec<Named>,
+    pub loose_tops: Vec<Named>,
+    pub climbs_without_area: Vec<Named>,
+
+    pub ids_kept: usize,
+    pub ids_taken_over: usize,
+    pub ids_new: usize,
+    /// IDs whose main object is a part of another climb or area.
+    pub ids_leading_elsewhere: Vec<String>,
+    /// IDs whose object changed from a climb to an area, or back.
+    pub ids_without_object: Vec<String>,
+    pub newly_missing_climbs: Vec<MissingClimb>,
+
+    pub unreadable: Unreadable,
+    pub memory: Option<Memory>,
+}
+
+/// The number of groups that each rule joined.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Joins {
+    pub pitches: usize,
+    pub points_on_lines: usize,
+    pub tops: usize,
+    pub areas_in_relations: usize,
+    pub nearby_areas: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub object: OsmId,
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NearbyAreas {
+    pub main: Named,
+    pub part: OsmId,
+    pub metres: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MissingClimb {
+    pub id: String,
+    pub main: Named,
+    pub new_with_same_name: Vec<OsmId>,
+}
+
+/// Values that have a text, but that `beta-core` can't read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unreadable {
+    pub grades: usize,
+    pub lengths: usize,
+    /// Of climbs and of anchors.
+    pub bolts: usize,
+    pub pitch_counts: usize,
+    pub topo_lines: usize,
+}
+
+/// The memory of this program before and after building all records, in KB.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Memory {
+    pub before: u64,
+    pub after: u64,
+    pub routes: usize,
+    pub areas: usize,
+}
+
+impl Unreadable {
+    pub fn count(records: &[RouteRecord]) -> Unreadable {
+        let grades = |grades: &[Grade]| grades.iter().filter(|g| g.rows().is_none()).count();
+        let length = |length: &Option<Length>| {
+            usize::from(length.as_ref().is_some_and(|l| l.metres.is_none()))
+        };
+        let count = |count: Option<&Count>| {
+            usize::from(count.is_some_and(|c| c.value == CountValue::Unreadable))
+        };
+        let mut sum = Unreadable::default();
+        for record in records {
+            sum.grades += grades(&record.grades);
+            sum.lengths += length(&record.length);
+            for pitch in &record.pitches {
+                sum.grades += grades(&pitch.grades);
+                sum.lengths += length(&pitch.length);
+            }
+            let anchor = record.anchor.as_ref();
+            sum.bolts += count(record.bolts.as_ref());
+            sum.bolts += count(anchor.and_then(|anchor| anchor.bolt_count.as_ref()));
+            sum.pitch_counts += count(record.pitch_count.as_ref());
+            let lines = record.topo_lines.iter();
+            sum.topo_lines += lines.filter(|line| line.path.is_none()).count();
+        }
+        sum
+    }
+}
+
+impl Memory {
+    /// `None` if the system does not tell, which only Linux does.
+    pub fn now() -> Option<u64> {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let line = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmRSS:"))?;
+        line.trim().strip_suffix("kB")?.trim().parse().ok()
+    }
+
+    pub fn new(
+        before: Option<u64>,
+        after: Option<u64>,
+        routes: &[RouteRecord],
+        areas: &[AreaRecord],
+    ) -> Option<Memory> {
+        Some(Memory {
+            before: before?,
+            after: after?,
+            routes: routes.len(),
+            areas: areas.len(),
+        })
+    }
+}
+
+/// Makes control characters visible. Anyone can edit OSM, and a terminal would
+/// run them as commands.
+pub fn escape(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| {
+            let escaped = c.is_control().then(|| c.escape_default());
+            let plain = (!c.is_control()).then_some(c);
+            escaped.into_iter().flatten().chain(plain)
+        })
+        .collect()
+}
+
+struct Object(OsmId);
+
+impl fmt::Display for Object {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let Object((kind, id)) = self;
+        Source::Osm(*kind, *id).fmt(f)
+    }
+}
+
+impl fmt::Display for Named {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        Object(self.object).fmt(f)?;
+        match &self.name {
+            Some(name) => write!(f, " \"{}\"", escape(name)),
+            None => write!(f, " (no name)"),
+        }
+    }
+}
+
+fn list<T: fmt::Display>(
+    f: &mut fmt::Formatter,
+    title: &str,
+    items: impl ExactSizeIterator<Item = T>,
+) -> fmt::Result {
+    writeln!(f, "{title}: {}", items.len())?;
+    for item in items {
+        writeln!(f, "    {item}")?;
+    }
+    Ok(())
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        writeln!(f, "Region: {}", self.region)?;
+        writeln!(f, "Data from: {}", escape(&self.data_time))?;
+        if let Some(file) = &self.file {
+            writeln!(f, "Answer: {file}")?;
+        }
+
+        writeln!(f, "\nObjects")?;
+        writeln!(
+            f,
+            "  read {}, new {}, changed {}, back again {}",
+            self.read, self.new, self.changed, self.back
+        )?;
+        writeln!(
+            f,
+            "  newly gone: {} of {} known{}",
+            self.newly_gone,
+            self.known,
+            if self.too_many_gone { ", TOO MANY" } else { "" }
+        )?;
+        let without_position = self.without_position.iter().copied();
+        list(
+            f,
+            "  skipped without a position",
+            without_position.map(Object),
+        )?;
+
+        writeln!(f, "\nClimbs: {}, areas: {}", self.climbs, self.areas)?;
+        let Joins {
+            pitches,
+            points_on_lines,
+            tops,
+            areas_in_relations,
+            nearby_areas,
+        } = self.joins;
+        writeln!(f, "  climbs with pitches (rule 1): {pitches}")?;
+        writeln!(f, "  climbs with a point (rule 2): {points_on_lines}")?;
+        writeln!(f, "  climbs with a top (rule 3): {tops}")?;
+        writeln!(f, "  areas in a relation (rule 6): {areas_in_relations}")?;
+        writeln!(f, "  areas nearby (rule 7): {nearby_areas}")?;
+        for join in &self.nearby_areas {
+            let part = Object(join.part);
+            writeln!(f, "    {} and {part}: {:.0} m", join.main, join.metres)?;
+        }
+        let title = "  points on the line of a climb, but kept apart (rule 5)";
+        list(f, title, self.kept_apart.iter())?;
+        list(f, "  tops on no line (rule 4)", self.loose_tops.iter())?;
+        let climbs = self.climbs_without_area.iter();
+        list(f, "  climbs without an area", climbs)?;
+
+        writeln!(
+            f,
+            "\nIDs: kept {}, taken over {}, new {}",
+            self.ids_kept, self.ids_taken_over, self.ids_new
+        )?;
+        let title = "  now lead to another climb or area";
+        list(f, title, self.ids_leading_elsewhere.iter())?;
+        let title = "  lost their object, because it changed between climb and area";
+        list(f, title, self.ids_without_object.iter())?;
+        let missing = &self.newly_missing_climbs;
+        writeln!(f, "  newly missing climbs: {}", missing.len())?;
+        for climb in missing {
+            writeln!(f, "    {} (ID {})", climb.main, climb.id)?;
+            for new in &climb.new_with_same_name {
+                writeln!(f, "      new climb with the same name: {}", Object(*new))?;
+            }
+        }
+
+        let Unreadable {
+            grades,
+            lengths,
+            bolts,
+            pitch_counts,
+            topo_lines,
+        } = self.unreadable;
+        writeln!(
+            f,
+            "\nUnreadable: grades {grades}, lengths {lengths}, bolts {bolts}, \
+             pitch counts {pitch_counts}, topo lines {topo_lines}"
+        )?;
+        if let Some(memory) = &self.memory {
+            writeln!(
+                f,
+                "Memory: {} KB before and {} KB after building {} climb records and {} area records",
+                memory.before, memory.after, memory.routes, memory.areas
+            )?;
+        }
+        Ok(())
+    }
+}

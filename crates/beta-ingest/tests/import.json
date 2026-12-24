@@ -1,0 +1,14 @@
+{
+  "osm3s": {"timestamp_osm_base": "2026-01-10T00:00:00Z"},
+  "elements": [
+    {"type": "node", "id": 1, "lat": 37.7001, "lon": -83.7001, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "tags": {"climbing": "route_bottom", "climbing:grade:yds_class": "5.6"}},
+    {"type": "node", "id": 9, "lat": 37.7005, "lon": -83.7002, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "tags": {"climbing": "route_top", "climbing:anchor:bolts": "many"}},
+    {"type": "way", "id": 11, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "center": {"lat": 37.7003, "lon": -83.7005}, "nodes": [21, 22], "tags": {"climbing": "route", "climbing:length": "30"}},
+    {"type": "way", "id": 12, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "center": {"lat": 37.7004, "lon": -83.7005}, "nodes": [22, 23], "tags": {"climbing": "route", "climbing:length": "zero"}},
+    {"type": "way", "id": 13, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "center": {"lat": 37.7002, "lon": -83.7002}, "nodes": [31, 9], "tags": {"climbing": "route", "name": "Left"}},
+    {"type": "way", "id": 14, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "center": {"lat": 37.7002, "lon": -83.7003}, "nodes": [32, 9], "tags": {"climbing": "route", "name": "Right"}},
+    {"type": "way", "id": 15, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "center": {"lat": 37.7002, "lon": -83.7001}, "nodes": [1, 33], "tags": {"climbing": "route", "name": "With a Point", "climbing:grade:yds_class": "5.5"}},
+    {"type": "relation", "id": 101, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "center": {"lat": 37.7003, "lon": -83.7005}, "members": [{"type": "way", "ref": 12, "role": "second"}, {"type": "way", "ref": 11, "role": ""}], "tags": {"climbing": "route", "name": "Long", "climbing:length": "50"}},
+    {"type": "relation", "id": 102, "timestamp": "2026-01-02T03:04:05Z", "version": 1, "changeset": 987654321, "user": "MapperName", "uid": 123456789, "center": {"lat": 37.7003, "lon": -83.7003}, "members": [{"type": "relation", "ref": 101, "role": ""}, {"type": "way", "ref": 13, "role": ""}, {"type": "way", "ref": 14, "role": ""}, {"type": "way", "ref": 15, "role": ""}], "tags": {"climbing": "crag", "name": "Made-up Wall"}}
+  ]
+}
