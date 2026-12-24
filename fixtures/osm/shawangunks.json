@@ -1,0 +1,11 @@
+{
+  "osm3s": {"timestamp_osm_base": "2026-12-24T07:30:05Z", "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."},
+  "elements": [
+    {"type": "node", "id": 10876889770, "lat": 41.7329781, "lon": -74.196399, "timestamp": "2023-05-08T03:25:58Z", "version": 1, "tags": {"climbing": "route_top", "climbing:abseil_point": "yes", "description": "Rappel requires two 70 m ropes", "height": "70", "sport": "climbing"}},
+    {"type": "node", "id": 10937117017, "lat": 41.7456499, "lon": -74.1779173, "timestamp": "2023-05-29T15:15:06Z", "version": 1, "tags": {"climbing": "route_bottom", "climbing:grade:yds_class": "5.6", "name": "The Last Will Be First", "sport": "climbing"}},
+    {"type": "node", "id": 11875610988, "lat": 41.7382823, "lon": -74.1856404, "timestamp": "2025-08-24T17:56:35Z", "version": 2, "tags": {"climbing": "route_bottom", "climbing:grade:yds_class": "5.5-", "name": "Sixish", "sport": "climbing"}},
+    {"type": "node", "id": 13094894863, "lat": 41.73838, "lon": -74.1857693, "timestamp": "2025-08-24T17:56:35Z", "version": 1, "tags": {"climbing": "route_top", "climbing:grade:yds_class": "5.5-", "name": "Sixish", "natural": "tree", "sport": "climbing"}},
+    {"type": "way", "id": 1169773383, "timestamp": "2023-05-08T03:25:58Z", "version": 1, "center": {"lat": 41.733007, "lon": -74.1963697}, "nodes": [10876889764, 10876889770], "tags": {"climbing": "route", "climbing:grade:yds_class": "5.3", "name": "Yum Yum Yab Yum (variation)", "sport": "climbing"}},
+    {"type": "way", "id": 1424649043, "timestamp": "2025-08-24T17:56:35Z", "version": 1, "center": {"lat": 41.7383312, "lon": -74.1857049}, "nodes": [13094894863, 13094894862, 13094894861, 13094894860, 13094894864, 13094894865, 11875610988], "tags": {"climbing": "route", "climbing:grade:yds_class": "5.5-", "climbing:sport": "no", "climbing:trad": "yes", "name": "Sixish", "sport": "climbing"}}
+  ]
+}

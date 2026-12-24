@@ -11,7 +11,7 @@ The [MIT license](../LICENSE) of the code does **not** cover the records in `osm
 | `commons/` | [Wikimedia Commons](https://commons.wikimedia.org/), through its [API](https://commons.wikimedia.org/w/api.php). Only metadata, no photos. | Per photo, see below | Per photo, see below |
 | `expected/` | Made for this project. Some single texts are copied from OSM tags. | [MIT](../LICENSE) | |
 
-All records were fetched on 2026-12-23. Real data changes, so the tests check these files and not the live sources. The [Phase 0b design](../docs/designs/phase-0b-data-types-grades-topo.md#real-records) lists what each record tests.
+All records were fetched on 2026-12-23, except `osm/shawangunks.json` and `osm/red-river-gorge-areas.json`, which were fetched on 2026-12-24. Real data changes, so the tests check these files and not the live sources. The designs of [Phase 0b](../docs/designs/phase-0b-data-types-grades-topo.md#real-records) and [Phase 1a](../docs/designs/phase-1a-osm-import.md#test-data) list what each record tests. Phase 1a uses the two new files, and also objects from `osm/quebec.json` and `osm/single-cases.json`.
 
 ## `osm/`
 
@@ -24,6 +24,8 @@ Objects are fetched by ID, together with the members of a route relation and the
 .a >; out meta center;
 .a <; out meta center;
 ```
+
+The two files of 2026-12-24 contain only the objects themselves (`.a out meta center;`).
 
 Only the objects that a test needs are kept, and the names and IDs of mappers are removed (`user`, `uid` and `changeset`). Remove them from new records too. The objects are otherwise unchanged. The header of the answer is shortened, and each object is on one line.
 

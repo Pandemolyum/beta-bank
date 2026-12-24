@@ -15,7 +15,7 @@ pub enum Source {
     User(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OsmKind {
     Node,
     Way,

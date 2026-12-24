@@ -4,6 +4,7 @@ paths:
   - "crates/beta-server/**"
   - "crates/beta-core/data/**"
   - "crates/beta-core/src/osm.rs"
+  - "crates/beta-core/src/osm_join.rs"
   - "crates/beta-core/src/openbeta.rs"
   - "crates/beta-core/src/photo.rs"
   - "crates/beta-core/src/source.rs"
