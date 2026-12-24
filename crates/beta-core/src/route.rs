@@ -32,6 +32,9 @@ pub struct RouteRecord {
     pub pitch_count: Option<Count>,
     /// Only pitches that the source describes one by one.
     pub pitches: Vec<Pitch>,
+    /// The source names a part of the route that we did not get. It could be a
+    /// pitch that is not in `pitches`.
+    pub pitches_may_be_missing: bool,
     pub anchor: Option<Anchor>,
     pub first_ascent: Option<String>,
     pub safety: Option<String>,
@@ -233,6 +236,7 @@ impl RouteRecord {
             bolts: None,
             pitch_count: None,
             pitches: Vec::new(),
+            pitches_may_be_missing: false,
             anchor: None,
             first_ascent: None,
             safety: None,
@@ -246,21 +250,27 @@ impl RouteRecord {
     /// The longest pitch in metres. `None` if a pitch has no readable length
     /// or could be missing, because the result would then be too short.
     pub fn longest_pitch(&self) -> Option<f64> {
-        if let Some(Count {
-            value: CountValue::Number(count),
-            ..
-        }) = self.pitch_count
-            && usize::try_from(count) != Ok(self.pitches.len())
-        {
-            return None;
-        }
-        let lengths = pitch_lengths(&self.pitches)?;
+        let count = self.pitch_count.as_ref();
+        let lengths = pitch_lengths(&self.pitches, count, self.pitches_may_be_missing)?;
         lengths.into_iter().reduce(f64::max)
     }
 }
 
-/// The length of every pitch in metres, or `None` if one is unknown.
-pub(crate) fn pitch_lengths(pitches: &[Pitch]) -> Option<Vec<f64>> {
+/// The length of every pitch in metres. `None` if one is unknown or could be
+/// missing. If the source states the number of pitches, only that number decides
+/// if one is missing.
+pub(crate) fn pitch_lengths(
+    pitches: &[Pitch],
+    pitch_count: Option<&Count>,
+    may_be_missing: bool,
+) -> Option<Vec<f64>> {
+    let is_complete = match pitch_count.map(|count| count.value) {
+        Some(CountValue::Number(count)) => usize::try_from(count) == Ok(pitches.len()),
+        _ => !may_be_missing,
+    };
+    if !is_complete {
+        return None;
+    }
     pitches.iter().map(|p| p.length.as_ref()?.metres).collect()
 }
 
@@ -349,6 +359,16 @@ mod tests {
             route.pitch_count = Some(Count::read(count));
             assert_eq!(route.longest_pitch(), longest, "{count} pitches");
         }
+
+        // Only a stated number says that no pitch is missing.
+        route.pitches_may_be_missing = true;
+        for (count, longest) in [("2", Some(30.0)), ("5-6", None), ("3", None)] {
+            route.pitch_count = Some(Count::read(count));
+            assert_eq!(route.longest_pitch(), longest, "{count} pitches");
+        }
+        route.pitch_count = None;
+        assert_eq!(route.longest_pitch(), None);
+        route.pitches_may_be_missing = false;
 
         route.pitch_count = None;
         route.pitches.push(pitch(3, "0"));

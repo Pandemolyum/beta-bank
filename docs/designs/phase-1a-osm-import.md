@@ -505,7 +505,7 @@ pub fn objects(group: &Group, elements: &BTreeMap<OsmId, OsmElement>) -> Vec<Osm
 pub fn comparable_name(name: &str) -> Option<String>;
 ```
 
-*   Members that are not in the answer are ignored, such as a path in a relation.
+*   Members that are not in the answer do not join, such as a path in a relation. If one is a line, `objects` sets `has_unread_lines`, because it [could be a pitch](phase-0b-data-types-grades-topo.md#fields).
 *   The distance is the great-circle distance with an Earth radius of 6,371 km.
 *   For names, letters and digits are those of `char::is_alphanumeric`, and case is ignored with `str::to_lowercase`.
 
@@ -755,6 +755,7 @@ The job uses `db:start` and not a service of GitHub Actions, so that the digest 
 | Rule | Case | Expected |
 |---|---|---|
 | 1 | Fantasme | 1 climb with 2 pitches. `objects` returns 1 object with 2 members. Its record has a length of 45 m and pitches of 30 m and 15 m. |
+| 1 | Made up: a relation with one pitch in the answer, and a line that is not | The longest pitch is unknown and the length is not of the whole route, unless `climbing:pitches` is 1 |
 | 1, 2 | Made up: a point with a grade but no name, where two pitches of one relation meet | It fits one climb, so it is a part of it |
 | 2, 3 | Sixish | 1 climb with 2 parts and 2 records with a grade |
 | 2 | Made up: a point on the lines of two climbs. Once with the name of one, once without a name. | With the name: a part of the climb with this name. Without: its own climb, and in `kept_apart`. |

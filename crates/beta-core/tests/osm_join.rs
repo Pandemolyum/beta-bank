@@ -3,8 +3,9 @@
 
 mod common;
 
+use beta_core::length::Covers;
 use beta_core::osm::{self, OsmRecord};
-use beta_core::osm_join::{Group, Joined, OsmId, What, Why, join, objects};
+use beta_core::osm_join::{Group, Joined, OsmElement, OsmId, What, Why, join, objects};
 use beta_core::route::RouteRecord;
 use beta_core::source::OsmKind::{Node, Relation, Way};
 use beta_core::source::Source;
@@ -74,6 +75,35 @@ fn a_relation_contains_its_pitches() {
     assert_eq!(record.length.as_ref().unwrap().metres, Some(45.0));
     let lengths = record.pitches.iter().map(|p| p.length.as_ref()?.metres);
     assert_eq!(lengths.collect::<Vec<_>>(), [Some(30.0), Some(15.0)]);
+}
+
+#[test]
+fn a_pitch_that_is_not_in_the_answer_can_be_the_longest() {
+    let with_length = |mut element: OsmElement, metres: &str| {
+        let tag = ("climbing:length".to_string(), metres.to_string());
+        element.tags.extend([tag]);
+        element
+    };
+    // The answer has the first pitch, but not the other member.
+    let read = |other: OsmId, pitches: Option<&str>| {
+        let mut climb = relation(1, "route", "Long", &[(Way, 10), other]);
+        if let Some(pitches) = pitches {
+            climb.tags.insert("climbing:pitches".into(), pitches.into());
+        }
+        let pitch = line(10, "route", "", &[1, 2]);
+        let elements = all([with_length(climb, "20"), with_length(pitch, "20")]);
+        let record = route_records(only(&join(&elements)), &elements).remove(0);
+        assert_eq!(record.pitches.len(), 1);
+        (record.longest_pitch(), record.length.unwrap().covers)
+    };
+    let unknown = (None, Covers::NotStated);
+    let known = (Some(20.0), Covers::WholeRoute);
+    assert_eq!(read((Way, 11), None), unknown);
+    assert_eq!(read((Way, 11), Some("2")), unknown);
+    // The other line is not a pitch, because the climb has only one.
+    assert_eq!(read((Way, 11), Some("1")), known);
+    // A point is never a pitch.
+    assert_eq!(read((Node, 11), None), known);
 }
 
 #[test]

@@ -191,6 +191,7 @@ AreaRecord  { info: SourceInfo, names, kind: area|crag|boulder, place?,
 Route       { id, records: RouteRecord[] }
 RouteRecord { info: SourceInfo, names, grades: Grade[], styles, length?: Length,
               bolts?: Count, pitch_count?: Count, pitches: Pitch[],
+              pitches_may_be_missing,
               anchor?: Anchor, first_ascent?, safety?, description?, place?,
               parents: { area: Source, order? }[], topo_lines: TopoLine[] }
 Names       { main?, others[], has_no_name }

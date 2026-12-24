@@ -61,9 +61,23 @@ pub fn read(file: &CommonsFile, synced_at: &str) -> Result<Photo, PhotoError> {
 
 /// The name of a file without `File:`, or `None` if the text does not start
 /// with it. Photos and topo lines both use this, so that a line finds its photo.
+///
+/// Like Commons, ignores repeated spaces and the case of the first letter.
 pub fn file_name(value: &str) -> Option<String> {
-    let name = value.strip_prefix("File:")?.replace('_', " ");
-    Some(name.trim_matches(' ').to_string())
+    let words = value.strip_prefix("File:")?.split([' ', '_']);
+    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+    let name = words.join(" ");
+    let mut rest = name.chars();
+    let Some(first) = rest.next() else {
+        return Some(name);
+    };
+    let mut upper = first.to_uppercase();
+    // A letter such as `ß` has no single upper-case letter and stays.
+    let first = match (upper.next(), upper.next()) {
+        (Some(upper), None) => upper,
+        _ => first,
+    };
+    Some(format!("{first}{}", rest.as_str()))
 }
 
 #[cfg(test)]
@@ -75,6 +89,10 @@ mod tests {
         let name = Some("El Krakonoš 2.jpg".to_string());
         assert_eq!(file_name("File:El Krakonoš 2.jpg"), name);
         assert_eq!(file_name("File: El_Krakonoš_2.jpg "), name);
+        assert_eq!(file_name("File:el  Krakonoš__2.jpg"), name);
+        assert_eq!(file_name("File:élan.jpg").as_deref(), Some("Élan.jpg"));
+        assert_eq!(file_name("File:ß.jpg").as_deref(), Some("ß.jpg"));
+        assert_eq!(file_name("File:").as_deref(), Some(""));
         assert_eq!(file_name("Category:Climbing"), None);
     }
 }

@@ -5,6 +5,7 @@
   { "system": "yds", "text": "5.10-", "uncertain": false, "convert": { "yds": ["5.10a", "5.10b"] } },
   { "system": "yds", "text": "5.10+", "uncertain": false, "convert": { "yds": ["5.10c", "5.10d"] } },
   { "system": "yds", "text": "5.10a/b", "uncertain": false, "convert": { "yds": ["5.10a", "5.10b"] } },
+  { "system": "yds", "text": "5.10-/+", "uncertain": false, "convert": { "yds": ["5.10a", "5.10d"] } },
   { "system": "yds", "text": "5.10d/11a", "uncertain": false, "convert": { "yds": ["5.10d", "5.11a"] } },
   { "system": "yds", "text": "5.10/11", "uncertain": false, "convert": { "yds": ["5.10a", "5.11d"] } },
   { "system": "yds", "text": "5.12a", "uncertain": false, "convert": { "yds": ["5.12a", "5.12a"], "uiaa": ["8+", "8+"] } },
@@ -26,6 +27,7 @@
   { "system": "hueco", "text": "V?", "unreadable": true },
   { "system": "hueco", "text": "V32", "unreadable": true },
   { "system": "hueco", "text": "V2/1", "unreadable": true },
+  { "system": "hueco", "text": "V10/9", "unreadable": true },
 
   { "system": "french", "text": "6", "uncertain": false, "convert": { "french": ["6a", "6c+"] } },
   { "system": "french", "text": "6-", "uncertain": false, "convert": { "french": ["6a", "6b"] } },
