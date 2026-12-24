@@ -5,6 +5,7 @@
 
 pub mod http;
 pub mod ids;
+pub mod link;
 pub mod openbeta;
 pub mod openbeta_store;
 pub mod overpass;

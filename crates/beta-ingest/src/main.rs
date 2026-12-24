@@ -6,6 +6,7 @@ use std::{env, fs, path};
 use beta_ingest::Error;
 use beta_ingest::http::{Body, DELAYS, fetch};
 use beta_ingest::region::{REGIONS, Region};
+use beta_ingest::report::MatchReport;
 use beta_ingest::store;
 use beta_ingest::{openbeta, openbeta_store, overpass};
 use sqlx::PgPool;
@@ -125,6 +126,7 @@ fn import_osm(
     })?;
     let (mut report, is_imported) = outcome.into_report();
     report.file = Some(file.display().to_string());
+    save_matches(arguments.region, report.matching.as_mut());
     print!("\n{report}");
     let problem = format!("{} of {} objects are gone", report.newly_gone, report.known);
     Ok((!is_imported).then_some(problem))
@@ -143,6 +145,7 @@ fn import_openbeta(
     })?;
     let (mut report, is_imported) = outcome.into_report();
     report.file = Some(file.display().to_string());
+    save_matches(arguments.region, report.matching.as_mut());
     print!("\n{report}");
     let mut problems = Vec::new();
     if report.too_many_gone {
@@ -165,7 +168,7 @@ fn import_openbeta(
 fn download(arguments: &Arguments) -> Result<(PathBuf, String), Error> {
     let region = arguments.region;
     // The time of the request, because the answer of OpenBeta has none.
-    let seconds = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let seconds = seconds_now()?;
     let text = match arguments.command {
         Command::Osm => {
             println!("Asking Overpass for {}", region.name);
@@ -181,6 +184,25 @@ fn download(arguments: &Arguments) -> Result<(PathBuf, String), Error> {
     };
     let file = save(arguments.command.name(), region, seconds, "json", &text)?;
     Ok((file, text))
+}
+
+/// Also if a check stopped the import, because the report describes its matches.
+/// The import has ended, so a failure here is only a warning.
+fn save_matches(region: &Region, matching: Option<&mut MatchReport>) {
+    let Some(matching) = matching else {
+        return;
+    };
+    let saved = seconds_now()
+        .and_then(|seconds| save("matches", region, seconds, "txt", &matching.list_text()));
+    match saved {
+        Ok(file) => matching.list = Some(file.display().to_string()),
+        Err(error) => eprintln!("The list of matches was not saved: {error}"),
+    }
+}
+
+/// Since 1970.
+fn seconds_now() -> Result<u64, Error> {
+    Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())
 }
 
 /// Saves a text in `target/<folder>`. An answer from Overpass contains the names of

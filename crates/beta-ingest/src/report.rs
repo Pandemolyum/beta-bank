@@ -49,6 +49,8 @@ pub struct Report {
 
     pub unreadable: Unreadable,
     pub memory: Option<Memory>,
+    /// `None` without data from OpenBeta.
+    pub matching: Option<MatchReport>,
 }
 
 /// What an import from OpenBeta did.
@@ -68,6 +70,8 @@ pub struct OpenBetaReport {
     pub other_totals: Vec<OtherTotal>,
     pub unreadable: Unreadable,
     pub memory: Option<Memory>,
+    /// `None` without data from OpenBeta.
+    pub matching: Option<MatchReport>,
 }
 
 /// Climbs and areas are counted separately.
@@ -82,6 +86,50 @@ pub struct Changes {
     pub back: usize,
     /// Stored objects of the region before the import, without the missing ones.
     pub known: usize,
+}
+
+/// Which climbs and areas OSM and OpenBeta both have. Both imports report it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MatchReport {
+    pub climbs: MatchCounts,
+    pub areas: MatchCounts,
+    /// Climbs and areas that fit, but not one to one.
+    pub unclear: Vec<MatchLine>,
+    /// OSM areas inside an OpenBeta crag.
+    pub inside: Vec<MatchLine>,
+    /// OSM areas with matched climbs in several OpenBeta crags.
+    pub split_areas: Vec<(Named, Vec<String>)>,
+    pub areas_without_link: Vec<Named>,
+    /// The lines of the list of matches, sorted by the text form of the OSM source.
+    pub matches: Vec<MatchLine>,
+    /// The path of the list of matches.
+    pub list: Option<String>,
+}
+
+/// Counts the objects of the last answers, without the areas above the region.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MatchCounts {
+    pub matched: usize,
+    pub only_osm: usize,
+    pub only_openbeta: usize,
+    /// Compared with the links before this import.
+    pub new: usize,
+    pub lost: usize,
+    /// The OpenBeta object is now a part of a different ID.
+    pub moved: usize,
+}
+
+/// Prints itself as one line, with tabs between the columns.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MatchLine {
+    pub osm: OsmId,
+    pub openbeta: String,
+    pub metres: Option<f64>,
+    pub osm_name: String,
+    pub openbeta_name: String,
+    /// All grades, as the sources write them. Empty for areas.
+    pub osm_grades: String,
+    pub openbeta_grades: String,
 }
 
 /// The number of groups that each rule joined.
@@ -159,6 +207,21 @@ impl Unreadable {
             sum.topo_lines += lines.filter(|line| line.path.is_none()).count();
         }
         sum
+    }
+}
+
+impl MatchReport {
+    /// The text of the list of matches. The first line is the same every time, so
+    /// that two lists can be compared.
+    pub fn list_text(&self) -> String {
+        let mut text = "Contains information from OpenStreetMap, © OpenStreetMap contributors, \
+             ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/, and from OpenBeta, \
+             CC0 1.0\n"
+            .to_string();
+        for line in &self.matches {
+            text.push_str(&format!("{line}\n"));
+        }
+        text
     }
 }
 
@@ -299,7 +362,10 @@ impl fmt::Display for Report {
             }
         }
 
-        write_records(f, &self.unreadable, self.memory.as_ref())
+        write_records(f, &self.unreadable, self.memory.as_ref())?;
+        self.matching
+            .iter()
+            .try_for_each(|matching| matching.fmt(f))
     }
 }
 
@@ -345,11 +411,65 @@ impl fmt::Display for OpenBetaReport {
             format!("openbeta/area/{area} says {stated}, and has {counted}")
         });
         list(f, "Areas with another number of climbs", other_totals)?;
-        write_records(f, &self.unreadable, self.memory.as_ref())
+        write_records(f, &self.unreadable, self.memory.as_ref())?;
+        self.matching
+            .iter()
+            .try_for_each(|matching| matching.fmt(f))
     }
 }
 
-/// The end of both reports.
+impl fmt::Display for MatchLine {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let metres = self.metres.map(|metres| format!("{metres:.0} m"));
+        let columns = [
+            Object(self.osm).to_string(),
+            escape(&self.openbeta),
+            metres.unwrap_or_default(),
+            escape(&self.osm_name),
+            escape(&self.openbeta_name),
+            escape(&self.osm_grades),
+            escape(&self.openbeta_grades),
+        ];
+        f.write_str(columns.join("\t").trim_end())
+    }
+}
+
+impl fmt::Display for MatchReport {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        writeln!(f, "\nClimbs and areas in OSM and OpenBeta")?;
+        if let Some(list) = &self.list {
+            writeln!(f, "  list of matches: {list}")?;
+        }
+        for (title, counts) in [("climbs", &self.climbs), ("areas", &self.areas)] {
+            let MatchCounts {
+                matched,
+                only_osm,
+                only_openbeta,
+                new,
+                lost,
+                moved,
+            } = counts;
+            writeln!(
+                f,
+                "  {title}: matched {matched}, only in OSM {only_osm}, \
+                 only in OpenBeta {only_openbeta}"
+            )?;
+            writeln!(f, "    matches: new {new}, lost {lost}, moved {moved}")?;
+        }
+        list(f, "  fit, but not one to one", self.unclear.iter())?;
+        let split_areas = self
+            .split_areas
+            .iter()
+            .map(|(area, crags)| format!("{area}: {}", escape(&crags.join(", "))));
+        let title = "  OSM areas with climbs in several OpenBeta crags";
+        list(f, title, split_areas)?;
+        list(f, "  OSM areas inside an OpenBeta crag", self.inside.iter())?;
+        let title = "  OSM areas without a link";
+        list(f, title, self.areas_without_link.iter())
+    }
+}
+
+/// The part that the reports of both imports share.
 fn write_records(
     f: &mut fmt::Formatter,
     unreadable: &Unreadable,

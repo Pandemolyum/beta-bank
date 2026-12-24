@@ -11,6 +11,7 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::Error;
 use crate::ids::{Assigned, Link, LinkId, Plan, plan};
+use crate::link::link;
 use crate::overpass::Answer;
 use crate::region::Region;
 use crate::report::{Joins, Memory, MissingClimb, Named, NearbyAreas, Report, Unreadable};
@@ -95,6 +96,7 @@ pub async fn write(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<
     report_groups(&joined, answer, &mut report);
     report_ids(&joined, &links, &plan, &gone, answer, &mut report);
     report_records(&joined, answer, &mut report);
+    report.matching = link(tx, region).await?;
     Ok(report)
 }
 
@@ -585,7 +587,7 @@ fn named(object: OsmId, answer: &Answer) -> Named {
 }
 
 /// The text form of `source_link.source`.
-fn source((kind, id): OsmId) -> String {
+pub(crate) fn source((kind, id): OsmId) -> String {
     Source::Osm(kind, id).to_string()
 }
 
@@ -597,7 +599,7 @@ fn kind_text(kind: OsmKind) -> &'static str {
     }
 }
 
-fn read_id(kind: &str, id: i64) -> Result<OsmId, Error> {
+pub(crate) fn read_id(kind: &str, id: i64) -> Result<OsmId, Error> {
     let kind = match kind {
         "node" => OsmKind::Node,
         "way" => OsmKind::Way,

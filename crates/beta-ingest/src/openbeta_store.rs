@@ -10,6 +10,7 @@ use sqlx::PgPool;
 use sqlx::types::Json;
 
 use crate::Error;
+use crate::link::link;
 use crate::openbeta::OpenBetaAnswer;
 use crate::region::Region;
 use crate::report::{Changes, Memory, OpenBetaReport, Unreadable};
@@ -85,6 +86,7 @@ pub async fn write(
     insert_run(tx, region, SOURCE, &data_time).await?;
 
     report_records(answer, &mut report);
+    report.matching = link(tx, region).await?;
     Ok(report)
 }
 
