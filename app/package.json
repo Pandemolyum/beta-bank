@@ -15,11 +15,15 @@
     "lint": "eslint . && prettier --check .",
     "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo clippy -p beta-core --target wasm32-unknown-unknown --locked -- -D warnings && cargo test --workspace --locked",
     "coverage:rust": "cargo llvm-cov -p beta-core --locked --fail-under-lines 90 --ignore-filename-regex '/(lib|source|route|area|photo|osm|openbeta)\\.rs$'",
+    "db:start": "node scripts/db.mjs start",
+    "db:stop": "node scripts/db.mjs stop",
+    "test:db": "node scripts/db.mjs run cargo test -p beta-ingest --locked -- --ignored",
     "android:apk": "cap sync android && cd android && ./gradlew assembleDebug",
     "android:run": "cap run android"
   },
   "config": {
     "cargoLlvmCovVersion": "0.9.4",
+    "postgisImage": "postgis/postgis:18-3.7-alpine@sha256:ff98c115b17f2291395442fc1f376e20591a3e64f3c10758624532c4f2e2d7a6",
     "wasmPackVersion": "0.15.2"
   },
   "engines": {
