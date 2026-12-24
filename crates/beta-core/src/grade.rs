@@ -164,13 +164,16 @@ fn read_two(system: &System, column: &Column, text: &str) -> Option<Rows> {
             }
             let first = read_one(system, column, first_text)?;
             // The second grade can leave out the start that it shares with the
-            // first: `5.10b/c` is tried as `c`, `5c`, `5.c`, `5.1c` and `5.10c`.
-            // The whole first text is never put in front, so that `V2/1` is not
-            // read as V2 to V21.
+            // first: `5.10b/c` is tried as `c`, `5c`, `5.c` and `5.10c`. A start
+            // never ends inside a number, so that `V10/9` is not read as V10 to
+            // V19. The whole first text is never put in front, so that `V2/1`
+            // is not read as V2 to V21.
+            let is_digit = |c: char| c.is_ascii_digit();
             first_text
                 .char_indices()
-                .filter_map(|(end, _)| first_text.get(..end))
-                .find_map(|start| {
+                .filter_map(|(end, _)| first_text.split_at_checked(end))
+                .filter(|(start, rest)| !(start.ends_with(is_digit) && rest.starts_with(is_digit)))
+                .find_map(|(start, _)| {
                     let second = read_one(system, column, &format!("{start}{second_text}"))?;
                     join(first, second)
                 })

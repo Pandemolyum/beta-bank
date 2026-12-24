@@ -268,7 +268,7 @@ fn object(raw: Map<String, Value>, parent: Option<String>) -> Result<OpenBetaObj
 }
 
 /// Joins the names inside an object with a dot, and leaves out `null`. A list is
-/// kept as JSON.
+/// kept as JSON. The character U+0000 is removed, because PostgreSQL can't store it.
 fn flatten(prefix: &str, value: &Value, fields: &mut BTreeMap<String, String>) {
     match value {
         Value::Null => {}
@@ -283,7 +283,7 @@ fn flatten(prefix: &str, value: &Value, fields: &mut BTreeMap<String, String>) {
             }
         }
         Value::String(text) => {
-            fields.insert(prefix.to_string(), text.clone());
+            fields.insert(prefix.to_string(), text.replace('\0', ""));
         }
         value => {
             fields.insert(prefix.to_string(), value.to_string());

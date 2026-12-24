@@ -198,11 +198,13 @@ An OSM area and an OpenBeta area **fit** if all of this is true:
 
 1.  They have the same [compared name](#the-compared-name).
 2.  They are at most 1,000 m apart.
-3.  The OSM area does not belong to a different OpenBeta crag.
+3.  If the OSM area belongs to a crag, the OpenBeta area is that crag or an area above it. If several of these have the name, only the closest one to the crag counts.
+
+Rule 3 includes the areas above, because OSM can have one area where OpenBeta has a larger area with crags inside, such as "The Zoo". Without them, such a match would be lost when all matched climbs directly in the OSM area are in one of these crags, and would come back with the first match in a second crag.
 
 As for climbs, they are a **match** if neither of them fits another. This gives 93 matches. They are at most 686 m apart, and the next area with the same name is 23.6 km away. For 48 of them, no matched climb supports the match.
 
-An OSM area that belongs to a crag, but does not match it, is **inside** that crag. An OSM area with neither gets no link, and the report lists it. The import does not guess the nearest crag.
+An OSM area that belongs to a crag, but has no match itself, is **inside** that crag. An OSM area with neither gets no link, and the report lists it. The import does not guess the nearest crag.
 
 "Half Moon" is therefore inside "Half Moon Rock", although they are probably the same. There are three such pairs. No climb is lost, and the area tree has one level more.
 
@@ -617,7 +619,7 @@ pub fn read(file: &str, region: &Region) -> Result<OpenBetaAnswer, Error>;
 
 *   **The saved file** is `{"fetched_at": <seconds>, "answer": "<text>"}`. The answer is a JSON string, so an answer that is not JSON can be saved too. Its path is `target/openbeta/<region>-<seconds>.json`. As in Phase 1a, it is saved before it is checked.
 *   **The time** is changed to UTC text by PostgreSQL, because `beta-core` needs text such as `2026-12-24T08:58:23Z` and no crate for dates is needed: `to_char(to_timestamp($1) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`.
-*   **`fields`** are made as in the [tests of Phase 0b](../../crates/beta-core/tests/real_records.rs): the keys of nested values are joined with a dot, such as `grades.yds`, and `null` is left out. A list, such as `pitches`, is kept as JSON text. `ancestors`, `children` and `climbs` are left out, because `parent` says the same. `totalClimbs` is left out, because only the checks use it.
+*   **`fields`** are made as in the [tests of Phase 0b](../../crates/beta-core/tests/real_records.rs): the keys of nested values are joined with a dot, such as `grades.yds`, and `null` is left out. A list, such as `pitches`, is kept as JSON text. The character U+0000 is removed from texts, because [PostgreSQL can't store it in `jsonb`](https://www.postgresql.org/docs/18/datatype-json.html), and one such text would stop the import of the whole region. `ancestors`, `children` and `climbs` are left out, because `parent` says the same. `totalClimbs` is left out, because only the checks use it.
 *   An error of the API shows its first message and the number of errors.
 
 #### Storing
@@ -751,6 +753,9 @@ Exit codes are those of [Phase 1a](phase-1a-osm-import.md#the-command). The mess
 | Main Wall (relation 21778130) and the OpenBeta "Main Wall", over 23 km away | No link |
 | Right Side, Main Wall and Left Side of Chica Bonita Wall | Three areas inside it |
 | Made up: two OSM areas with the same name near an OpenBeta area, and one of them belongs to a different crag | The other one matches |
+| Made up: an OSM area with the name of a larger OpenBeta area, and climbs that match in one or in two of the crags inside it | The same area as the larger one, and not inside a crag |
+| Made up: the same, but the crag of the climbs has the name too | The same area as the crag |
+| Made up: an OSM area with the name of the crag next to the one of its climbs, also with OpenBeta areas above each other in a loop | Inside the crag of its climbs |
 | Made up: an OSM area whose climbs match in two OpenBeta crags | In `split_areas`, and not inside. The climbs stay matched. |
 | Made up: the same input in another order | The same result |
 
@@ -778,6 +783,7 @@ Exit codes are those of [Phase 1a](phase-1a-osm-import.md#the-command). The mess
 | 20 of 100 climbs less than `totalClimbs`; 21 of 200; 22 and 23 of 220 | Passes; stops; passes; stops. With `--accept-missing`, all pass. |
 | Older data than the last OSM import | Passes, because the times are compared for each source |
 | A name with control characters | The report shows them escaped |
+| A name with the character U+0000 | It is stored without the character |
 
 **Linking** (step 3, `crates/beta-ingest/tests/link.rs`):
 
@@ -845,7 +851,7 @@ File 27 adds these to the build plan:
 
 | Step | Note |
 |---|---|
-| 7, read API | An ID can be another name for a second one, and that one for a third: follow the links to the end. If a climb still has objects in a source, don't show values from its missing ones, in both sources. An OSM area is inside an OpenBeta crag if all matched climbs directly in it are in that crag: derive this from the part links, or decide there to store it. A matched climb is in an OSM area and in the OpenBeta crag around it, so don't list it twice. |
+| 7, read API | An ID can be another name for a second one, and that one for a third: follow the links to the end. If a climb still has objects in a source, don't show values from its missing ones, in both sources. An OSM area is inside an OpenBeta crag if all matched climbs directly in it are in that crag, and the area has no match itself: derive this from the part links, or decide there to store it. A matched climb is in an OSM area and in the OpenBeta crag around it, so don't list it twice. |
 | 8, first screen | A crag such as Chica Bonita Wall contains OSM areas and also climbs that only OpenBeta has, whose side is unknown. Decide how to show them. The position of an OpenBeta climb is that of its crag. |
 | 11, region packs | If phones keep our IDs from here on, the note for step 16 must be done first. |
 | 16, ticks | Before the first tick: cover climbs that either source deleted and created again. If a match moves from a deleted OSM climb to a new one, both have matched the same OpenBeta climb. Keep the old link then, because it shows where the old ID should lead. |

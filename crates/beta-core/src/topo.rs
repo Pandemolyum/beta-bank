@@ -75,6 +75,12 @@ impl TopoPath {
         };
         point.x = Coordinate::rounded(x);
         point.y = Coordinate::rounded(y);
+        // An unknown marker can start with a dot. Without decimals in front of
+        // it, `1` and `.5` would be read back as 1.5.
+        let marker = point.marker.as_ref().map_or("", Marker::as_str);
+        if marker.starts_with('.') && !point.y.text.contains('.') {
+            point.y.text.push_str(".0");
+        }
         true
     }
 
@@ -209,6 +215,14 @@ mod tests {
         assert_eq!(path.encode(), "0,1B:|0.3,0.4");
         let first = path.points().first().unwrap();
         assert_eq!((first.x.text(), first.x.number()), ("0", 0.0));
+    }
+
+    #[test]
+    fn moving_keeps_a_marker_that_starts_with_a_dot() {
+        let mut path = TopoPath::parse("0.1,0.2.5").unwrap();
+        assert!(path.move_point(0, 0.1, 1.0));
+        assert_eq!(path.encode(), "0.1,1.0.5");
+        assert_eq!(TopoPath::parse(&path.encode()), Some(path));
     }
 
     #[test]

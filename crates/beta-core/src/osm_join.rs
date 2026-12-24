@@ -141,6 +141,10 @@ pub fn objects(group: &Group, elements: &BTreeMap<OsmId, OsmElement>) -> Vec<Osm
             tags: element.tags.clone(),
             parents: parents.clone(),
             members,
+            has_unread_lines: element
+                .members
+                .iter()
+                .any(|member| member.0 == OsmKind::Way && !elements.contains_key(member)),
         })
     };
     let (pitches, others): (Vec<_>, Vec<_>) =

@@ -225,6 +225,52 @@ async fn ids_follow_the_main_object(pool: PgPool) {
 
 #[sqlx::test]
 #[ignore = "needs a database"]
+async fn an_object_that_only_crosses_the_edge_can_be_gone(pool: PgPool) {
+    // The centres of these lines are south of the box.
+    let crossing = |day, ways: &[(u64, &[u64])], points: &[u64]| {
+        let mut answer = at(day, lines(ways, points));
+        for (way, _) in ways {
+            answer.elements.get_mut(&(Way, *way)).unwrap().latitude = 37.4;
+        }
+        answer
+    };
+    imported(&pool, &crossing(1, &[(50, &[51]), (70, &[71])], &[51])).await;
+    let before = links(&pool).await;
+
+    let report = imported(&pool, &crossing(2, &[(60, &[51])], &[51])).await;
+    assert_eq!((report.known, report.newly_gone), (3, 2));
+    assert_eq!((report.ids_taken_over, report.ids_new), (1, 0));
+    let id = main_id(&before, "osm/way/50");
+    assert_eq!(main_id(&links(&pool).await, "osm/way/60"), id);
+    assert_eq!(missing_since(&pool, 50).await, Some(time(2)));
+    // No other object of this climb is in the answer or in the box.
+    assert_eq!(report.newly_missing_climbs.len(), 1);
+    assert_eq!(report.newly_missing_climbs[0].main.object, (Way, 70));
+
+    // It is not newly gone again.
+    let report = imported(&pool, &crossing(3, &[(60, &[51])], &[51])).await;
+    assert_eq!((report.known, report.newly_gone), (2, 0));
+    assert_eq!(missing_since(&pool, 50).await, Some(time(2)));
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn a_climb_from_the_top_of_a_deleted_one_is_new(pool: PgPool) {
+    let mut climb = at(1, lines(&[(1, &[1, 9])], &[]));
+    add(&mut climb, (Node, 9), "route_top", &[]);
+    imported(&pool, &climb).await;
+    let old = main_id(&links(&pool).await, "osm/way/1");
+
+    let report = imported(&pool, &at(2, lines(&[], &[9]))).await;
+    assert_eq!((report.ids_new, report.ids_taken_over), (1, 0));
+    assert_eq!(report.newly_missing_climbs[0].id, old);
+    let after = links(&pool).await;
+    assert_ne!(main_id(&after, "osm/node/9"), old);
+    assert_eq!(main_id(&after, "osm/way/1"), old);
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
 async fn links_of_other_sources_stay(pool: PgPool) {
     imported(&pool, &file()).await;
     sqlx::query(

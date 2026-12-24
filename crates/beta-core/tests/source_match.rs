@@ -233,6 +233,53 @@ fn the_climbs_of_an_area_decide_between_two_with_the_same_name() {
 }
 
 #[test]
+fn an_area_matches_a_larger_one_above_the_crag_of_its_climbs() {
+    // The Zoo is an area with two crags in OpenBeta, and one crag in OSM.
+    let below = |uuid: &str, name: &str, parent: &str| object(uuid, "areaName", name, parent);
+    let openbeta = |crag_name: &str, above_zoo: &str| {
+        (
+            vec![
+                below("zoo", "The Zoo", above_zoo),
+                below("part", "Part", "zoo"),
+                below("left", crag_name, "part"),
+                below("right", "Right", "part"),
+            ],
+            vec![climb("1", "One", "left"), climb("2", "Two", "right")],
+        )
+    };
+    let osm = |name: &str, members: &[OsmId]| {
+        all([
+            relation(1, "crag", name, members),
+            point(1, "One"),
+            point(2, "Two"),
+        ])
+    };
+    let zoo = (Relation, 1);
+
+    // One more matched climb does not change the result.
+    for members in [&[(Node, 1)][..], &[(Node, 1), (Node, 2)]] {
+        let found = matches(&osm("Zoo", members), &openbeta("Left", "region"));
+        assert_eq!(found.areas, [pair(zoo, "zoo")], "{members:?}");
+        assert!(found.inside.is_empty(), "{members:?}");
+    }
+
+    // The closest area with the name counts.
+    let found = matches(&osm("Zoo", &[(Node, 1)]), &openbeta("Zoo", "region"));
+    assert_eq!(found.areas, [pair(zoo, "left")]);
+    assert!(found.unclear_areas.is_empty());
+
+    // An area next to the crag is a different one.
+    let found = matches(&osm("Right", &[(Node, 1)]), &openbeta("Left", "region"));
+    assert!(found.areas.is_empty());
+    assert_eq!(found.inside, [pair(zoo, "left")]);
+
+    // Areas above each other in a loop don't stop the import.
+    let found = matches(&osm("Right", &[(Node, 1)]), &openbeta("Left", "left"));
+    assert!(found.areas.is_empty());
+    assert_eq!(found.inside, [pair(zoo, "left")]);
+}
+
+#[test]
 fn an_area_with_climbs_in_two_crags_belongs_to_none() {
     let openbeta = (
         vec![crag("a", "A"), crag("b", "B")],

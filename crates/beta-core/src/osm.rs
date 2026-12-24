@@ -30,6 +30,9 @@ pub struct OsmObject {
     pub parents: Vec<Source>,
     /// For a relation, its members in their order.
     pub members: Vec<OsmObject>,
+    /// For a relation, if it has a line that is not in `members` because we did not
+    /// get it. The line can be a pitch, but also something else, such as a path.
+    pub has_unread_lines: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,10 +75,16 @@ fn read_route(object: &OsmObject, synced_at: &str) -> RouteRecord {
         names: names(tags),
         grades: grades(tags),
         styles: styles(tags),
-        length: route_length(tags, pitch_count.as_ref(), &pitches),
+        length: route_length(
+            tags,
+            pitch_count.as_ref(),
+            &pitches,
+            object.has_unread_lines,
+        ),
         bolts: tags.get("climbing:bolts").map(|text| bolts(text)),
         pitch_count,
         pitches,
+        pitches_may_be_missing: object.has_unread_lines,
         anchor: anchor(tags, false),
         first_ascent: tags.get("author").cloned(),
         description: tags.get("description").cloned(),
@@ -178,12 +187,18 @@ fn styles(tags: &Tags) -> BTreeSet<Style> {
 /// The length covers the whole route only if the tags or the pitches say so.
 /// The OSM wiki says that a route without `climbing:pitches` has one pitch.
 /// This is ignored on purpose, because a wrong "whole route" is dangerous.
-fn route_length(tags: &Tags, pitch_count: Option<&Count>, pitches: &[Pitch]) -> Option<Length> {
+fn route_length(
+    tags: &Tags,
+    pitch_count: Option<&Count>,
+    pitches: &[Pitch],
+    may_be_missing: bool,
+) -> Option<Length> {
     let mut length = Length::read(tags.get("climbing:length")?, Covers::NotStated);
     let whole_route = if pitches.is_empty() {
         pitch_count.is_some_and(|count| count.value == CountValue::Number(1))
     } else {
-        let sum = pitch_lengths(pitches).map(|lengths| lengths.iter().sum::<f64>());
+        let lengths = pitch_lengths(pitches, pitch_count, may_be_missing);
+        let sum = lengths.map(|lengths| lengths.iter().sum::<f64>());
         matches!((length.metres, sum), (Some(route), Some(sum)) if (route - sum).abs() < 1.0)
     };
     if whole_route {
@@ -252,15 +267,15 @@ fn anchor(tags: &Tags, is_top: bool) -> Option<Anchor> {
         MISSING,
         UNSTABLE,
     ];
-    if !KEYS.iter().any(|key| tags.contains_key(*key)) {
-        return None;
-    }
     // On the top point, `climbing:bolts` counts the bolts of the anchor.
     let top_bolts = if is_top {
         tags.get("climbing:bolts")
     } else {
         None
     };
+    if top_bolts.is_none() && !KEYS.iter().any(|key| tags.contains_key(*key)) {
+        return None;
+    }
     let kind = if is_yes(tags, MISSING) {
         Some(AnchorKind::Missing)
     } else {

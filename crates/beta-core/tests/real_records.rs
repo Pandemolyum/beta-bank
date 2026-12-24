@@ -76,7 +76,8 @@ impl OsmFile {
 
     fn object(&self, element: &Value) -> OsmObject {
         let position = element.get("center").unwrap_or(element);
-        let members = element["members"].as_array().into_iter().flatten();
+        let members = || element["members"].as_array().into_iter().flatten();
+        let find = |member| self.0.iter().find(|element| is_member(member, element));
         OsmObject {
             kind: osm_kind(element),
             id: element["id"].as_u64().unwrap(),
@@ -90,10 +91,12 @@ impl OsmFile {
                 .filter(|other| !is_route(other) && contains(other, element))
                 .map(|area| Source::Osm(osm_kind(area), area["id"].as_u64().unwrap()))
                 .collect(),
-            members: members
-                .filter_map(|member| self.0.iter().find(|element| is_member(member, element)))
+            members: members()
+                .filter_map(find)
                 .map(|element| self.object(element))
                 .collect(),
+            has_unread_lines: members()
+                .any(|member| member["type"] == "way" && find(member).is_none()),
         }
     }
 }
@@ -234,6 +237,7 @@ fn made_up(climbing: &str, more: &[(&str, &str)]) -> RouteRecord {
         tags,
         parents: Vec::new(),
         members: Vec::new(),
+        has_unread_lines: false,
     };
     match osm::read(&object, SYNCED_AT) {
         Some(OsmRecord::Route(record)) => record,
@@ -452,6 +456,15 @@ fn pitches_of_a_relation() {
         (Some(45.0), Covers::WholeRoute)
     );
     assert_eq!(fantasme.place.unwrap().what, PlaceKind::Centre);
+
+    // With a third pitch that is not mapped, 45 m may not be the whole route.
+    let mut answer = OsmFile::quebec();
+    let mut elements = answer.0.iter_mut();
+    let relation = elements.find(|e| e["id"] == 22983527).unwrap();
+    relation["tags"]["climbing:pitches"] = "3".into();
+    let incomplete = answer.route(22983527);
+    assert_eq!(incomplete.longest_pitch(), None);
+    assert_eq!(incomplete.length.unwrap().covers, Covers::NotStated);
 
     let trad_sale = quebec.route(22983531);
     assert_eq!(trad_sale.pitches.len(), 5);
@@ -841,6 +854,16 @@ fn bolts_belong_to_the_route_or_to_the_anchor() {
         assert_eq!(number(anchor.bolt_count.as_ref()), Some(value));
         assert_eq!(anchor.tags["climbing:bolts"], text);
     }
+
+    // The bolts of a top are enough to describe its anchor.
+    let top = made_up("route_top", &[("climbing:bolts", "2")]);
+    let anchor = top.anchor.unwrap();
+    assert_eq!(
+        number(anchor.bolt_count.as_ref()),
+        Some(CountValue::Number(2))
+    );
+    assert_eq!(anchor.kind, None);
+    assert_eq!(made_up("route_top", &[]).anchor, None);
 }
 
 #[test]

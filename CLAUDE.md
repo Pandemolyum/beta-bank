@@ -62,7 +62,7 @@ beta-bank/
 │   └── designs/            # build plans (PLAN-OVERVIEW.md)
 └── .claude/
     ├── rules/              # path-scoped rules, one per area
-    ├── skills/             # /build-wasm, /android-run, /check-source-license, /osm-query
+    ├── skills/             # /next-step (design, review, handoff), /build-wasm, /android-run, /check-source-license, /osm-query
     ├── agents/             # licensing-reviewer, wasm-boundary-reviewer, spec-keeper
     ├── hooks/              # format-on-edit and the reviewer agents' Bash allowlist
     └── output-styles/

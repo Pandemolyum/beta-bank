@@ -56,7 +56,10 @@ fn no_parser_crashes() {
 
         if let Some(mut path) = TopoPath::parse(&text) {
             assert_eq!(path.encode(), text);
-            assert!(path.move_point(0, 0.5, 0.5));
+            for y in [0.5, 1.0] {
+                assert!(path.move_point(0, 0.5, y));
+                assert_eq!(TopoPath::parse(&path.encode()).as_ref(), Some(&path));
+            }
             lines += 1;
         }
     }

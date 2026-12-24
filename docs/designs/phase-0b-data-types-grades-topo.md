@@ -203,7 +203,7 @@ RouteRecord  info: SourceInfo
                      aid, deep water, snow, or other text
              length?: Length
              bolts?, pitch_count?: Count
-             pitches: Pitch[]
+             pitches: Pitch[], pitches_may_be_missing
              anchor?: Anchor
              first_ascent?, safety?, description?: text
              place?: Place
@@ -232,7 +232,7 @@ Three different facts stay apart:
 
 Notes on single fields:
 
-*   **Pitches:** OSM can describe each pitch as its own line, grouped in a relation. 10 routes in the North American sample do this. A total length does not give the longest pitch: "Fantasme" is 45 m long, in pitches of 30 m and 15 m. `longest_pitch()` gives the longest one, but only if every pitch has a readable length.
+*   **Pitches:** OSM can describe each pitch as its own line, grouped in a relation. 10 routes in the North American sample do this. A total length does not give the longest pitch: "Fantasme" is 45 m long, in pitches of 30 m and 15 m. `longest_pitch()` gives the longest one, but only if every pitch has a readable length and none could be missing. `pitches_may_be_missing` is true if the relation has a line that the import did not get, for example because it lies outside the region or has no `climbing=route`. This line may be a longer pitch. It may also be a path, so `climbing:pitches` decides if it states a number.
 *   **Anchor:** the tags that describe it are kept. `kind` is never used to conclude that lowering off is safe. `unstable` is true if OSM has `climbing:hazard:unstable_anchor=yes`, so a bolted anchor in poor condition keeps its warning. Other hazard tags, such as `climbing:hazard:long_runout`, stay in `original` until a screen shows them. An anchor can be on a separate OSM point at the top of the route: 238 of 403 North American route ways include one. That point becomes its own route record, with only an anchor and a place. The caller links it to the route. On it, `climbing:bolts` counts the bolts of the anchor, not of the route.
 *   **Place:** an OSM route mapped as a point, or its `route_bottom` point, gives the start. A `route_top` point gives the top. A way or a relation gives only the centre of the object, and a screen must not show that as the start. OpenBeta gives the position of the area.
 *   **Order along the wall:** it belongs to the link between a route and its area, because a route can be in two areas.
@@ -280,7 +280,7 @@ Length   text, metres?, unit_stated, covers (whole route | not stated)
 
 *   A number alone is read as metres, following the [OSM wiki](https://wiki.openstreetmap.org/wiki/Climbing), and `unit_stated` is false. `m`, `ft` and `'` set it to true.
 *   `0`, and text such as `10 m 1 exp`, are unreadable.
-*   `covers` is "whole route" if OSM says that the route has one pitch, or if all separately mapped pitches have a readable length and their sum differs from the route's length by less than 1 m. Otherwise it is "not stated". The OSM wiki says that a route without `climbing:pitches` has one pitch. We ignore this on purpose, because few routes state the number, and a wrong "whole route" is dangerous.
+*   `covers` is "whole route" if OSM says that the route has one pitch, or if all separately mapped pitches have a readable length and their sum differs from the route's length by less than 1 m. The second case does not apply if a pitch [could be missing](#fields). In every other case it is "not stated". The OSM wiki says that a route without `climbing:pitches` has one pitch. We ignore this on purpose, because few routes state the number, and a wrong "whole route" is dangerous.
 
 ### Topo lines
 
@@ -624,6 +624,7 @@ pub struct OsmObject {
     pub tags: BTreeMap<String, String>,
     pub parents: Vec<Source>,
     pub members: Vec<OsmObject>, // for a relation, in its order
+    pub has_unread_lines: bool,  // the relation has a line that is not in `members`
 }
 pub enum OsmRecord { Route(RouteRecord), Area(AreaRecord) }
 pub fn read(object: &OsmObject, synced_at: &str) -> Option<OsmRecord>;
@@ -672,7 +673,7 @@ Upper and lower case are the same in every rule. The rules are applied in this o
 5.  The text ends in `+` or `-`, and the table has the rest of it: the upper or lower half of its rows. For an odd number of rows, both halves include the middle row.
 6.  YDS, French or Font with only a number, such as `5.10` or `6`, with or without `+` or `-`: all letter grades with that number, or the upper or lower half of them. Each different entry counts as one grade, including entries with `+`: French `6` has six, from `6a` to `6c+`. For an odd number of grades, both halves include the middle one.
 7.  Two grades joined by `/`, or by `-` followed by a digit or `V`, with or without spaces around it: from the first row of the first grade to the last row of the second. Each part is read with rules 2 to 6. The second part may leave out the start that it shares with the first, as in `5.10b/c`, `5.10d/11a`, `V2-3` and `7a+/b`:
-    *   Try the second part as it is written. Then try it with the first character of the first part in front, then the first two, and so on, but never the whole first part. Otherwise `V2/1` would be read as V2 to V21.
+    *   Try the second part as it is written. Then try it with the first character of the first part in front, then the first two, and so on, but never the whole first part. Otherwise `V2/1` would be read as V2 to V21. Skip a start that ends inside a number. Otherwise `V10/9` would be read as V10 to V19.
     *   Use the first result that can be read and is not easier than the first grade. A grade is easier if its first or last row comes before the first or last row of the other.
     *   If there is none, the text is unreadable.
 8.  Anything else is unreadable.
@@ -712,7 +713,7 @@ marker = any text without "|", not ending in ":"
 | `remove_record(source)` | Returns the removed record, if there was one |
 | `names()`, `grades()`, `lengths()`, `bolts()`, `anchors()`, `places()` | All values with their source, in the order in which the records were added. `grades()` and `lengths()` give only values of the whole route. Pitches and all other fields are read through `records()`. |
 | `has_local_edits()` | True if a record comes from a user |
-| `RouteRecord::longest_pitch()` | The longest pitch in metres, if there is at least one pitch, every pitch has a readable length, and `pitch_count` is absent, unreadable, or equal to the number of pitches |
+| `RouteRecord::longest_pitch()` | The longest pitch in metres, if there is at least one pitch, every pitch has a readable length, and none could be missing: `pitch_count` is equal to the number of pitches, or it is absent or unreadable and `pitches_may_be_missing` is false |
 
 `Area` has `new`, `records()`, `set_record`, `remove_record`, `names()`, `places()` and `has_local_edits()`, with the same behavior.
 
@@ -743,7 +744,7 @@ Input: the type, ID, version, position and tags of one object, the IDs of the ar
 
 A value with several entries separated by `;` is read as one text and not split. All tags also stay in `original`.
 
-**Anchor:** a route has an anchor if it has at least one of the anchor tags. `tags` contains all of them, and on a `route_top` also `climbing:bolts`.
+**Anchor:** a route has an anchor if it has at least one of the anchor tags. On a `route_top`, `climbing:bolts` is one of them. `tags` contains all of them.
 
 | Field | Rule |
 |---|---|
@@ -756,11 +757,11 @@ A value with several entries separated by `;` is read as one text and not split.
 **Length:** `covers` is "whole route" in two cases. Every other case gives "not stated", including the length of a single pitch:
 
 *   `climbing:pitches` is 1, and no pitches are mapped separately.
-*   Pitches are mapped separately, every one has a readable length, and their sum differs from the route's length by less than 1 m.
+*   Pitches are mapped separately, every one has a readable length, and their sum differs from the route's length by less than 1 m. `climbing:pitches` is equal to the number of these pitches, or it is absent or unreadable and the relation has no unread line.
 
 **Counts:** digits only. `climbing:pitches` of `0`, `yes` or `no`, and texts such as `5-6`, are unreadable.
 
-**Pitches:** each member of the relation that is a way with `climbing=route` becomes one pitch, with its own `info`. Its number is its position among these members, starting at 1. The OSM wiki does not say that members are in climbing order, so the number is not proof of the order. Grades and length come from the tags of that way, by the rules above. Other members, such as paths, are not pitches. The caller must not import a way on its own if it is a pitch of a relation.
+**Pitches:** each member of the relation that is a way with `climbing=route` becomes one pitch, with its own `info`. Its number is its position among these members, starting at 1. The OSM wiki does not say that members are in climbing order, so the number is not proof of the order. Grades and length come from the tags of that way, by the rules above. Other members, such as paths, are not pitches. A member that is a way, but was not in the answer, sets `pitches_may_be_missing`. The caller must not import a way on its own if it is a pitch of a relation.
 
 #### From OpenBeta
 
@@ -811,7 +812,7 @@ https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2
 | All of `extmetadata` | `info.original` |
 
 *   **Missing:** an author or a license is missing if the field is absent, or contains only spaces. The result is then `MissingAuthor` or `MissingLicense`.
-*   **File names:** `file_name` removes `File:` from the start, replaces each `_` with a space, and removes spaces at both ends. It returns nothing if the text does not start with `File:`. Photos and topo lines both use it, so that a line finds its photo.
+*   **File names:** `file_name` removes `File:` from the start, replaces each `_` with a space, and removes spaces at both ends and repeated spaces. Like Commons, it makes the first letter upper case. It returns nothing if the text does not start with `File:`. Photos and topo lines both use it, so that a line finds its photo.
 
 #### Expected results
 

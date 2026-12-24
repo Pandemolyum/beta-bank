@@ -16,6 +16,8 @@ pub struct Link {
     /// An object can be neither missing nor in the answer, for example if the
     /// answer gives no position for it. Its links stay as they are.
     pub is_in_answer: bool,
+    /// The object was a `route_top` when this link was made.
+    pub was_top: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -48,7 +50,8 @@ pub struct Plan {
 enum Step {
     /// Its main object is the main object of the ID.
     Main,
-    /// One of its objects was a part of an ID that has no main object any more.
+    /// One of its objects was a part of an ID that has no main object any more,
+    /// or whose main object is now an area instead of a climb, or the reverse.
     PartOfLostMain,
     /// One of its parts is the main object of an ID.
     MainOfPart,
@@ -57,7 +60,18 @@ enum Step {
 /// `links` are all links of the objects in the answer or in the box of the
 /// region, and all other links of the same IDs.
 pub fn plan(groups: &[Group], links: &[Link]) -> Plan {
-    let known = Known::new(links);
+    let what_now: BTreeMap<OsmId, What> = groups
+        .iter()
+        .flat_map(|group| {
+            let parts = group.parts.iter().map(|(id, _)| *id);
+            parts.chain([group.main]).map(|id| (id, group.what))
+        })
+        .collect();
+    let has_other_what = |link: &Link| {
+        let now = what_now.get(&link.object);
+        link.is_in_answer && now.is_some_and(|what| *what != link.what)
+    };
+    let known = Known::new(links, has_other_what);
     let mut ids: Vec<Option<(&str, Step)>> = vec![None; groups.len()];
     let mut taken: BTreeSet<&str> = BTreeSet::new();
     // Each step ends for all groups before the next one starts.
@@ -74,13 +88,6 @@ pub fn plan(groups: &[Group], links: &[Link]) -> Plan {
         }
     }
 
-    let what_now: BTreeMap<OsmId, What> = groups
-        .iter()
-        .flat_map(|group| {
-            let parts = group.parts.iter().map(|(id, _)| *id);
-            parts.chain([group.main]).map(|id| (id, group.what))
-        })
-        .collect();
     let mut without_object = Vec::new();
     let mut new_links: BTreeMap<(OsmId, LinkId), bool> = BTreeMap::new();
     for link in links {
@@ -91,10 +98,7 @@ pub fn plan(groups: &[Group], links: &[Link]) -> Plan {
             if !link.is_main || is_received {
                 continue;
             }
-            if what_now
-                .get(&link.object)
-                .is_some_and(|what| *what != link.what)
-            {
+            if has_other_what(link) {
                 without_object.push(link.id.clone());
                 continue;
             }
@@ -128,12 +132,12 @@ pub fn plan(groups: &[Group], links: &[Link]) -> Plan {
 struct Known<'a> {
     main_of: BTreeMap<OsmId, &'a Link>,
     part_of: BTreeMap<OsmId, Vec<&'a Link>>,
-    /// IDs whose main object is still in OSM.
+    /// IDs whose main object is still in OSM, and still a climb or still an area.
     with_main: BTreeSet<&'a str>,
 }
 
 impl<'a> Known<'a> {
-    fn new(links: &'a [Link]) -> Known<'a> {
+    fn new(links: &'a [Link], has_other_what: impl Fn(&Link) -> bool) -> Known<'a> {
         let mut known = Known {
             main_of: BTreeMap::new(),
             part_of: BTreeMap::new(),
@@ -142,7 +146,7 @@ impl<'a> Known<'a> {
         for link in links {
             if link.is_main {
                 known.main_of.insert(link.object, link);
-                if !link.is_missing {
+                if !link.is_missing && !has_other_what(link) {
                     known.with_main.insert(&link.id);
                 }
             } else {
@@ -157,7 +161,8 @@ impl<'a> Known<'a> {
         let links: Vec<&Link> = match step {
             Step::Main => self.main_of.get(&group.main).copied().into_iter().collect(),
             Step::PartOfLostMain => {
-                // A different climb can end at the top of a deleted one.
+                // A different climb can end at the top of a deleted one, or start
+                // there.
                 let parts = group.parts.iter().filter(|(_, why)| *why != Why::Top);
                 parts
                     .map(|(id, _)| *id)
@@ -165,7 +170,7 @@ impl<'a> Known<'a> {
                     .filter_map(|id| self.part_of.get(&id))
                     .flatten()
                     .copied()
-                    .filter(|link| !self.with_main.contains(link.id.as_str()))
+                    .filter(|link| !link.was_top && !self.with_main.contains(link.id.as_str()))
                     .collect()
             }
             Step::MainOfPart => {
@@ -196,7 +201,8 @@ mod tests {
     struct World {
         links: BTreeMap<(OsmId, String), bool>,
         what: BTreeMap<String, What>,
-        seen: BTreeSet<OsmId>,
+        /// The objects that were a `route_top` in the last answer that had them.
+        tops: BTreeSet<OsmId>,
     }
 
     struct Import {
@@ -222,7 +228,6 @@ mod tests {
         fn import_once(&mut self, elements: &[OsmElement], without_position: &[OsmId]) -> Import {
             let elements: BTreeMap<OsmId, OsmElement> =
                 elements.iter().map(|e| (e.id(), e.clone())).collect();
-            self.seen.extend(elements.keys());
             let links: Vec<Link> = self
                 .links
                 .iter()
@@ -235,9 +240,17 @@ mod tests {
                         is_main: *is_main,
                         is_missing: !is_in_answer && !without_position.contains(object),
                         is_in_answer,
+                        was_top: self.tops.contains(object),
                     }
                 })
                 .collect();
+            for (id, element) in &elements {
+                if element.tags["climbing"] == "route_top" {
+                    self.tops.insert(*id);
+                } else {
+                    self.tops.remove(id);
+                }
+            }
             let groups = join(&elements).groups;
             let plan = plan(&groups, &links);
 
@@ -303,6 +316,11 @@ mod tests {
 
     fn named(name: &str, mut element: OsmElement) -> OsmElement {
         element.tags.insert("name".to_string(), name.to_string());
+        element
+    }
+
+    fn retagged(mut element: OsmElement, climbing: &str) -> OsmElement {
+        element.tags.insert("climbing".into(), climbing.into());
         element
     }
 
@@ -469,6 +487,39 @@ mod tests {
         assert_eq!(area.plan.assigned, [Assigned::New]);
         assert_eq!(area.plan.without_object, std::slice::from_ref(&climb));
         assert!(!world.links.contains_key(&((Node, 1), climb)));
+    }
+
+    #[test]
+    fn a_part_takes_the_id_if_the_main_object_becomes_an_area() {
+        let mut world = World::default();
+        let id = world.import(&[bottom(1)]).ids[&(Node, 1)].clone();
+        world.import(&[bottom(1), line(1, &[1, 2])]);
+        let area = element((Way, 1), "crag");
+        let after = world.import(&[bottom(1), area.clone()]);
+        assert_eq!(after.ids[&(Node, 1)], id);
+        assert_ne!(after.ids[&(Way, 1)], id);
+        assert!(after.plan.without_object.is_empty());
+
+        // The same with a relation and its pitches.
+        let mut world = World::default();
+        let pitches = [line(1, &[1, 2]), line(2, &[2, 3])];
+        let with = |climbing| [&pitches[..], &[retagged(relation(1, &[1, 2]), climbing)]].concat();
+        let id = world.import(&with("route")).ids[&(Relation, 1)].clone();
+        assert_eq!(world.import(&with("crag")).ids[&(Way, 1)], id);
+    }
+
+    #[test]
+    fn a_climb_from_the_top_of_a_deleted_one_is_new() {
+        let climb = [line(1, &[1, 9]), top(9)];
+        let mut world = World::default();
+        let old = world.import(&climb).ids[&(Way, 1)].clone();
+        let new = world.clone().import(&[bottom(9)]);
+        assert_eq!(new.plan.assigned, [Assigned::New]);
+        // Also if the new climb has a line.
+        let new = world.import(&[line(2, &[9, 10]), bottom(9)]);
+        assert_eq!(new.plan.assigned, [Assigned::New]);
+        // The deleted climb still has its ID if it returns.
+        assert_eq!(world.import(&climb).ids[&(Way, 1)], old);
     }
 
     #[test]

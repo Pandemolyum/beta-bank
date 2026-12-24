@@ -189,6 +189,23 @@ async fn objects_are_stored_as_openbeta_has_them(pool: PgPool) {
 
 #[sqlx::test]
 #[ignore = "needs a database"]
+async fn a_character_that_postgresql_cannot_store_is_removed(pool: PgPool) {
+    let name = r#""name": "Right""#;
+    assert!(OPENBETA_FILE.contains(name));
+    let text = OPENBETA_FILE.replacen(name, r#""name": "Ri\u0000ght""#, 1);
+    openbeta_imported(&pool, &openbeta_at(1, &text)).await;
+    let stored: String = sqlx::query_scalar(
+        "SELECT fields->>'name' FROM openbeta_object WHERE uuid = $1::text::uuid",
+    )
+    .bind(climb(2))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, "Right");
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
 async fn edits_are_counted(pool: PgPool) {
     openbeta_imported(&pool, &at(1)).await;
     let grade = |object: &mut OpenBetaObject| {
