@@ -197,7 +197,7 @@ An ID is a UUID that PostgreSQL creates ([`uuidv7()`](https://www.postgresql.org
 For each group, the import goes through these steps. It finishes one step for all groups before the next step starts, in the fixed order above, and gives each ID to only one group:
 
 1.  The group's main object is the main object of an ID: the group keeps this ID.
-2.  An object of the group, but not a top, was a part of an ID that has no main object in OSM any more: the group takes this ID.
+2.  An object of the group was a part of an ID that has no main object any more: the group takes this ID. Objects that are a top now, or were one in the last import, don't count.
 3.  A part of the group is the main object of an ID: the group takes this ID.
 4.  Otherwise, the group gets a new ID.
 
@@ -210,7 +210,7 @@ Step 2 comes before step 3, because the last import used the ID in step 2 for th
 *   The group's main object is the main object of the ID. All other objects of the group are parts, also a former main object.
 *   Links of objects in the answer are replaced by the new ones. Links of missing objects stay.
 *   An ID that no group received keeps its main object. If that object is now a part of another climb, the old ID is another name for that climb, and an old tick still finds it.
-*   If an object changes from a climb to an area, its old link is removed, and the old ID is reported.
+*   If an object changes from a climb to an area, its old link is removed. The old ID goes to a remaining part of the climb (step 2), and is reported if there is none.
 
 **What this does in practice:**
 
@@ -220,7 +220,8 @@ Step 2 comes before step 3, because the last import used the ID in step 2 for th
 | Moves a bottom point from one line to another | Both climbs keep their IDs. |
 | Draws a line through a point that has an ID | The line takes the ID. |
 | Deletes this line, or replaces it with a new one through the same point | The point, or the new line, takes the ID. |
-| Draws a different climb to the top of a deleted one | The new climb gets a new ID. |
+| Draws a different climb to the top of a deleted one, or one that starts there | The new climb gets a new ID. |
+| Changes a line from a climb to an area, and keeps its bottom point as a climb | The point takes the ID. |
 | Deletes a relation and keeps its pitches | The pitch with the lowest OSM number takes the ID. The others get their old IDs back if they had one, and new ones otherwise. |
 | Replaces a relation with a new one that has the same pitches | The new relation takes the ID, also if a pitch had an ID of its own before. |
 | Connects two climbs by mistake, and separates them later | While connected, the ID of the main object counts, and the other ID leads to it. Afterwards, both have their old IDs again. |
@@ -232,7 +233,9 @@ Step 2 comes before step 3, because the last import used the ID in step 2 for th
 
 The object gets `missing_since` and stays, with its links. If it comes back, the mark is removed. A climb is missing if all its objects are missing. Step 8 decides how a screen shows such a climb.
 
-"Gone" means that a stored object, whose position is inside the box of the region, is not in the answer. This also covers objects that lost their climbing tags. An object that crosses the edge of the box, with its centre outside, is imported but never marked. All 1,804 objects of Red River Gorge have their centre inside. Importing one region never affects another, because the boxes don't overlap.
+"Gone" means that a stored object is not in the answer, although its position is inside the box of the region, or the last import of the region had it. This also covers objects that lost their climbing tags. The second condition is for an object that crosses the edge of the box, with its centre outside. All 1,804 objects of Red River Gorge have their centre inside.
+
+The last import had an object if its `synced_at` is the time of the data of that import. This is safe while there is only one region. With a second one, two regions can have data of the same time, and then an import could mark objects of the other region: `osm_object` needs a column for the region first. The [matching with OpenBeta](phase-1b-openbeta-import.md) selects its objects in the same way.
 
 ### When the import stops
 
@@ -627,6 +630,8 @@ pub struct Link {
     pub is_missing: bool,
     /// An object can be neither missing nor in the answer.
     pub is_in_answer: bool,
+    /// The object was a `route_top` when this link was made.
+    pub was_top: bool,
 }
 
 pub enum Assigned { Kept(String), TakenOver(String), New }
@@ -656,9 +661,9 @@ pub fn plan(groups: &[Group], links: &[Link]) -> Plan;
 3.  Links of all other objects to an ID that a group received become part links.
 4.  Add the links of all groups.
 
-An object can be neither missing nor in the answer: one without a position, or one outside the box. Its links stay, so that it has its ID when it returns. An earlier version of this design would have removed them.
+An object can be neither missing nor in the answer, for example one without a position. Its links stay, so that it has its ID when it returns. An earlier version of this design would have removed them.
 
-An ID "has no main object in OSM any more" if none of its links has `is_main` without `is_missing`. A part is a top if its `Why` is `Top`.
+An ID "has no main object any more" if the object of its `is_main` link is missing, or is now in a group with another `What`. A part is a top now if its `Why` is `Top`. `was_top` comes from the stored tags, so `source_link` needs no column for it.
 
 #### Storing
 
@@ -676,10 +681,10 @@ pub async fn write(tx: &mut Transaction<'_, Postgres>, region: &Region, answer: 
 
 1.  Get a lock (`pg_advisory_xact_lock(1)`), so that two imports can't run at the same time.
 2.  Compare the time of the data with the last `import_run` of the region. If it is older, fail.
-3.  Find the stored objects in the box that are not in the answer (`place && ST_MakeEnvelope(...)`). Note in the report if there are too many, and continue.
-4.  Read the stored versions and marks of the objects in the answer, to count new, changed and returned objects. Then insert or update all objects of the answer, and clear their `missing_since`. Replace the `osm_member` rows of its relations. `synced_at` changes for every object in the answer, also if its version did not change.
+3.  Find the stored objects that are in the box (`place && ST_MakeEnvelope(...)`) or were in the last import, and are not in the answer. Note in the report if there are too many, and continue.
+4.  Read the stored versions and marks of the objects in the answer, to count new, changed and returned objects. Load the links that step 6 needs, because `was_top` is in the old tags. Then insert or update all objects of the answer, and clear their `missing_since`. Replace the `osm_member` rows of its relations. `synced_at` changes for every object in the answer, also if its version did not change.
 5.  Set `missing_since` for the objects found in step 3, to the time of the data. Marked objects keep their first time.
-6.  Load the links of all objects that are in the answer or in the box, and all other links of the same IDs. The query joins `source_link` with `osm_object` on `'osm/' || kind || '/' || osm_id`, so no parser for the text form is needed. Then call `join` and `plan`.
+6.  Call `join` and `plan`, with the links of all objects that are in the answer, gone or in the box, and all other links of the same IDs. The query joins `source_link` with `osm_object` on `'osm/' || kind || '/' || osm_id`, so no parser for the text form is needed.
 7.  Create the new IDs. Delete the links that were loaded, and insert those of the `Plan`.
 8.  Insert the `import_run`, and build the records for the report, as one list of `RouteRecord`s and one of `AreaRecord`s.
 
@@ -773,7 +778,8 @@ The job uses `db:start` and not a service of GitHub Actions, so that the digest 
 *   Each case is imported twice, and the second import changes nothing.
 *   A point with its own ID becomes part of a line that has another ID. The line is replaced by a new one through the same point: the new line takes the ID of the old line. The same with a relation and its pitches.
 *   A group with several IDs takes the lowest.
-*   A climb that becomes an area gets a new ID.
+*   A climb that becomes an area gets a new ID. If a part of it is still a climb, the part takes the old ID.
+*   A point that was the top of a deleted climb, and is now the start of another one, gets a new ID.
 *   An object that is neither missing nor in the answer keeps its ID.
 *   2,500 sequences of 4 random answers, with the generator of `random_text.rs` and a fixed start value: no ID is used twice, and importing each answer a second time gives only `Kept` and the same links.
 
@@ -785,6 +791,8 @@ The job uses `db:start` and not a service of GitHub Actions, so that the digest 
 | Import `import.json` twice | The same IDs and links. Nothing is new or gone. |
 | A new version of an object, with another tag | The new tags, and the same ID |
 | An object is gone, stays gone, and returns | `missing_since` is set, keeps its first time, and is empty again. The ID is the same. |
+| A line with its centre outside the box is replaced by one through the same point, and another one is deleted | The old lines are marked, the new line takes the ID, and the deleted climb is reported |
+| The top of a deleted climb becomes the start of another one | A new ID |
 | A line replaces a point, two climbs are connected and separated | The links in the database are as in [How IDs stay the same](#how-ids-stay-the-same) |
 | `write` runs to its end, and the transaction is dropped without a commit | The database is unchanged |
 | A `remark`, no `osm3s` time, half of the text, no objects | Each stops, and the database is unchanged |
@@ -834,7 +842,7 @@ File 23 adds these to the build plan:
 | 7, read API | Decide how a server loads a `Route`, and in which crate. Decide where the links between areas and climbs are kept, and guard every walk up the area tree against loops. If a climb still has objects in OSM, don't show values from its missing ones. An ID whose main object is a part of another climb is another name for that climb: answer with the climb, and don't list it twice. |
 | 11, region packs | Our IDs may reach phones here, so the database needs backups from then on. |
 | 16, ticks | Before the first tick: backups; a rule for climbs that are deleted and drawn again (the same name and a short distance, if the old main object is gone and only one climb fits, also if the new climb already has an ID); a report of changed names; and a way for phones to learn that an old ID leads to another climb. "Creep Show" is two climbs with the same name, 45 m apart, so choose the distance with care. |
-| Second region | Check that the boxes don't overlap, and that 300 m fits. |
+| Second region | Check that the boxes don't overlap, and that 300 m fits. Add a column for the region to `osm_object`, see [When an object is gone](#when-an-object-is-gone). Check if a source stores accents as separate characters: such an "Été" is not the same as one with combined letters, and is the same as "Ete". Normalizing the names needs a Unicode table, so it waits until real data has the problem. |
 
 ## Open Questions
 

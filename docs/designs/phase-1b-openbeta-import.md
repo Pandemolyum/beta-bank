@@ -617,7 +617,7 @@ pub fn read(file: &str, region: &Region) -> Result<OpenBetaAnswer, Error>;
 
 *   **The saved file** is `{"fetched_at": <seconds>, "answer": "<text>"}`. The answer is a JSON string, so an answer that is not JSON can be saved too. Its path is `target/openbeta/<region>-<seconds>.json`. As in Phase 1a, it is saved before it is checked.
 *   **The time** is changed to UTC text by PostgreSQL, because `beta-core` needs text such as `2026-12-24T08:58:23Z` and no crate for dates is needed: `to_char(to_timestamp($1) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`.
-*   **`fields`** are made as in the [tests of Phase 0b](../../crates/beta-core/tests/real_records.rs): the keys of nested values are joined with a dot, such as `grades.yds`, and `null` is left out. A list, such as `pitches`, is kept as JSON text. `ancestors`, `children` and `climbs` are left out, because `parent` says the same. `totalClimbs` is left out, because only the checks use it.
+*   **`fields`** are made as in the [tests of Phase 0b](../../crates/beta-core/tests/real_records.rs): the keys of nested values are joined with a dot, such as `grades.yds`, and `null` is left out. A list, such as `pitches`, is kept as JSON text. The character U+0000 is removed from texts, because [PostgreSQL can't store it in `jsonb`](https://www.postgresql.org/docs/18/datatype-json.html), and one such text would stop the import of the whole region. `ancestors`, `children` and `climbs` are left out, because `parent` says the same. `totalClimbs` is left out, because only the checks use it.
 *   An error of the API shows its first message and the number of errors.
 
 #### Storing
@@ -778,6 +778,7 @@ Exit codes are those of [Phase 1a](phase-1a-osm-import.md#the-command). The mess
 | 20 of 100 climbs less than `totalClimbs`; 21 of 200; 22 and 23 of 220 | Passes; stops; passes; stops. With `--accept-missing`, all pass. |
 | Older data than the last OSM import | Passes, because the times are compared for each source |
 | A name with control characters | The report shows them escaped |
+| A name with the character U+0000 | It is stored without the character |
 
 **Linking** (step 3, `crates/beta-ingest/tests/link.rs`):
 

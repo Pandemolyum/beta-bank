@@ -47,7 +47,7 @@ Each step builds on the ones before it, and every step leaves you with something
 9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
 10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route. Show the full photo credit. The author is HTML: convert it to plain text, and don't show the photo if nothing is left.
 
-> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box.
+> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box. `osm_object` needs a [column for the region](phase-1a-osm-import.md#when-an-object-is-gone) first, and names with [separate accents](phase-1a-osm-import.md#notes-for-later-steps) don't match yet.
 
 ## Phase 2: Offline (the core promise)
 

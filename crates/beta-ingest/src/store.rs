@@ -80,11 +80,12 @@ pub async fn write(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<
 
     let gone = find_gone(tx, region, answer, &mut report).await?;
     count_changes(tx, answer, &mut report).await?;
+    // Before the tags are replaced: they say which links are those of a top.
+    let links = load_links(tx, region, answer, &gone).await?;
     write_objects(tx, answer).await?;
     write_members(tx, answer).await?;
     mark_missing(tx, &gone, &answer.data_time).await?;
 
-    let links = load_links(tx, region, answer).await?;
     let joined = join(&answer.elements);
     let groups = &joined.groups;
     let plan = plan(groups, &links);
@@ -159,8 +160,9 @@ pub(crate) fn is_too_many(missing: usize, total: usize) -> bool {
     missing > MAX_GONE && share > limit
 }
 
-/// Finds the stored objects in the box that are not in the answer. An object
-/// that is in the answer without a position is not gone.
+/// Finds the stored objects that are not in the answer, but are in the box or
+/// were in the last answer. The last answer can have objects that only cross the
+/// edge of the box. An object that is in the answer without a position is not gone.
 async fn find_gone(
     tx: &mut Tx<'_>,
     region: &Region,
@@ -169,12 +171,18 @@ async fn find_gone(
 ) -> Result<Gone, Error> {
     let known: Vec<(String, i64, Option<String>)> = sqlx::query_as(
         "SELECT kind, osm_id, tags->>'name' FROM osm_object
-         WHERE missing_since IS NULL AND place && ST_MakeEnvelope($1, $2, $3, $4, 4326)",
+         WHERE missing_since IS NULL AND (
+             place && ST_MakeEnvelope($1, $2, $3, $4, 4326)
+             OR synced_at =
+                 (SELECT max(data_time) FROM import_run WHERE region = $5 AND source = $6)
+         )",
     )
     .bind(region.west)
     .bind(region.south)
     .bind(region.east)
     .bind(region.north)
+    .bind(region.name)
+    .bind(SOURCE)
     .fetch_all(&mut **tx)
     .await?;
     report.known = known.len();
@@ -314,14 +322,20 @@ async fn mark_missing(tx: &mut Tx<'_>, gone: &Gone, data_time: &str) -> Result<(
     Ok(())
 }
 
-/// Loads the links of all objects that are in the answer or in the box, and all
-/// other links of the same IDs. Links of other sources are never loaded, and so
-/// never changed.
-async fn load_links(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<Vec<Link>, Error> {
-    let (kinds, ids) = columns(answer.elements.keys())?;
-    let rows: Vec<(String, i64, String, String, bool, bool)> = sqlx::query_as(
+/// Loads the links of all objects that are in the answer, gone or in the box, and
+/// all other links of the same IDs. Links of other sources are never loaded, and so
+/// never changed. The stored objects must still be those of the last import.
+async fn load_links(
+    tx: &mut Tx<'_>,
+    region: &Region,
+    answer: &Answer,
+    gone: &Gone,
+) -> Result<Vec<Link>, Error> {
+    let (kinds, ids) = columns(answer.elements.keys().chain(gone.keys()))?;
+    let rows: Vec<(String, i64, String, String, bool, bool, bool)> = sqlx::query_as(
         "WITH osm_link AS (
-             SELECT l.id, l.is_main, o.kind, o.osm_id, o.place, o.missing_since
+             SELECT l.id, l.is_main, o.kind, o.osm_id, o.place, o.missing_since,
+                    o.tags->>'climbing' IS NOT DISTINCT FROM 'route_top' AS was_top
              FROM source_link l
              JOIN osm_object o ON l.source = 'osm/' || o.kind || '/' || o.osm_id
          ), wanted AS (
@@ -330,7 +344,8 @@ async fn load_links(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result
              SELECT id FROM osm_link
              JOIN unnest($5::text[], $6::bigint[]) AS a (kind, osm_id) USING (kind, osm_id)
          )
-         SELECT l.kind, l.osm_id, l.id::text, c.what, l.is_main, l.missing_since IS NOT NULL
+         SELECT l.kind, l.osm_id, l.id::text, c.what, l.is_main,
+                l.missing_since IS NOT NULL, l.was_top
          FROM osm_link l JOIN wanted USING (id) JOIN climbing_id c USING (id)
          ORDER BY l.kind, l.osm_id, l.id",
     )
@@ -343,8 +358,9 @@ async fn load_links(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result
     .fetch_all(&mut **tx)
     .await?;
     rows.into_iter()
-        .map(|(kind, osm_id, id, what, is_main, is_missing)| {
+        .map(|(kind, osm_id, id, what, is_main, was_missing, was_top)| {
             let object = read_id(&kind, osm_id)?;
+            let is_in_answer = answer.elements.contains_key(&object);
             Ok(Link {
                 object,
                 id,
@@ -354,8 +370,9 @@ async fn load_links(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result
                     other => return Err(format!("unknown kind of ID: {other}").into()),
                 },
                 is_main,
-                is_missing,
-                is_in_answer: answer.elements.contains_key(&object),
+                is_missing: !is_in_answer && (was_missing || gone.contains_key(&object)),
+                is_in_answer,
+                was_top,
             })
         })
         .collect()
