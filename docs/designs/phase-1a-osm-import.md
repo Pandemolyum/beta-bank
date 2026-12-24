@@ -331,7 +331,7 @@ The [list of cases](#test-cases) is in the implementation plan. Tests with a dat
 | Development needs too much memory next to the database | The import prints its own memory. The memory of the whole computer is not measured. | The container is limited to 512 MB and used 42 MB. `db:stop` ends it. |
 | Text from OSM contains something harmful | Not detected | Anyone can edit OSM, so tags are untrusted. They reach the database only as bound parameters, and [the report](#the-report) prints control characters escaped. Screens must treat them as plain text. |
 | Someone else reads or changes the database | Not detected | It is reachable only from the development computer, so its password is not secret. It holds only public data. A server needs its own password. |
-| A copy of the database is passed on without its license | Not detected | The [README](../../README.md) says that it is ODbL and what the attribution must be |
+| A copy of the database is passed on without its license | Not detected | The [README](../../README.md) says that it is ODbL and what the attribution must be. So do comments on the tables, which a dump contains. |
 | A larger region is too much for Overpass or for memory | Time of the query and the memory in the report | See [When to change to Geofabrik](#when-to-change-to-geofabrik) |
 
 ## Alternatives Considered
@@ -559,7 +559,9 @@ CREATE UNIQUE INDEX source_link_main_source ON source_link (source) WHERE is_mai
 CREATE UNIQUE INDEX source_link_main_id ON source_link (id) WHERE is_main;
 ```
 
-The import applies the migrations when it starts, with `sqlx::migrate!`. A stored migration is never edited later. A change is a new file.
+A second migration, `0002_license.sql`, adds a comment with the license and the attribution to `osm_object` and `osm_member`. A dump contains it, so a copy of the data names its license.
+
+The import applies the migrations when it starts, with `sqlx::migrate!`. A stored migration is never edited later. A change is a new file. `build.rs` tells Cargo to build again when a file is added, because it does not notice that by itself.
 
 #### Dependencies
 
@@ -779,7 +781,7 @@ The job uses `db:start` and not a service of GitHub Actions, so that the digest 
 
 | Case | Expected |
 |---|---|
-| Only the migration | No error, and the five tables exist and are empty |
+| Only the migrations | No error, and the five tables exist and are empty. The tables with OSM data name their license. |
 | Import `import.json` twice | The same IDs and links. Nothing is new or gone. |
 | A new version of an object, with another tag | The new tags, and the same ID |
 | An object is gone, stays gone, and returns | `missing_since` is set, keeps its first time, and is empty again. The ID is the same. |

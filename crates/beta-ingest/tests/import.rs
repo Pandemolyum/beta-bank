@@ -159,6 +159,22 @@ async fn the_migration_creates_empty_tables(pool: PgPool) {
 
 #[sqlx::test]
 #[ignore = "needs a database"]
+async fn the_tables_with_osm_data_name_their_license(pool: PgPool) {
+    for table in ["osm_object", "osm_member"] {
+        let comment: Option<String> =
+            sqlx::query_scalar("SELECT obj_description($1::text::regclass, 'pg_class')")
+                .bind(table)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let comment = comment.unwrap_or_default();
+        assert!(comment.contains("© OpenStreetMap contributors"), "{table}");
+        assert!(comment.contains("ODbL 1.0"), "{table}");
+    }
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
 async fn a_second_import_changes_nothing(pool: PgPool) {
     let first = imported(&pool, &file()).await;
     assert_eq!((first.read, first.new, first.known), (9, 9, 0));
