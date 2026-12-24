@@ -281,7 +281,9 @@ fn join_nearby_areas(groups: &mut Parts, elements: &BTreeMap<OsmId, OsmElement>)
         let nearby = |area: &OsmElement| -> Vec<&OsmElement> {
             same_name
                 .iter()
-                .filter(|other| other.id() != area.id() && metres(area, other) <= SAME_AREA_METRES)
+                .filter(|other| {
+                    other.id() != area.id() && area.metres_to(other) <= SAME_AREA_METRES
+                })
                 .copied()
                 .collect()
         };
@@ -293,7 +295,7 @@ fn join_nearby_areas(groups: &mut Parts, elements: &BTreeMap<OsmId, OsmElement>)
                 && let Some(parts_of_other) = groups.remove(&key(other.id()))
             {
                 let parts = groups.entry(key(main.id())).or_default();
-                let metres = metres(main, other);
+                let metres = main.metres_to(other);
                 parts.push((other.id(), Why::AreaNearby { metres }));
                 parts.extend(parts_of_other);
                 parts.sort_by_key(|(id, _)| key(*id));
@@ -336,11 +338,11 @@ fn id((Reverse(kind), number): Key) -> OsmId {
     (kind, number)
 }
 
-/// The great-circle distance.
-fn metres(a: &OsmElement, b: &OsmElement) -> f64 {
-    let (lat_a, lat_b) = (a.latitude.to_radians(), b.latitude.to_radians());
+/// The great-circle distance between two positions of latitude and longitude.
+pub(crate) fn metres((lat_a, lon_a): (f64, f64), (lat_b, lon_b): (f64, f64)) -> f64 {
+    let half_lon = ((lon_b - lon_a).to_radians() / 2.0).sin();
+    let (lat_a, lat_b) = (lat_a.to_radians(), lat_b.to_radians());
     let half_lat = ((lat_b - lat_a) / 2.0).sin();
-    let half_lon = ((b.longitude - a.longitude).to_radians() / 2.0).sin();
     let h = half_lat * half_lat + lat_a.cos() * lat_b.cos() * half_lon * half_lon;
     2.0 * EARTH_RADIUS_METRES * h.sqrt().min(1.0).asin()
 }
@@ -348,6 +350,14 @@ fn metres(a: &OsmElement, b: &OsmElement) -> f64 {
 impl OsmElement {
     pub fn id(&self) -> OsmId {
         (self.kind, self.id)
+    }
+
+    pub(crate) fn position(&self) -> (f64, f64) {
+        (self.latitude, self.longitude)
+    }
+
+    fn metres_to(&self, other: &OsmElement) -> f64 {
+        metres(self.position(), other.position())
     }
 
     fn role(&self) -> Option<Role> {

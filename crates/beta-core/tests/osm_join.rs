@@ -1,16 +1,14 @@
 //! Checks which OSM objects are joined, with the cases of the Phase 1a design.
 //! `fixtures/README.md` says where the real objects come from.
 
-use std::collections::BTreeMap;
+mod common;
 
 use beta_core::osm::{self, OsmRecord};
-use beta_core::osm_join::{Group, Joined, OsmElement, OsmId, What, Why, join, objects};
+use beta_core::osm_join::{Group, Joined, OsmId, What, Why, join, objects};
 use beta_core::route::RouteRecord;
 use beta_core::source::OsmKind::{Node, Relation, Way};
-use beta_core::source::{OsmKind, Source};
-use serde_json::Value;
-
-type Elements = BTreeMap<OsmId, OsmElement>;
+use beta_core::source::Source;
+use common::{Elements, all, line, made_up, north, osm_elements, relation};
 
 const FILES: [&str; 4] = [
     include_str!("../../../fixtures/osm/quebec.json"),
@@ -19,98 +17,10 @@ const FILES: [&str; 4] = [
     include_str!("../../../fixtures/osm/red-river-gorge-areas.json"),
 ];
 
-// ---------- Loading and making objects ----------
+// ---------- Helpers ----------
 
-/// Loads only these objects, because the files also contain others.
 fn real(ids: &[OsmId]) -> Elements {
-    let elements: Elements = FILES
-        .iter()
-        .flat_map(|file| {
-            let answer: Value = serde_json::from_str(file).unwrap();
-            answer["elements"].as_array().unwrap().clone()
-        })
-        .map(|json| element(&json))
-        .filter(|element| ids.contains(&element.id()))
-        .map(|element| (element.id(), element))
-        .collect();
-    assert_eq!(elements.len(), ids.len(), "an object is not in the files");
-    elements
-}
-
-fn element(json: &Value) -> OsmElement {
-    let position = json.get("center").unwrap_or(json);
-    let list = |key: &str| json[key].as_array().cloned().unwrap_or_default();
-    OsmElement {
-        kind: kind(&json["type"]),
-        id: json["id"].as_u64().unwrap(),
-        version: json["version"].as_u64().unwrap() as u32,
-        latitude: position["lat"].as_f64().unwrap(),
-        longitude: position["lon"].as_f64().unwrap(),
-        tags: json["tags"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(key, value)| (key.clone(), value.as_str().unwrap().to_string()))
-            .collect(),
-        nodes: list("nodes").iter().map(|n| n.as_u64().unwrap()).collect(),
-        members: list("members")
-            .iter()
-            .map(|m| (kind(&m["type"]), m["ref"].as_u64().unwrap()))
-            .collect(),
-    }
-}
-
-fn kind(json: &Value) -> OsmKind {
-    match json.as_str().unwrap() {
-        "node" => Node,
-        "way" => Way,
-        "relation" => Relation,
-        other => panic!("unknown type {other}"),
-    }
-}
-
-/// An empty name means no `name` tag.
-fn made_up(id: OsmId, climbing: &str, name: &str) -> OsmElement {
-    let mut tags = BTreeMap::from([("climbing".to_string(), climbing.to_string())]);
-    if !name.is_empty() {
-        tags.insert("name".to_string(), name.to_string());
-    }
-    OsmElement {
-        kind: id.0,
-        id: id.1,
-        version: 1,
-        latitude: 37.7,
-        longitude: -83.7,
-        tags,
-        nodes: Vec::new(),
-        members: Vec::new(),
-    }
-}
-
-fn line(id: u64, climbing: &str, name: &str, nodes: &[u64]) -> OsmElement {
-    OsmElement {
-        nodes: nodes.to_vec(),
-        ..made_up((Way, id), climbing, name)
-    }
-}
-
-fn relation(id: u64, climbing: &str, name: &str, members: &[OsmId]) -> OsmElement {
-    OsmElement {
-        members: members.to_vec(),
-        ..made_up((Relation, id), climbing, name)
-    }
-}
-
-/// Moves an object to the north.
-fn north(metres: f64, element: OsmElement) -> OsmElement {
-    OsmElement {
-        latitude: element.latitude + (metres / 6_371_000.0).to_degrees(),
-        ..element
-    }
-}
-
-fn all(elements: impl IntoIterator<Item = OsmElement>) -> Elements {
-    elements.into_iter().map(|e| (e.id(), e)).collect()
+    osm_elements(&FILES, ids)
 }
 
 fn mains(joined: &Joined) -> Vec<OsmId> {

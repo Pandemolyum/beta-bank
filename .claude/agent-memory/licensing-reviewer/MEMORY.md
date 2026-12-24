@@ -8,3 +8,4 @@ Index of what this reviewer has learned. One line per entry; details in sibling 
 - [Commons attribution fields](commons-attribution-fields.md) — author and license name are not enough for CC BY photos; check when photos are served or shown
 - [Fixture data decisions](fixture-data-decisions.md) — horosvaz.cz tags, first-ascent names and mapper IDs in the test records: already judged
 - [OSM table license decision](osm-table-license-decision.md) — `osm_object` has no license column on purpose; what to check when other sources, an API or exports arrive
+- [OpenBeta import decisions](openbeta-import-decisions.md) — table licenses, matches are ODbL; what to check when user records, manual joins or OSM write-back arrive

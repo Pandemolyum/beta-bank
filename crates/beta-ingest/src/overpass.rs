@@ -1,49 +1,16 @@
-//! Fetches and reads OSM objects from the Overpass API.
+//! Reads the OSM objects of a region from the Overpass API.
 
 use std::collections::BTreeMap;
-use std::thread::sleep;
-use std::time::Duration;
 
 use beta_core::osm_join::{OsmElement, OsmId};
 use beta_core::source::OsmKind;
 use serde::Deserialize;
 
 use crate::Error;
+use crate::region::Region;
 use crate::report::escape;
 
 pub const URL: &str = "https://overpass-api.de/api/interpreter";
-
-/// The waiting time before each new try.
-pub const DELAYS: [Duration; 3] = [
-    Duration::from_secs(15),
-    Duration::from_secs(30),
-    Duration::from_secs(60),
-];
-
-const TIMEOUT: Duration = Duration::from_secs(120);
-
-/// Red River Gorge has 921 KB. A larger answer needs another source.
-const MAX_ANSWER_BYTES: u64 = 200_000_000;
-
-const MAX_ERROR_CHARS: usize = 1_000;
-
-/// The boxes of two regions must not overlap.
-pub const REGIONS: [Region; 1] = [Region {
-    name: "red-river-gorge",
-    south: 37.5,
-    west: -83.95,
-    north: 38.0,
-    east: -83.4,
-}];
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Region {
-    pub name: &'static str,
-    pub south: f64,
-    pub west: f64,
-    pub north: f64,
-    pub east: f64,
-}
 
 /// The names and IDs of mappers are left out on purpose.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,75 +30,19 @@ pub struct Details {
     pub roles: Vec<String>,
 }
 
-impl Region {
-    pub fn find(name: &str) -> Option<&'static Region> {
-        REGIONS.iter().find(|region| region.name == name)
-    }
-
-    fn query(&self) -> String {
-        let Region {
-            south,
-            west,
-            north,
-            east,
-            ..
-        } = self;
-        format!(
-            "[out:json][timeout:90][bbox:{south},{west},{north},{east}];\n\
-             nwr[\"climbing\"~\"^(area|crag|boulder|route|route_bottom|route_top)$\"];\n\
-             out meta center;"
-        )
-    }
-}
-
-/// Sends one query, and tries it again after each of the `delays` if the server
-/// has a temporary error.
-pub fn fetch(region: &Region, url: &str, delays: &[Duration]) -> Result<String, Error> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
-        .user_agent(concat!("beta-bank-ingest/", env!("CARGO_PKG_VERSION")))
-        // An error can then show the server's text.
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let query = region.query();
-    let mut delays = delays.iter();
-    loop {
-        let (error, is_temporary) = match request(&agent, url, &query) {
-            Ok((200, text)) => return Ok(text),
-            Ok((status, text)) => {
-                let text: String = text.trim().chars().take(MAX_ERROR_CHARS).collect();
-                (
-                    format!("Overpass answered with HTTP {status}: {}", escape(&text)).into(),
-                    matches!(status, 429 | 502 | 503 | 504),
-                )
-            }
-            Err(error) => {
-                let is_temporary = matches!(
-                    error,
-                    ureq::Error::Io(_)
-                        | ureq::Error::Timeout(_)
-                        | ureq::Error::ConnectionFailed
-                        | ureq::Error::HostNotFound
-                );
-                (Error::from(error), is_temporary)
-            }
-        };
-        match delays.next() {
-            Some(delay) if is_temporary => {
-                eprintln!("{error}\nTrying again in {} seconds.", delay.as_secs());
-                sleep(*delay);
-            }
-            _ => return Err(error),
-        }
-    }
-}
-
-fn request(agent: &ureq::Agent, url: &str, query: &str) -> Result<(u16, String), ureq::Error> {
-    let mut response = agent.post(url).send_form([("data", query)])?;
-    let status = response.status().as_u16();
-    let body = response.body_mut().with_config().limit(MAX_ANSWER_BYTES);
-    Ok((status, body.read_to_string()?))
+pub fn query(region: &Region) -> String {
+    let Region {
+        south,
+        west,
+        north,
+        east,
+        ..
+    } = region;
+    format!(
+        "[out:json][timeout:90][bbox:{south},{west},{north},{east}];\n\
+         nwr[\"climbing\"~\"^(area|crag|boulder|route|route_bottom|route_top)$\"];\n\
+         out meta center;"
+    )
 }
 
 #[derive(Deserialize)]
@@ -255,78 +166,12 @@ pub fn read(text: &str) -> Result<Answer, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read, Write};
-    use std::net::TcpListener;
-    use std::thread::{JoinHandle, spawn};
-
     use super::*;
-
-    /// Answers one request with each status, and returns the requests.
-    fn server(statuses: &'static [u16]) -> (String, JoinHandle<Vec<String>>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/", listener.local_addr().unwrap());
-        let requests = spawn(move || {
-            statuses
-                .iter()
-                .map(|status| {
-                    let (mut stream, _) = listener.accept().unwrap();
-                    let mut request = Vec::new();
-                    // The query ends with `out meta center;`, encoded for a form.
-                    while !request.ends_with(b"center%3B") {
-                        let mut buffer = [0; 1024];
-                        let length = stream.read(&mut buffer).unwrap();
-                        assert!(length > 0, "the request ended early");
-                        request.extend_from_slice(&buffer[..length]);
-                    }
-                    let body = format!("text for {status}");
-                    write!(
-                        stream,
-                        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                        body.len()
-                    )
-                    .unwrap();
-                    String::from_utf8(request).unwrap()
-                })
-                .collect()
-        });
-        (url, requests)
-    }
-
-    fn fetch_from(statuses: &'static [u16]) -> (Result<String, String>, Vec<String>) {
-        let (url, requests) = server(statuses);
-        let result = fetch(&REGIONS[0], &url, &[Duration::ZERO; 3]);
-        let result = result.map_err(|error| error.to_string());
-        (result, requests.join().unwrap())
-    }
-
-    #[test]
-    fn a_temporary_error_is_tried_again() {
-        let (result, requests) = fetch_from(&[502, 200]);
-        assert_eq!(result.unwrap(), "text for 200");
-        assert_eq!(requests.len(), 2);
-        let request = requests[0].to_lowercase();
-        assert!(request.starts_with("post / "), "{request}");
-        assert!(
-            request.contains("user-agent: beta-bank-ingest/"),
-            "{request}"
-        );
-    }
-
-    #[test]
-    fn a_lasting_error_shows_the_text_of_the_server() {
-        // The server stops after these requests, so one more would also fail.
-        let (result, requests) = fetch_from(&[502, 502, 502, 502]);
-        let error = result.unwrap_err();
-        assert!(error.contains("502: text for 502"), "{error}");
-        assert_eq!(requests.len(), 4);
-
-        let error = fetch_from(&[400]).0.unwrap_err();
-        assert!(error.contains("400: text for 400"), "{error}");
-    }
+    use crate::region::REGIONS;
 
     #[test]
     fn the_query_has_the_box_of_the_region() {
-        let query = REGIONS[0].query();
+        let query = query(&REGIONS[0]);
         assert!(query.contains("[bbox:37.5,-83.95,38,-83.4]"), "{query}");
     }
 }

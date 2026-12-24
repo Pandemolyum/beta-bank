@@ -1,4 +1,4 @@
-//! Writes an answer into the database.
+//! Writes an answer from Overpass into the database.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,25 +11,40 @@ use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::Error;
 use crate::ids::{Assigned, Link, LinkId, Plan, plan};
-use crate::overpass::{Answer, Region};
+use crate::link::link;
+use crate::overpass::Answer;
+use crate::region::Region;
 use crate::report::{Joins, Memory, MissingClimb, Named, NearbyAreas, Report, Unreadable};
 
-/// The import stops if more objects than this are newly gone, and also more
-/// than this share of the region.
+/// An import stops if more objects than this are newly gone, and also more than
+/// this share of the region.
 const MAX_GONE: usize = 20;
-const MAX_GONE_PERCENT: usize = 10;
+const MAX_GONE_PERCENT: u128 = 10;
 
-/// Any fixed number. Only the import uses a lock.
+/// Any fixed number. Only the imports use a lock.
 const LOCK: i64 = 1;
 
+/// The value of `import_run.source`.
+const SOURCE: &str = "osm";
+
 #[derive(Debug)]
-pub enum Outcome {
-    Imported(Report),
+pub enum Outcome<R> {
+    Imported(R),
     /// The database is unchanged.
-    TooManyGone(Report),
+    TooManyGone(R),
 }
 
-type Tx<'a> = Transaction<'a, Postgres>;
+impl<R> Outcome<R> {
+    /// The report, and if the data was imported.
+    pub fn into_report(self) -> (R, bool) {
+        match self {
+            Outcome::Imported(report) => (report, true),
+            Outcome::TooManyGone(report) => (report, false),
+        }
+    }
+}
+
+pub(crate) type Tx<'a> = Transaction<'a, Postgres>;
 
 /// The names of objects that are gone, by object.
 type Gone = BTreeMap<OsmId, Option<String>>;
@@ -40,7 +55,7 @@ pub async fn import(
     region: &Region,
     answer: &Answer,
     accept_missing: bool,
-) -> Result<Outcome, Error> {
+) -> Result<Outcome<Report>, Error> {
     let mut tx = pool.begin().await?;
     let report = write(&mut tx, region, answer).await?;
     if report.too_many_gone && !accept_missing {
@@ -60,11 +75,8 @@ pub async fn write(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<
         without_position: answer.without_position.clone(),
         ..Report::default()
     };
-    sqlx::query("SELECT pg_advisory_xact_lock($1)")
-        .bind(LOCK)
-        .execute(&mut **tx)
-        .await?;
-    check_age(tx, region, answer).await?;
+    lock(tx).await?;
+    check_age(tx, region, SOURCE, &answer.data_time).await?;
 
     let gone = find_gone(tx, region, answer, &mut report).await?;
     count_changes(tx, answer, &mut report).await?;
@@ -79,35 +91,72 @@ pub async fn write(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<
     let new_ids = create_ids(tx, &joined, &plan).await?;
     replace_links(tx, &links, &plan, &new_ids).await?;
 
-    sqlx::query("INSERT INTO import_run (region, data_time) VALUES ($1, $2::text::timestamptz)")
-        .bind(region.name)
-        .bind(&answer.data_time)
-        .execute(&mut **tx)
-        .await?;
+    insert_run(tx, region, SOURCE, &answer.data_time).await?;
 
     report_groups(&joined, answer, &mut report);
     report_ids(&joined, &links, &plan, &gone, answer, &mut report);
     report_records(&joined, answer, &mut report);
+    report.matching = link(tx, region).await?;
     Ok(report)
 }
 
-async fn check_age(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<(), Error> {
+/// Two imports, of any source, can't run at the same time.
+pub(crate) async fn lock(tx: &mut Tx<'_>) -> Result<(), Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(LOCK)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Fails if the data is older than the last import from the same source.
+pub(crate) async fn check_age(
+    tx: &mut Tx<'_>,
+    region: &Region,
+    source: &str,
+    data_time: &str,
+) -> Result<(), Error> {
     let newer: Option<String> = sqlx::query_scalar(
         "SELECT max(data_time)::text FROM import_run
-         WHERE region = $1 HAVING max(data_time) > $2::text::timestamptz",
+         WHERE region = $1 AND source = $2 HAVING max(data_time) > $3::text::timestamptz",
     )
     .bind(region.name)
-    .bind(&answer.data_time)
+    .bind(source)
+    .bind(data_time)
     .fetch_optional(&mut **tx)
     .await?;
     match newer {
         Some(newer) => Err(format!(
-            "the data is from {}, but the last import had data from {newer}",
-            answer.data_time
+            "the data is from {data_time}, but the last import had data from {newer}"
         )
         .into()),
         None => Ok(()),
     }
+}
+
+pub(crate) async fn insert_run(
+    tx: &mut Tx<'_>,
+    region: &Region,
+    source: &str,
+    data_time: &str,
+) -> Result<(), Error> {
+    sqlx::query(
+        "INSERT INTO import_run (region, source, data_time)
+         VALUES ($1, $2, $3::text::timestamptz)",
+    )
+    .bind(region.name)
+    .bind(source)
+    .bind(data_time)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// More are missing than a real change explains.
+pub(crate) fn is_too_many(missing: usize, total: usize) -> bool {
+    // `total` can come from an answer, so it can be any number.
+    let (share, limit) = (missing as u128 * 100, total as u128 * MAX_GONE_PERCENT);
+    missing > MAX_GONE && share > limit
 }
 
 /// Finds the stored objects in the box that are not in the answer. An object
@@ -139,8 +188,7 @@ async fn find_gone(
         }
     }
     report.newly_gone = gone.len();
-    report.too_many_gone =
-        gone.len() > MAX_GONE && gone.len() * 100 > report.known * MAX_GONE_PERCENT;
+    report.too_many_gone = is_too_many(gone.len(), report.known);
     Ok(gone)
 }
 
@@ -541,7 +589,7 @@ fn named(object: OsmId, answer: &Answer) -> Named {
 }
 
 /// The text form of `source_link.source`.
-fn source((kind, id): OsmId) -> String {
+pub(crate) fn source((kind, id): OsmId) -> String {
     Source::Osm(kind, id).to_string()
 }
 
@@ -553,7 +601,7 @@ fn kind_text(kind: OsmKind) -> &'static str {
     }
 }
 
-fn read_id(kind: &str, id: i64) -> Result<OsmId, Error> {
+pub(crate) fn read_id(kind: &str, id: i64) -> Result<OsmId, Error> {
     let kind = match kind {
         "node" => OsmKind::Node,
         "way" => OsmKind::Way,

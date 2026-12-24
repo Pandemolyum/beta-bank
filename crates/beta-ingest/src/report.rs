@@ -9,6 +9,8 @@ use beta_core::osm_join::OsmId;
 use beta_core::route::{Count, CountValue, RouteRecord};
 use beta_core::source::Source;
 
+use crate::openbeta::OtherTotal;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
     pub region: String,
@@ -47,6 +49,87 @@ pub struct Report {
 
     pub unreadable: Unreadable,
     pub memory: Option<Memory>,
+    /// `None` without data from OpenBeta.
+    pub matching: Option<MatchReport>,
+}
+
+/// What an import from OpenBeta did.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OpenBetaReport {
+    pub region: String,
+    pub data_time: String,
+    pub file: Option<String>,
+    pub areas: Changes,
+    pub climbs: Changes,
+    /// More objects are gone than a real change explains.
+    pub too_many_gone: bool,
+    /// The region has fewer climbs than it says.
+    pub too_few_climbs: bool,
+    /// The text form of their source.
+    pub without_position: Vec<String>,
+    pub other_totals: Vec<OtherTotal>,
+    pub unreadable: Unreadable,
+    pub memory: Option<Memory>,
+    /// `None` without data from OpenBeta.
+    pub matching: Option<MatchReport>,
+}
+
+/// Climbs and areas are counted separately.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    pub read: usize,
+    pub new: usize,
+    /// Objects with other fields, another parent or another position.
+    pub changed: usize,
+    pub newly_gone: usize,
+    /// Objects that are no longer missing.
+    pub back: usize,
+    /// Stored objects of the region before the import, without the missing ones.
+    pub known: usize,
+}
+
+/// Which climbs and areas OSM and OpenBeta both have. Both imports report it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MatchReport {
+    pub climbs: MatchCounts,
+    pub areas: MatchCounts,
+    /// Climbs and areas that fit, but not one to one.
+    pub unclear: Vec<MatchLine>,
+    /// OSM areas inside an OpenBeta crag.
+    pub inside: Vec<MatchLine>,
+    /// OSM areas with matched climbs in several OpenBeta crags.
+    pub split_areas: Vec<(Named, Vec<String>)>,
+    pub areas_without_link: Vec<Named>,
+    /// The lines of the list of matches, sorted by the text form of the OSM source.
+    pub matches: Vec<MatchLine>,
+    /// The path of the list of matches.
+    pub list: Option<String>,
+}
+
+/// Counts the objects of the last answers, without the areas above the region.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MatchCounts {
+    pub matched: usize,
+    pub only_osm: usize,
+    pub only_openbeta: usize,
+    /// Compared with the links before this import.
+    pub new: usize,
+    pub lost: usize,
+    /// The OpenBeta object is now a part of a different ID.
+    pub moved: usize,
+}
+
+/// Prints itself as one line, with tabs between the columns.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MatchLine {
+    pub osm: OsmId,
+    pub openbeta: String,
+    pub metres: Option<f64>,
+    pub osm_name: String,
+    pub openbeta_name: String,
+    /// All grades, as the sources write them. Empty for areas.
+    pub osm_grades: String,
+    pub openbeta_grades: String,
 }
 
 /// The number of groups that each rule joined.
@@ -127,6 +210,21 @@ impl Unreadable {
     }
 }
 
+impl MatchReport {
+    /// The text of the list of matches. The first line is the same every time, so
+    /// that two lists can be compared.
+    pub fn list_text(&self) -> String {
+        let mut text = "Contains information from OpenStreetMap, © OpenStreetMap contributors, \
+             ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/, and from OpenBeta, \
+             CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/\n"
+            .to_string();
+        for line in &self.matches {
+            text.push_str(&format!("{line}\n"));
+        }
+        text
+    }
+}
+
 impl Memory {
     /// `None` if the system does not tell, which only Linux does.
     pub fn now() -> Option<u64> {
@@ -152,8 +250,8 @@ impl Memory {
     }
 }
 
-/// Makes control characters visible. Anyone can edit OSM, and a terminal would
-/// run them as commands.
+/// Makes control characters visible. Anyone can edit the sources, and a terminal
+/// would run them as commands.
 pub fn escape(text: &str) -> String {
     text.chars()
         .flat_map(|c| {
@@ -264,25 +362,137 @@ impl fmt::Display for Report {
             }
         }
 
-        let Unreadable {
-            grades,
-            lengths,
-            bolts,
-            pitch_counts,
-            topo_lines,
-        } = self.unreadable;
-        writeln!(
-            f,
-            "\nUnreadable: grades {grades}, lengths {lengths}, bolts {bolts}, \
-             pitch counts {pitch_counts}, topo lines {topo_lines}"
-        )?;
-        if let Some(memory) = &self.memory {
+        write_records(f, &self.unreadable, self.memory.as_ref())?;
+        self.matching
+            .iter()
+            .try_for_each(|matching| matching.fmt(f))
+    }
+}
+
+impl fmt::Display for OpenBetaReport {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        writeln!(f, "Region: {}", self.region)?;
+        writeln!(f, "Requested at: {}", self.data_time)?;
+        if let Some(file) = &self.file {
+            writeln!(f, "Answer: {file}")?;
+        }
+        for (title, changes) in [("Areas", &self.areas), ("Climbs", &self.climbs)] {
+            let Changes {
+                read,
+                new,
+                changed,
+                newly_gone,
+                back,
+                known,
+            } = changes;
+            writeln!(f, "\n{title}")?;
             writeln!(
                 f,
-                "Memory: {} KB before and {} KB after building {} climb records and {} area records",
-                memory.before, memory.after, memory.routes, memory.areas
+                "  read {read}, new {new}, changed {changed}, back again {back}"
             )?;
+            writeln!(f, "  newly gone: {newly_gone} of {known} known")?;
         }
-        Ok(())
+        writeln!(f)?;
+        if self.too_many_gone {
+            writeln!(f, "TOO MANY areas and climbs are gone")?;
+        }
+        if self.too_few_climbs {
+            writeln!(f, "TOO FEW climbs: the region says that it has more")?;
+        }
+        let without_position = self.without_position.iter().map(|source| escape(source));
+        list(f, "Without a position", without_position)?;
+        let other_totals = self.other_totals.iter().map(|total| {
+            let OtherTotal {
+                area,
+                stated,
+                counted,
+            } = total;
+            let area = escape(area);
+            format!("openbeta/area/{area} says {stated}, and has {counted}")
+        });
+        list(f, "Areas with another number of climbs", other_totals)?;
+        write_records(f, &self.unreadable, self.memory.as_ref())?;
+        self.matching
+            .iter()
+            .try_for_each(|matching| matching.fmt(f))
     }
+}
+
+impl fmt::Display for MatchLine {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let metres = self.metres.map(|metres| format!("{metres:.0} m"));
+        let columns = [
+            Object(self.osm).to_string(),
+            escape(&self.openbeta),
+            metres.unwrap_or_default(),
+            escape(&self.osm_name),
+            escape(&self.openbeta_name),
+            escape(&self.osm_grades),
+            escape(&self.openbeta_grades),
+        ];
+        f.write_str(columns.join("\t").trim_end())
+    }
+}
+
+impl fmt::Display for MatchReport {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        writeln!(f, "\nClimbs and areas in OSM and OpenBeta")?;
+        if let Some(list) = &self.list {
+            writeln!(f, "  list of matches: {list}")?;
+        }
+        for (title, counts) in [("climbs", &self.climbs), ("areas", &self.areas)] {
+            let MatchCounts {
+                matched,
+                only_osm,
+                only_openbeta,
+                new,
+                lost,
+                moved,
+            } = counts;
+            writeln!(
+                f,
+                "  {title}: matched {matched}, only in OSM {only_osm}, \
+                 only in OpenBeta {only_openbeta}"
+            )?;
+            writeln!(f, "    matches: new {new}, lost {lost}, moved {moved}")?;
+        }
+        list(f, "  fit, but not one to one", self.unclear.iter())?;
+        let split_areas = self
+            .split_areas
+            .iter()
+            .map(|(area, crags)| format!("{area}: {}", escape(&crags.join(", "))));
+        let title = "  OSM areas with climbs in several OpenBeta crags";
+        list(f, title, split_areas)?;
+        list(f, "  OSM areas inside an OpenBeta crag", self.inside.iter())?;
+        let title = "  OSM areas without a link";
+        list(f, title, self.areas_without_link.iter())
+    }
+}
+
+/// The part that the reports of both imports share.
+fn write_records(
+    f: &mut fmt::Formatter,
+    unreadable: &Unreadable,
+    memory: Option<&Memory>,
+) -> fmt::Result {
+    let Unreadable {
+        grades,
+        lengths,
+        bolts,
+        pitch_counts,
+        topo_lines,
+    } = unreadable;
+    writeln!(
+        f,
+        "\nUnreadable: grades {grades}, lengths {lengths}, bolts {bolts}, \
+         pitch counts {pitch_counts}, topo lines {topo_lines}"
+    )?;
+    if let Some(memory) = memory {
+        writeln!(
+            f,
+            "Memory: {} KB before and {} KB after building {} climb records and {} area records",
+            memory.before, memory.after, memory.routes, memory.areas
+        )?;
+    }
+    Ok(())
 }

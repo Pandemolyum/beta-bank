@@ -27,6 +27,7 @@ pub mod osm_join;
 pub mod photo;
 pub mod route;
 pub mod source;
+pub mod source_match;
 pub mod topo;
 
 /// The version of this crate.

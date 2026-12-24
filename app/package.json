@@ -18,6 +18,7 @@
     "db:start": "node scripts/db.mjs start",
     "db:stop": "node scripts/db.mjs stop",
     "import:osm": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- osm",
+    "import:openbeta": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- openbeta",
     "test:db": "node scripts/db.mjs run cargo test -p beta-ingest --locked -- --ignored --test-threads=2",
     "android:apk": "cap sync android && cd android && ./gradlew assembleDebug",
     "android:run": "cap run android"
