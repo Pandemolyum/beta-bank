@@ -69,7 +69,7 @@ pub fn match_sources(
             .collect()
     };
 
-    let crags: BTreeMap<&str, &OpenBetaObject> = areas
+    let area_of: BTreeMap<&str, &OpenBetaObject> = areas
         .iter()
         .map(|area| (area.uuid.as_str(), area))
         .collect();
@@ -80,7 +80,7 @@ pub fn match_sources(
     let openbeta_climbs: Vec<Candidate<&str>> = climbs
         .iter()
         .filter_map(|climb| {
-            let crag = crags.get(crag_of.get(climb.uuid.as_str())?)?;
+            let crag = area_of.get(crag_of.get(climb.uuid.as_str())?)?;
             candidate(climb, crag)
         })
         .collect();
@@ -116,7 +116,15 @@ pub fn match_sources(
         .filter_map(|area| candidate(area, area))
         .collect();
     let (areas, unclear_areas) = one_to_one(&from_osm(What::Area), &openbeta_areas, |osm, area| {
-        belongs.get(osm).is_none_or(|crag| *crag == area)
+        let Some(crag) = belongs.get(osm) else {
+            return true;
+        };
+        // A larger area can have the name that OSM gives to the whole place.
+        let name = area_of.get(area).and_then(|area| area_name(area));
+        crag_and_above(crag, &area_of)
+            .into_iter()
+            .find(|above| area_name(above) == name)
+            .is_some_and(|closest| closest.uuid == area)
     });
     let same: BTreeSet<OsmId> = areas.iter().map(|(osm, _)| *osm).collect();
     let inside = belongs
@@ -132,6 +140,25 @@ pub fn match_sources(
         unclear_areas,
         split_areas,
     }
+}
+
+/// The crag and the areas above it, from the bottom up. Each area comes only
+/// once, also if the areas are above each other in a loop.
+fn crag_and_above<'a>(
+    crag: &str,
+    area_of: &BTreeMap<&str, &'a OpenBetaObject>,
+) -> Vec<&'a OpenBetaObject> {
+    let mut found: Vec<&OpenBetaObject> = Vec::new();
+    let mut next = area_of.get(crag);
+    while let Some(area) = next.filter(|area| found.iter().all(|a| a.uuid != area.uuid)) {
+        found.push(area);
+        next = area.parent.as_deref().and_then(|uuid| area_of.get(uuid));
+    }
+    found
+}
+
+fn area_name(area: &OpenBetaObject) -> Option<String> {
+    compared_name(area.name()?)
 }
 
 /// The name of the main object. If that has none, the first part with a name
