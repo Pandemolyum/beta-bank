@@ -2,11 +2,14 @@
 //!
 //! The design is in `docs/designs/phase-1c-read-api.md`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, State};
+use axum::http::HeaderValue;
+use axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN;
+use axum::middleware::map_response;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -15,7 +18,7 @@ use beta_core::osm_join::What;
 use beta_core::route::Route;
 use beta_core::tree::list_key;
 use beta_db::load::{self, Loaded, resolve};
-use beta_db::tree::{Child, above, children};
+use beta_db::tree::{self, Child, above, children, climb_counts, start};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -32,6 +35,8 @@ const MAX_CONNECTIONS: u32 = 5;
 const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long one query may take.
 const STATEMENT_TIMEOUT: &str = "5s";
+/// How many climbs an area that is not placed is listed with.
+const FIRST_CLIMBS: usize = 3;
 
 /// Connections that can only read. Connects with the first request.
 pub fn pool(options: PgConnectOptions) -> PgPool {
@@ -59,7 +64,18 @@ pub fn router(pool: PgPool) -> Router {
         .route("/v1/routes/{id}", get(route))
         .fallback(async || Error::NotFound)
         .method_not_allowed_fallback(async || Error::MethodNotAllowed)
+        // After the fallbacks, so that errors have the header too.
+        .layer(map_response(allow_every_origin))
         .with_state(pool)
+}
+
+/// Every web page may read the answers. That is right only as long as no answer
+/// depends on a login.
+async fn allow_every_origin(mut response: Response) -> Response {
+    let every_origin = HeaderValue::from_static("*");
+    let headers = response.headers_mut();
+    headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, every_origin);
+    response
 }
 
 type Id = Result<Path<String>, PathRejection>;
@@ -69,9 +85,13 @@ async fn top_areas(State(pool): State<PgPool>) -> Result<Response, Error> {
     let mut tx = begin(&pool).await?;
     let children = children(&mut tx, None).await?;
     let areas = load_areas(&mut tx, child_ids(&children, What::Area)).await?;
+    let counts = climb_counts(&mut tx, None).await?;
+    let start = start(&mut tx).await?;
     tx.commit().await?;
-    let areas = area_entries(&children, &areas);
-    Ok(answer(Content::Areas(areas)))
+    Ok(answer(Content::Areas {
+        start: start.map(|id| id.to_string()),
+        areas: area_entries(&children, &areas, &counts, &BTreeMap::new()),
+    }))
 }
 
 async fn area(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
@@ -86,21 +106,37 @@ async fn area(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
     let ids = [id].into_iter().chain(steps);
     let ids = ids.chain(child_ids(&children, What::Area));
     let areas = load_areas(&mut tx, ids).await?;
-    let route_ids: Vec<Uuid> = child_ids(&children, What::Route).collect();
+    let counts = climb_counts(&mut tx, Some(id)).await?;
+    // What the areas that are not placed contain, because their names repeat.
+    let mut in_areas = BTreeMap::new();
+    for child in &children {
+        if child.what == What::Area && !child.is_placed {
+            in_areas.insert(child.id, tree::children(&mut tx, Some(child.id)).await?);
+        }
+    }
+    // The climbs of all these lists, with one call.
+    let lists = [&children].into_iter().chain(in_areas.values());
+    let route_ids: BTreeSet<Uuid> = lists.flat_map(|l| child_ids(l, What::Route)).collect();
+    let route_ids: Vec<Uuid> = route_ids.into_iter().collect();
     let routes = load::routes(&mut tx, &route_ids).await?;
     tx.commit().await?;
+    let first_climbs = in_areas
+        .iter()
+        .map(|(id, children)| (*id, first_names(children, &routes)))
+        .collect();
 
     let loaded = areas.get(&id).ok_or(Error::NotFound)?;
-    Ok(answer(Content::Area(AreaJson {
+    let area = AreaJson {
         id: loaded.item.id(),
         name: loaded.item.name(),
         other_names: loaded.item.other_names(),
         is_placed: above.is_placed,
         paths: json::paths(&above, &areas),
         records: json::area_records(loaded),
-        areas: area_entries(&children, &areas),
+        areas: area_entries(&children, &areas, &counts, &first_climbs),
         routes: route_entries(&children, &routes),
-    })))
+    };
+    Ok(answer(Content::Area { area }))
 }
 
 async fn route(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
@@ -115,14 +151,18 @@ async fn route(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
     tx.commit().await?;
 
     let loaded = routes.first().ok_or(Error::NotFound)?;
-    Ok(answer(Content::Route(RouteJson {
+    let route = RouteJson {
         id: loaded.item.id(),
         name: loaded.item.name(),
         other_names: loaded.item.other_names(),
         is_placed: above.is_placed,
         paths: json::paths(&above, &areas),
+        grades: json::grades(&loaded.item),
+        grades_conflict: loaded.item.grades_conflict(),
+        may_be_closed: loaded.item.may_be_closed(),
         records: json::route_records(loaded),
-    })))
+    };
+    Ok(answer(Content::Route { route }))
 }
 
 /// All queries of the transaction see the same state, also while an import runs.
@@ -163,6 +203,8 @@ async fn load_areas(
 fn area_entries<'a>(
     children: &[Child],
     areas: &'a BTreeMap<Uuid, Loaded<Area>>,
+    counts: &BTreeMap<Uuid, i64>,
+    first_climbs: &BTreeMap<Uuid, Vec<&'a str>>,
 ) -> Vec<AreaEntry<'a>> {
     let children = children.iter().filter(|child| child.what == What::Area);
     let mut found: Vec<(&Child, &Area)> = children
@@ -173,7 +215,11 @@ fn area_entries<'a>(
     });
     let found = found.into_iter();
     found
-        .map(|(child, area)| json::area_entry(child, area))
+        .map(|(child, area)| {
+            let count = counts.get(&child.id).copied().unwrap_or_default();
+            let first_climbs = first_climbs.get(&child.id).cloned().unwrap_or_default();
+            json::area_entry(child, area, count, first_climbs)
+        })
         .collect()
 }
 
@@ -194,6 +240,14 @@ fn route_entries<'a>(children: &[Child], routes: &'a [Loaded<Route>]) -> Vec<Rou
     found
         .map(|(child, route)| json::route_entry(child, route))
         .collect()
+}
+
+/// The names of the first climbs in the list of an area. Climbs without a name are
+/// skipped.
+fn first_names<'a>(children: &[Child], routes: &'a [Loaded<Route>]) -> Vec<&'a str> {
+    let entries = route_entries(children, routes).into_iter();
+    let names = entries.filter_map(|entry| entry.name);
+    names.take(FIRST_CLIMBS).collect()
 }
 
 fn answer(content: Content) -> Response {

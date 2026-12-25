@@ -1,0 +1,224 @@
+{
+  "attribution": [
+    {
+      "text": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "text": "OpenBeta",
+      "url": "https://openbeta.io/"
+    }
+  ],
+  "license": {
+    "name": "ODbL-1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "route": {
+    "grades": [
+      {
+        "is_readable": true,
+        "sources": [
+          "osm/relation/101"
+        ],
+        "system": "yds",
+        "text": "5.9",
+        "uncertain": false
+      },
+      {
+        "is_readable": true,
+        "sources": [
+          "openbeta/climb/00000000-0000-4000-8000-0000000000c4"
+        ],
+        "system": "yds",
+        "text": "5.7",
+        "uncertain": false
+      }
+    ],
+    "grades_conflict": true,
+    "id": "00000000-0000-0000-0000-000000000013",
+    "is_placed": true,
+    "may_be_closed": true,
+    "name": "Long",
+    "other_names": [
+      "The Long (closed)"
+    ],
+    "paths": [
+      [
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000003",
+          "is_placed": true,
+          "name": "USA"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000005",
+          "is_placed": true,
+          "name": "Kentucky"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000004",
+          "is_placed": true,
+          "name": "Red River Gorge"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000001",
+          "is_placed": true,
+          "name": "Long Wall"
+        },
+        {
+          "has_hazards": true,
+          "id": "00000000-0000-0000-0000-000000000014",
+          "is_placed": true,
+          "name": "Made-up Wall"
+        }
+      ]
+    ],
+    "records": [
+      {
+        "anchor": {
+          "bolt_count": null,
+          "kind": "bolted",
+          "tags": {
+            "climbing:anchor": "bolted",
+            "climbing:hazard:unstable_anchor": "yes"
+          },
+          "unstable": true
+        },
+        "bolts": {
+          "kind": "number",
+          "text": "8",
+          "value": 8
+        },
+        "description": null,
+        "first_ascent": null,
+        "grades": [
+          {
+            "is_readable": true,
+            "system": "yds",
+            "text": "5.9",
+            "uncertain": false
+          }
+        ],
+        "hazards": [
+          {
+            "kind": "long_runout",
+            "text": "8"
+          },
+          {
+            "kind": "unstable_anchor",
+            "text": "yes"
+          }
+        ],
+        "length": {
+          "covers": "not_stated",
+          "metres": 50.0,
+          "text": "50",
+          "unit_stated": false
+        },
+        "license": "ODbL-1.0",
+        "longest_pitch": null,
+        "missing_since": null,
+        "names": {
+          "has_no_name": false,
+          "main": "Long",
+          "others": []
+        },
+        "pitch_count": null,
+        "pitches": [
+          {
+            "grades": [],
+            "hazards": [],
+            "length": {
+              "covers": "not_stated",
+              "metres": null,
+              "text": "zero",
+              "unit_stated": false
+            },
+            "missing_since": null,
+            "number": 1,
+            "source": "osm/way/12",
+            "source_url": "https://www.openstreetmap.org/way/12",
+            "synced_at": "2026-01-01T00:00:00Z",
+            "version": "1"
+          },
+          {
+            "grades": [],
+            "hazards": [
+              {
+                "kind": "missing_anchor",
+                "text": "yes"
+              }
+            ],
+            "length": {
+              "covers": "not_stated",
+              "metres": 30.0,
+              "text": "30",
+              "unit_stated": false
+            },
+            "missing_since": null,
+            "number": 2,
+            "source": "osm/way/11",
+            "source_url": "https://www.openstreetmap.org/way/11",
+            "synced_at": "2026-01-01T00:00:00Z",
+            "version": "1"
+          }
+        ],
+        "pitches_may_be_missing": false,
+        "place": {
+          "latitude": 37.7003,
+          "longitude": -83.7005,
+          "what": "centre"
+        },
+        "safety": null,
+        "source": "osm/relation/101",
+        "source_url": "https://www.openstreetmap.org/relation/101",
+        "styles": [],
+        "synced_at": "2026-01-01T00:00:00Z",
+        "version": "1"
+      },
+      {
+        "anchor": null,
+        "bolts": null,
+        "description": "Follow the crack.\nThen go left.",
+        "first_ascent": "Somebody, 1999",
+        "grades": [
+          {
+            "is_readable": true,
+            "system": "yds",
+            "text": "5.7",
+            "uncertain": false
+          }
+        ],
+        "hazards": [],
+        "length": null,
+        "license": "CC0-1.0",
+        "longest_pitch": null,
+        "missing_since": null,
+        "names": {
+          "has_no_name": false,
+          "main": "The Long (closed)",
+          "others": []
+        },
+        "pitch_count": null,
+        "pitches": [],
+        "pitches_may_be_missing": false,
+        "place": {
+          "latitude": 37.7004,
+          "longitude": -83.7004,
+          "what": "its_area"
+        },
+        "safety": "R",
+        "source": "openbeta/climb/00000000-0000-4000-8000-0000000000c4",
+        "source_url": "https://openbeta.io/climb/00000000-0000-4000-8000-0000000000c4",
+        "styles": [
+          "sport"
+        ],
+        "synced_at": "2026-01-01T00:00:00Z",
+        "version": null
+      }
+    ]
+  }
+}
