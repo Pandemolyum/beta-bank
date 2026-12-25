@@ -1,0 +1,76 @@
+import { HttpInterceptorFn, HttpResponse, httpResource } from '@angular/common/http';
+import { InjectionToken, Service, Signal, inject } from '@angular/core';
+import { of, tap } from 'rxjs';
+import { AreaAnswer, AreasAnswer, ClimbAnswer } from './api-types';
+
+/** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
+export const SERVER_URL = new InjectionToken('SERVER_URL', {
+  providedIn: 'root',
+  factory: () => 'http://127.0.0.1:3000',
+});
+
+const TIMEOUT_MS = 10_000;
+
+/** Not longer, so that a new hazard does not stay hidden. */
+const KEEP_MS = 5 * 60 * 1000;
+
+/** Asks the read API. No other file may send requests to it. */
+@Service()
+export class Server {
+  private readonly url = inject(SERVER_URL);
+
+  /** The areas at the top. Call it in an injection context, as the next two. */
+  topAreas() {
+    return httpResource<AreasAnswer>(() => this.request('areas'));
+  }
+
+  area(id: Signal<string>) {
+    return httpResource<AreaAnswer>(() => this.request('areas', id()));
+  }
+
+  climb(id: Signal<string>) {
+    return httpResource<ClimbAnswer>(() => this.request('routes', id()));
+  }
+
+  /** The ID comes from the address of the page, so it can be any text. */
+  private request(list: string, id?: string) {
+    const path = id === undefined ? list : `${list}/${encodeURIComponent(id)}`;
+    return { url: `${this.url}/v1/${path}`, timeout: TIMEOUT_MS };
+  }
+}
+
+/** Successful answers by their address, so that the back button shows a list at once. */
+@Service()
+class KeptAnswers {
+  private readonly answers = new Map<string, { time: number; answer: HttpResponse<unknown> }>();
+
+  get(url: string): HttpResponse<unknown> | undefined {
+    this.dropOld();
+    return this.answers.get(url)?.answer;
+  }
+
+  set(url: string, answer: HttpResponse<unknown>): void {
+    this.dropOld();
+    this.answers.set(url, { time: Date.now(), answer });
+  }
+
+  private dropOld(): void {
+    const oldest = Date.now() - KEEP_MS;
+    for (const [url, { time }] of this.answers) {
+      if (time <= oldest) this.answers.delete(url);
+    }
+  }
+}
+
+/** Answers from memory if it can. Errors are not kept, so trying again asks the server. */
+export const keepAnswers: HttpInterceptorFn = (request, next) => {
+  if (request.method !== 'GET') return next(request);
+  const kept = inject(KeptAnswers);
+  const answer = kept.get(request.urlWithParams);
+  if (answer) return of(answer);
+  return next(request).pipe(
+    tap((event) => {
+      if (event instanceof HttpResponse) kept.set(request.urlWithParams, event);
+    }),
+  );
+};
