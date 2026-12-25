@@ -12,28 +12,18 @@ use beta_core::openbeta::{OpenBetaObject, read_climb};
 use beta_core::osm::{self, OsmRecord};
 use beta_core::osm_join::{Group, OsmElement, OsmId, What, join, objects};
 use beta_core::route::RouteRecord;
-use beta_core::source::{OpenBetaKind, OsmKind, Source};
+use beta_core::source::{OpenBetaKind, Source};
 use beta_core::source_match::{Matches, Pair, distance, match_sources, osm_name};
-use sqlx::types::Json;
+use beta_db::object::{load_members, openbeta_object, osm_element, source};
 
 use crate::Error;
 use crate::region::Region;
 use crate::report::{MatchCounts, MatchLine, MatchReport, Named, TreeReport};
-use crate::store::{Tx, read_id, source};
+use crate::store::Tx;
 use crate::tree_store;
 
 /// The ID that each OpenBeta object is a part of, by the text form of its source.
 type PartLinks = BTreeMap<String, String>;
-
-/// The columns of `openbeta_object` that [`openbeta_object`] reads: UUID, parent,
-/// latitude, longitude and fields.
-pub(crate) type OpenBetaColumns = (
-    String,
-    Option<String>,
-    Option<f64>,
-    Option<f64>,
-    Json<BTreeMap<String, String>>,
-);
 
 /// The current objects of a region, from both sources.
 pub(crate) struct Data {
@@ -76,44 +66,25 @@ async fn load_openbeta(
     region: &Region,
     kind: &str,
 ) -> Result<Vec<OpenBetaObject>, Error> {
-    let rows: Vec<OpenBetaColumns> = sqlx::query_as(
-        "SELECT uuid::text, parent::text, ST_Y(place), ST_X(place), fields
+    let rows = sqlx::query(
+        "SELECT uuid::text AS uuid, parent::text AS parent,
+                ST_Y(place) AS latitude, ST_X(place) AS longitude, fields
          FROM openbeta_object
-         WHERE region = $1 AND kind = $2 AND missing_since IS NULL ORDER BY uuid",
+         WHERE region = $1 AND kind = $2 AND missing_since IS NULL ORDER BY openbeta_object.uuid",
     )
     .bind(region.name)
     .bind(kind)
     .fetch_all(&mut **tx)
     .await?;
-    Ok(rows.into_iter().map(openbeta_object).collect())
-}
-
-pub(crate) fn openbeta_object(
-    (uuid, parent, latitude, longitude, Json(fields)): OpenBetaColumns,
-) -> OpenBetaObject {
-    OpenBetaObject {
-        uuid,
-        parent,
-        latitude,
-        longitude,
-        fields,
-    }
+    Ok(rows.iter().map(openbeta_object).collect::<Result<_, _>>()?)
 }
 
 /// Loads the objects of the last answer from OSM. These are the objects that the
 /// OSM import joined, so every group has an ID.
 async fn load_osm(tx: &mut Tx<'_>, region: &Region) -> Result<BTreeMap<OsmId, OsmElement>, Error> {
-    type Columns = (
-        String,
-        i64,
-        i32,
-        f64,
-        f64,
-        Json<BTreeMap<String, String>>,
-        Vec<i64>,
-    );
-    let rows: Vec<Columns> = sqlx::query_as(
-        "SELECT kind, osm_id, version, ST_Y(place), ST_X(place), tags, node_ids
+    let rows = sqlx::query(
+        "SELECT kind, osm_id, version, ST_Y(place) AS latitude, ST_X(place) AS longitude,
+                tags, node_ids
          FROM osm_object
          WHERE missing_since IS NULL AND synced_at =
              (SELECT max(data_time) FROM import_run WHERE region = $1 AND source = 'osm')",
@@ -121,41 +92,12 @@ async fn load_osm(tx: &mut Tx<'_>, region: &Region) -> Result<BTreeMap<OsmId, Os
     .bind(region.name)
     .fetch_all(&mut **tx)
     .await?;
-    let mut elements = BTreeMap::new();
-    let mut relations = Vec::new();
-    for (kind, osm_id, version, latitude, longitude, Json(tags), nodes) in rows {
-        let id = read_id(&kind, osm_id)?;
-        if id.0 == OsmKind::Relation {
-            relations.push(osm_id);
-        }
-        let nodes: Result<Vec<u64>, _> = nodes.into_iter().map(u64::try_from).collect();
-        elements.insert(
-            id,
-            OsmElement {
-                kind: id.0,
-                id: id.1,
-                version: u32::try_from(version)?,
-                latitude,
-                longitude,
-                tags,
-                nodes: nodes?,
-                members: Vec::new(),
-            },
-        );
-    }
-    let members: Vec<(i64, String, i64)> = sqlx::query_as(
-        "SELECT relation_id, kind, osm_id FROM osm_member
-         WHERE relation_id = ANY($1) ORDER BY relation_id, position",
-    )
-    .bind(relations)
-    .fetch_all(&mut **tx)
-    .await?;
-    for (relation, kind, osm_id) in members {
-        let relation = (OsmKind::Relation, u64::try_from(relation)?);
-        if let Some(relation) = elements.get_mut(&relation) {
-            relation.members.push(read_id(&kind, osm_id)?);
-        }
-    }
+    let elements = rows.iter().map(|row| {
+        let element = osm_element(row)?;
+        Ok((element.id(), element))
+    });
+    let mut elements = elements.collect::<Result<BTreeMap<_, _>, Error>>()?;
+    load_members(tx, &mut elements).await?;
     Ok(elements)
 }
 

@@ -8,9 +8,10 @@ use beta_core::osm_join::What;
 use beta_core::source::Source;
 use beta_core::source_match::Matches;
 use beta_core::tree::{self, Input, Tree};
+use beta_db::object::openbeta_object;
 
 use crate::Error;
-use crate::link::{Data, OpenBetaColumns, by_uuid, openbeta_object};
+use crate::link::{Data, by_uuid};
 use crate::region::Region;
 use crate::report::TreeReport;
 use crate::store::Tx;
@@ -42,15 +43,16 @@ pub(crate) async fn store(
 
 /// The areas above the region belong to no region.
 async fn load_above(tx: &mut Tx<'_>, uuids: &[&str]) -> Result<Vec<OpenBetaObject>, Error> {
-    let rows: Vec<OpenBetaColumns> = sqlx::query_as(
-        "SELECT uuid::text, parent::text, ST_Y(place), ST_X(place), fields
+    let rows = sqlx::query(
+        "SELECT uuid::text AS uuid, parent::text AS parent,
+                ST_Y(place) AS latitude, ST_X(place) AS longitude, fields
          FROM openbeta_object
          WHERE kind = 'area' AND uuid = ANY($1::text[]::uuid[]) AND missing_since IS NULL",
     )
     .bind(uuids)
     .fetch_all(&mut **tx)
     .await?;
-    Ok(rows.into_iter().map(openbeta_object).collect())
+    Ok(rows.iter().map(openbeta_object).collect::<Result<_, _>>()?)
 }
 
 async fn write(tx: &mut Tx<'_>, tree: &Tree) -> Result<(), Error> {

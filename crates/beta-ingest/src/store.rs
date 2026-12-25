@@ -6,7 +6,8 @@ use beta_core::area::AreaRecord;
 use beta_core::osm::{self, OsmRecord};
 use beta_core::osm_join::{Joined, OsmId, What, Why, comparable_name, join, objects};
 use beta_core::route::RouteRecord;
-use beta_core::source::{OsmKind, Source};
+use beta_core::source::OsmKind;
+use beta_db::object::{columns, read_id, read_what, source, what_text};
 use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::Error;
@@ -364,11 +365,7 @@ async fn load_links(
             Ok(Link {
                 object,
                 id,
-                what: match what.as_str() {
-                    "route" => What::Route,
-                    "area" => What::Area,
-                    other => return Err(format!("unknown kind of ID: {other}").into()),
-                },
+                what: read_what(&what)?,
                 is_main,
                 is_missing: !is_in_answer && (was_missing || gone.contains_key(&object)),
                 is_in_answer,
@@ -387,13 +384,7 @@ async fn create_ids(
     let assigned = joined.groups.iter().zip(&plan.assigned).enumerate();
     let (indexes, whats): (Vec<usize>, Vec<&str>) = assigned
         .filter(|(_, (_, assigned))| **assigned == Assigned::New)
-        .map(|(index, (group, _))| {
-            let what = match group.what {
-                What::Route => "route",
-                What::Area => "area",
-            };
-            (index, what)
-        })
+        .map(|(index, (group, _))| (index, what_text(group.what)))
         .unzip();
     let ids: Vec<String> =
         sqlx::query_scalar("SELECT uuidv7()::text FROM generate_series(1, $1::bigint)")
@@ -603,40 +594,4 @@ fn named(object: OsmId, answer: &Answer) -> Named {
         object,
         name: element.and_then(|e| e.tags.get("name")).cloned(),
     }
-}
-
-/// The text form of `source_link.source`.
-pub(crate) fn source((kind, id): OsmId) -> String {
-    Source::Osm(kind, id).to_string()
-}
-
-fn kind_text(kind: OsmKind) -> &'static str {
-    match kind {
-        OsmKind::Node => "node",
-        OsmKind::Way => "way",
-        OsmKind::Relation => "relation",
-    }
-}
-
-pub(crate) fn read_id(kind: &str, id: i64) -> Result<OsmId, Error> {
-    let kind = match kind {
-        "node" => OsmKind::Node,
-        "way" => OsmKind::Way,
-        "relation" => OsmKind::Relation,
-        other => return Err(format!("unknown kind of object: {other}").into()),
-    };
-    Ok((kind, u64::try_from(id)?))
-}
-
-/// The two columns of the key of `osm_object`.
-fn columns<'a>(
-    ids: impl IntoIterator<Item = &'a OsmId>,
-) -> Result<(Vec<&'static str>, Vec<i64>), Error> {
-    let mut kinds = Vec::new();
-    let mut numbers = Vec::new();
-    for (kind, id) in ids {
-        kinds.push(kind_text(*kind));
-        numbers.push(i64::try_from(*id)?);
-    }
-    Ok((kinds, numbers))
 }
