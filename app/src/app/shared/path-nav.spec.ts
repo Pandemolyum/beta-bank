@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import climbFile from '../../../../fixtures/api/climb.json';
 import { PathStep } from '../core/api-types';
+import { texts } from '../testing';
 import { PathNav } from './path-nav';
 
 async function render(paths: readonly (readonly PathStep[])[]) {
@@ -11,8 +12,6 @@ async function render(paths: readonly (readonly PathStep[])[]) {
   await fixture.whenStable();
   return fixture.nativeElement as HTMLElement;
 }
-
-const texts = (elements: Iterable<Element>) => [...elements].map((e) => e.textContent?.trim());
 
 describe('PathNav', () => {
   const path: PathStep[] = climbFile.route.paths[0];
@@ -27,8 +26,8 @@ describe('PathNav', () => {
       'Made-up Wall',
     ]);
     expect(page.querySelector('a')?.getAttribute('href')).toBe(`/areas/${path[0].id}`);
-    const marked = [...page.querySelectorAll('li')].filter((li) => li.querySelector('.mark'));
-    expect(texts(marked)).toEqual([expect.stringMatching(/^Made-up Wall\s*Hazard$/)]);
+    const marked = [...page.querySelectorAll('li')].filter((li) => li.querySelector('app-mark'));
+    expect(texts(marked)).toEqual(['Made-up Wall Hazard']);
   });
 
   it('gives each path its own line', async () => {

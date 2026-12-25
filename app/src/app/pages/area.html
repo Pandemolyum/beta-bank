@@ -16,23 +16,7 @@
     @if (section.areas.length) {
       <ul class="rows">
         @for (entry of section.areas; track entry.id) {
-          <li>
-            <a class="row" [routerLink]="['/areas', entry.id]">
-              <span class="row-text">
-                <span class="row-name">{{ entry.name ?? 'Unnamed area' }}</span>
-                <span class="row-details">
-                  <span>{{ climbCount(entry.climb_count) }}</span>
-                  @if (entry.has_hazards) {
-                    <span class="mark warning"><app-icon name="warning" />Hazard</span>
-                  }
-                </span>
-                @if (entry.first_climbs.length) {
-                  <span class="first-climbs">{{ firstClimbs(entry) }}</span>
-                }
-              </span>
-              <app-icon class="next" name="next" />
-            </a>
-          </li>
+          <li><app-area-row [area]="entry" /></li>
         }
       </ul>
     }
@@ -51,19 +35,19 @@
                   climb.name ?? 'Unnamed climb'
                 }}</span>
                 <span class="row-details">
-                  @if (climb.safety && isDangerous(climb.safety)) {
-                    <span class="mark warning"><app-icon name="warning" />{{ climb.safety }}</span>
+                  @if (isDangerous(climb.safety)) {
+                    <app-mark>{{ climb.safety }}</app-mark>
                   } @else if (climb.safety) {
                     <span>{{ climb.safety }}</span>
                   }
                   @if (climb.styles.length) {
-                    <span>{{ styles(climb) }}</span>
+                    <span>{{ styleNames(climb.styles) }}</span>
                   }
                   @if (climb.may_be_closed) {
-                    <span class="mark warning"><app-icon name="warning" />May be closed</span>
+                    <app-mark>May be closed</app-mark>
                   }
                   @if (climb.has_hazards) {
-                    <span class="mark warning"><app-icon name="warning" />Hazard</span>
+                    <app-mark>Hazard</app-mark>
                   }
                 </span>
               </span>
@@ -98,7 +82,7 @@
     <h2>Position</h2>
     @for (position of positions(); track position.source) {
       <p>
-        {{ position.place.latitude.toFixed(5) }}, {{ position.place.longitude.toFixed(5) }}
+        {{ positionText(position.place) }}
         <span class="small muted"
           >{{ placeLabel(position.place.what) }}, {{ sourceNames([position.source]) }}</span
         >

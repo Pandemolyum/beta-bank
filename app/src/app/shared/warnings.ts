@@ -1,5 +1,5 @@
 import { formatDate } from '@angular/common';
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { SourceRecord } from '../core/api-types';
 import { Icon } from './icon';
 
@@ -12,7 +12,7 @@ import { Icon } from './icon';
       <section aria-label="Warnings">
         <app-icon name="warning" />
         <ul>
-          @for (text of texts(); track text) {
+          @for (text of unique(); track text) {
             <li>{{ text }}</li>
           }
         </ul>
@@ -42,8 +42,10 @@ import { Icon } from './icon';
   `,
 })
 export class Warnings {
-  /** Each text once. */
   readonly texts = input.required<readonly string[]>();
+
+  /** Two records can have the same hazard. */
+  protected readonly unique = computed(() => new Set(this.texts()));
 }
 
 /**

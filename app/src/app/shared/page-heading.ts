@@ -13,11 +13,6 @@ import { Title } from '@angular/platform-browser';
 @Component({
   selector: 'app-page-heading',
   template: `<h1 #heading tabindex="-1" [class.stand-in]="isStandIn()">{{ text() }}</h1>`,
-  styles: `
-    .stand-in {
-      font-style: italic;
-    }
-  `,
 })
 export class PageHeading {
   readonly text = input.required<string>();

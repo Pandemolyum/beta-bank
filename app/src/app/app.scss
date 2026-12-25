@@ -9,6 +9,8 @@ header {
   background: var(--color-link);
 
   a {
+    // The header is as wide as the window, but its text starts where the page starts.
+    margin-left: max(0px, (100vw - var(--page-width)) / 2);
     color: var(--color-surface);
     font-size: var(--font-large);
     font-weight: 700;
@@ -27,11 +29,6 @@ footer {
   max-width: var(--page-width);
   margin: 0 auto;
   padding: var(--space);
-}
-
-// The header is as wide as the window, but its text starts where the page starts.
-header a {
-  margin-left: max(0px, (100vw - var(--page-width)) / 2);
 }
 
 main {

@@ -1,4 +1,4 @@
-import { Count, Hazard, Length } from '../core/api-types';
+import { Count, Hazard, Length, Place } from '../core/api-types';
 
 /** English texts for the fixed texts of the API. */
 type Labels = ReadonlyMap<string, string>;
@@ -114,6 +114,15 @@ export function countText(count: Count): string {
 export function lengthText(length: Length): string {
   if (length.metres === null) return 'Unknown';
   return length.unit_stated ? length.text : `${length.text} m`;
+}
+
+export function styleNames(styles: readonly string[]): string {
+  return styles.map((style) => label(STYLES, style)).join(', ');
+}
+
+/** Such as "37.70030, -83.70030". */
+export function positionText({ latitude, longitude }: Place): string {
+  return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
 }
 
 export function climbCount(count: number): string {

@@ -1,12 +1,12 @@
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PathStep } from '../core/api-types';
-import { Icon } from './icon';
+import { Mark } from './mark';
 
 /** The paths from the top down to the area that contains this page. */
 @Component({
   selector: 'app-path-nav',
-  imports: [Icon, RouterLink],
+  imports: [Mark, RouterLink],
   template: `
     <nav aria-label="Path">
       @for (path of paths(); track $index) {
@@ -17,7 +17,7 @@ import { Icon } from './icon';
                 step.name ?? 'Unnamed area'
               }}</a>
               @if (step.has_hazards) {
-                <span class="mark warning"><app-icon name="warning" />Hazard</span>
+                <app-mark>Hazard</app-mark>
               }
             </li>
           }

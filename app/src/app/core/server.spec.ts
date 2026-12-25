@@ -1,5 +1,5 @@
-import { HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { HttpTestingController } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import areasFile from '../../../../fixtures/api/areas.json';
@@ -8,7 +8,8 @@ import cragFile from '../../../../fixtures/api/crag.json';
 import longWallFile from '../../../../fixtures/api/long-wall.json';
 import regionFile from '../../../../fixtures/api/region.json';
 import { AreaAnswer, AreasAnswer, ClimbAnswer } from './api-types';
-import { Server, keepAnswers } from './server';
+import { SERVER_PROVIDERS } from '../testing';
+import { Server } from './server';
 
 // The compiler checks that each file has the fields of its type.
 const areas: AreasAnswer = areasFile;
@@ -23,7 +24,7 @@ describe('Server', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(withInterceptors([keepAnswers])), provideHttpClientTesting()],
+      providers: SERVER_PROVIDERS,
     });
     http = TestBed.inject(HttpTestingController);
   });

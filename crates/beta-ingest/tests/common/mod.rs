@@ -76,6 +76,14 @@ pub fn add(answer: &mut Answer, id: OsmId, climbing: &str, nodes: &[u64]) {
     answer.details.insert(id, details);
 }
 
+/// Adds a member without a role to a relation. Both must be in the answer.
+pub fn add_member(answer: &mut Answer, relation: OsmId, member: OsmId) {
+    let element = answer.elements.get_mut(&relation).unwrap();
+    element.members.push(member);
+    let details = answer.details.get_mut(&relation).unwrap();
+    details.roles.push(String::new());
+}
+
 /// Climbs that are single points, with the IDs from `first` on.
 pub fn points(first: u64, count: u64) -> Answer {
     let mut answer = empty();
@@ -122,6 +130,17 @@ pub fn crag(number: u32) -> String {
 /// The UUID of a climb in `openbeta.json`: 1 to 4 are in crag 1, and 5 in crag 2.
 pub fn climb(number: u32) -> String {
     format!("00000000-0000-4000-8000-0000000000c{number}")
+}
+
+/// The source text of an area.
+pub fn openbeta_area(uuid: &str) -> String {
+    format!("openbeta/area/{uuid}")
+}
+
+/// The source texts of USA, Kentucky and the region.
+pub fn region_path() -> [String; 3] {
+    let path = REGIONS[0].openbeta_path;
+    [path[0], path[1], path[2]].map(openbeta_area)
 }
 
 // ---------- The database ----------

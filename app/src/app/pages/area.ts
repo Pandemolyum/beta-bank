@@ -1,19 +1,21 @@
 import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AreaEntry, ClimbEntry } from '../core/api-types';
-import { Server } from '../core/server';
+import { Server, answerOf } from '../core/server';
+import { AreaRow } from '../shared/area-row';
 import { Attribution } from '../shared/attribution';
 import { Icon } from '../shared/icon';
 import {
   PLACES,
-  STYLES,
-  climbCount,
   hazardText,
   isDangerous,
   label,
+  positionText,
   sourceNames,
+  styleNames,
 } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
+import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
 import { PathNav } from '../shared/path-nav';
 import { Sources } from '../shared/sources';
@@ -29,7 +31,18 @@ interface Section {
 
 @Component({
   selector: 'app-area',
-  imports: [Attribution, Icon, LoadState, PageHeading, PathNav, RouterLink, Sources, Warnings],
+  imports: [
+    AreaRow,
+    Attribution,
+    Icon,
+    LoadState,
+    Mark,
+    PageHeading,
+    PathNav,
+    RouterLink,
+    Sources,
+    Warnings,
+  ],
   templateUrl: './area.html',
   styleUrl: './area.scss',
 })
@@ -39,14 +52,14 @@ export class Area {
 
   private readonly locale = inject(LOCALE_ID);
   protected readonly resource = inject(Server).area(this.id);
-  protected readonly answer = computed(() =>
-    this.resource.hasValue() ? this.resource.value() : undefined,
-  );
+  protected readonly answer = answerOf(this.resource);
+
+  private readonly records = computed(() => this.answer()?.area.records ?? []);
 
   protected readonly warnings = computed(() => {
-    const records = this.answer()?.area.records ?? [];
+    const records = this.records();
     const hazards = records.flatMap((record) => record.hazards.map(hazardText));
-    return [...new Set([...goneWarning('area', records, this.locale), ...hazards])];
+    return [...goneWarning('area', records, this.locale), ...hazards];
   });
 
   protected readonly sections = computed(() => {
@@ -76,28 +89,18 @@ export class Area {
     );
   });
 
-  protected readonly descriptions = computed(() => {
-    const records = this.answer()?.area.records ?? [];
-    return records.filter((record) => record.description !== null);
-  });
+  protected readonly descriptions = computed(() =>
+    this.records().filter((record) => record.description !== null),
+  );
 
-  protected readonly positions = computed(() => {
-    const records = this.answer()?.area.records ?? [];
-    return records.flatMap(({ place, source }) => (place ? [{ place, source }] : []));
-  });
+  protected readonly positions = computed(() =>
+    this.records().flatMap(({ place, source }) => (place ? [{ place, source }] : [])),
+  );
 
-  protected readonly climbCount = climbCount;
   protected readonly isDangerous = isDangerous;
+  protected readonly positionText = positionText;
   protected readonly sourceNames = sourceNames;
-
-  protected styles(climb: ClimbEntry): string {
-    return climb.styles.map((style) => label(STYLES, style)).join(', ');
-  }
-
-  protected firstClimbs(area: AreaEntry): string {
-    const names = area.first_climbs.join(', ');
-    return area.climb_count > area.first_climbs.length ? `${names}, …` : names;
-  }
+  protected readonly styleNames = styleNames;
 
   protected placeLabel(what: string): string {
     return label(PLACES, what);

@@ -565,7 +565,7 @@ WHERE c.what = 'route' GROUP BY b.top
 
 *   **`GET /v1/areas`** gets the field `start` next to `areas`: the ID of the start area, or `null`. There is no new address.
 *   **Counts:** the handlers `top_areas` and `area` call `climb_counts` once.
-*   **First climbs:** `area` calls the existing `children` for each area in its list that is not placed. It loads all climbs directly in them with one call of `load::routes`, sorts those of each area with the existing `route_entries`, and takes the first three names. Climbs without a name are skipped. These are 36 small queries, and only for the region. If the [goal of 200 ms](#verification-plan) is missed, combine them into one. For `/v1/areas`, `first_climbs` is always empty.
+*   **First climbs:** `area` calls the existing `children` for each area in its list that is not placed. It loads all climbs directly in them with one call of `load::routes`, sorts those of each area with the existing `route_entries`, and takes the first three names. Climbs without a name are skipped. Areas without climbs are skipped, because the counts already say so. These are 15 small queries, and only for the region. If the [goal of 200 ms](#verification-plan) is missed, combine them into one. For `/v1/areas`, `first_climbs` is always empty.
 *   **The CORS header** is added by a layer around the whole router (`axum::middleware::map_response`), after the two fallbacks, so that errors have it too. No new crate is needed. A `GET` without special headers has no [preflight request](https://developer.mozilla.org/en-US/docs/Glossary/Preflight_request), so `OPTIONS` still gives 405.
 
 #### Changes to the JSON format

@@ -1,5 +1,4 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
@@ -8,7 +7,7 @@ import cragFile from '../../../../fixtures/api/crag.json';
 import longWallFile from '../../../../fixtures/api/long-wall.json';
 import regionFile from '../../../../fixtures/api/region.json';
 import { AreaAnswer, AreaDetails } from '../core/api-types';
-import { keepAnswers } from '../core/server';
+import { SERVER_PROVIDERS, texts } from '../testing';
 import { Area } from './area';
 
 const crag: AreaAnswer = cragFile;
@@ -23,8 +22,7 @@ async function open() {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'areas/:id', component: Area }], withComponentInputBinding()),
-      provideHttpClient(withInterceptors([keepAnswers])),
-      provideHttpClientTesting(),
+      ...SERVER_PROVIDERS,
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -44,17 +42,6 @@ async function render(answer: AreaAnswer) {
   return (await open()).go(answer);
 }
 
-/** The text as a reader sees it: with a space between two elements. */
-function clean(element?: Element | null): string {
-  if (!element) return '';
-  const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  const texts: string[] = [];
-  while (nodes.nextNode()) texts.push(nodes.currentNode.textContent ?? '');
-  return texts.join(' ').replace(/\s+/g, ' ').replaceAll(' ,', ',').trim();
-}
-
-const texts = (elements: Iterable<Element>) => [...elements].map(clean);
-
 /** The headings of the lists, each with the names in it. */
 function lists(page: HTMLElement) {
   const found: Record<string, string[]> = {};
@@ -62,9 +49,7 @@ function lists(page: HTMLElement) {
   for (const element of page.children) {
     if (element.tagName === 'H2') title = element.textContent ?? '';
     if (element.matches('.rows')) {
-      found[title] = [...(found[title] ?? []), ...texts(element.querySelectorAll('.row-name'))].map(
-        String,
-      );
+      found[title] = [...(found[title] ?? []), ...texts(element.querySelectorAll('.row-name'))];
     }
   }
   return found;
@@ -120,7 +105,7 @@ describe('Area', () => {
     const page = await render(change(crag, { routes: [climb] }));
     const details = row(page, 'Unnamed climb')?.querySelector('.row-details');
     expect(texts(details?.children ?? [])).toEqual(['PG', 'via ferrata', 'May be closed']);
-    expect(details?.children[0].classList).not.toContain('mark');
+    expect(details?.querySelectorAll('app-mark')).toHaveLength(1);
   });
 
   it('lists areas with their number of climbs and hazards', async () => {

@@ -1,25 +1,26 @@
 import { DatePipe } from '@angular/common';
 import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import { Anchor, ClimbRecord, Length } from '../core/api-types';
-import { Server } from '../core/server';
+import { Server, answerOf } from '../core/server';
 import { Attribution } from '../shared/attribution';
-import { Icon } from '../shared/icon';
 import {
   ANCHOR_KINDS,
   PLACES,
   SAFETY,
-  STYLES,
   countText,
   hazardText,
   isDangerous,
   label,
   lengthText,
-  objectName,
+  positionText,
   sourceNames,
+  styleNames,
 } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
+import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
 import { PathNav } from '../shared/path-nav';
+import { SourceLink } from '../shared/source-link';
 import { Sources } from '../shared/sources';
 import { Warnings, goneWarning } from '../shared/warnings';
 
@@ -37,7 +38,17 @@ const UNKNOWN: Value = { text: 'Unknown', isUnconfirmed: false, notes: [], sourc
 
 @Component({
   selector: 'app-climb',
-  imports: [Attribution, DatePipe, Icon, LoadState, PageHeading, PathNav, Sources, Warnings],
+  imports: [
+    Attribution,
+    DatePipe,
+    LoadState,
+    Mark,
+    PageHeading,
+    PathNav,
+    SourceLink,
+    Sources,
+    Warnings,
+  ],
   templateUrl: './climb.html',
   styleUrl: './climb.scss',
 })
@@ -47,9 +58,7 @@ export class Climb {
 
   private readonly locale = inject(LOCALE_ID);
   protected readonly resource = inject(Server).climb(this.id);
-  protected readonly answer = computed(() =>
-    this.resource.hasValue() ? this.resource.value() : undefined,
-  );
+  protected readonly answer = answerOf(this.resource);
   private readonly records = computed(() => this.answer()?.route.records ?? []);
 
   protected readonly warnings = computed(() => {
@@ -58,7 +67,7 @@ export class Climb {
     const safety = records.flatMap(({ safety }) =>
       safety && isDangerous(safety) ? [label(SAFETY, safety)] : [],
     );
-    const texts = [
+    return [
       ...goneWarning('climb', records, this.locale),
       ...(this.answer()?.route.may_be_closed ? ['May be closed: a name says "closed"'] : []),
       ...records.flatMap((record) => record.hazards.map(hazardText)),
@@ -67,15 +76,13 @@ export class Climb {
       ),
       ...safety,
     ];
-    return [...new Set(texts)];
   });
 
   /** Without the facts that are left out because nothing is recorded. */
   protected readonly facts = computed(() => {
     const records = this.records();
-    const orUnknown = (values: Value[]) => (values.length ? values : [UNKNOWN]);
     const facts: { label: string; values: Value[] }[] = [
-      { label: 'Type', values: sameTexts(records, styles) },
+      { label: 'Type', values: sameTexts(records, (record) => styleNames(record.styles)) },
       { label: 'Length', values: lengths(records) },
       {
         label: 'Bolts',
@@ -111,7 +118,8 @@ export class Climb {
         length: pitch.length ? length(pitch.length, record.source, true) : UNKNOWN,
         hazards: pitch.hazards.map(hazardText),
         // Its own object, so that a reader can check a hazard there.
-        object: pitch.source && { name: objectName(pitch.source), url: pitch.source_url },
+        source: pitch.source,
+        sourceUrl: pitch.source_url,
         syncedAt: pitch.synced_at,
       })),
     }));
@@ -120,8 +128,8 @@ export class Climb {
   protected readonly sourceNames = sourceNames;
 }
 
-function styles(record: ClimbRecord): string {
-  return record.styles.map((style) => label(STYLES, style)).join(', ');
+function orUnknown(values: Value[]): Value[] {
+  return values.length ? values : [UNKNOWN];
 }
 
 /** Each text once, with all its sources. Records without a text are left out. */
@@ -150,7 +158,7 @@ function lengths(records: readonly ClimbRecord[]): Value[] {
     const text = `Longest pitch: ${metres} m`;
     return [{ text, isUnconfirmed: true, notes: [], sources: sourceNames([record.source]) }];
   });
-  return [...(whole.length ? whole : [UNKNOWN]), ...longest];
+  return [...orUnknown(whole), ...longest];
 }
 
 function length(length: Length, source: string, isPitch: boolean): Value {
@@ -182,7 +190,7 @@ function anchor(anchor: Anchor, source: string): Value {
 function positions(records: readonly ClimbRecord[]): Value[] {
   return records.flatMap(({ place, source }): Value[] => {
     if (!place) return [];
-    const text = `${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`;
+    const text = positionText(place);
     const notes = [label(PLACES, place.what)];
     return [{ text, isUnconfirmed: false, notes, sources: sourceNames([source]) }];
   });

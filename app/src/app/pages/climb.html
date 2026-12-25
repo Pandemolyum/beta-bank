@@ -23,9 +23,11 @@
     }
   </ul>
   @if (climb.grades_conflict) {
-    <p class="mark warning conflict">
-      <app-icon name="warning" />
-      The recorded grades disagree. It is also possible that they describe different climbs.
+    <p class="conflict">
+      <app-mark
+        >The recorded grades disagree. It is also possible that they describe different
+        climbs.</app-mark
+      >
     </p>
   }
 
@@ -38,7 +40,7 @@
           <dd>
             <span class="value source-text">{{ value.text }}</span>
             @if (value.isUnconfirmed) {
-              <span class="mark danger"><app-icon name="danger" />Not confirmed</span>
+              <app-mark kind="danger">Not confirmed</app-mark>
             }
             @for (note of value.notes; track $index) {
               <p class="small">{{ note }}</p>
@@ -63,28 +65,20 @@
             <p>
               Length: <span class="value">{{ pitch.length.text }}</span>
               @if (pitch.length.isUnconfirmed) {
-                <span class="mark danger"><app-icon name="danger" />Not confirmed</span>
+                <app-mark kind="danger">Not confirmed</app-mark>
               }
             </p>
             @for (note of pitch.length.notes; track $index) {
               <p class="small">{{ note }}</p>
             }
             @for (hazard of pitch.hazards; track $index) {
-              <p class="mark warning"><app-icon name="warning" />{{ hazard }}</p>
-            }
-            @if (pitch.object; as object) {
-              <p class="small muted">
-                @if (object.url) {
-                  <a class="touch-link" [href]="object.url" target="_blank" rel="noopener">{{
-                    object.name
-                  }}</a>
-                } @else {
-                  <span>{{ object.name }}</span>
-                }
-                @if (pitch.syncedAt) {
-                  <span>, last sync {{ pitch.syncedAt | date: 'medium' }}</span>
-                }
+              <p>
+                <app-mark>{{ hazard }}</app-mark>
               </p>
+            }
+            @if (pitch.source; as source) {
+              <app-source-link [source]="source" [url]="pitch.sourceUrl" />
+              <p class="small muted">Last sync {{ pitch.syncedAt | date: 'medium' }}</p>
             }
           </li>
         }

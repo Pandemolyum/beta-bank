@@ -1,5 +1,10 @@
-import { HttpInterceptorFn, HttpResponse, httpResource } from '@angular/common/http';
-import { InjectionToken, Service, Signal, inject } from '@angular/core';
+import {
+  HttpInterceptorFn,
+  HttpResourceRef,
+  HttpResponse,
+  httpResource,
+} from '@angular/common/http';
+import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
 import { of, tap } from 'rxjs';
 import { AreaAnswer, AreasAnswer, ClimbAnswer } from './api-types';
 
@@ -37,6 +42,11 @@ export class Server {
     const path = id === undefined ? list : `${list}/${encodeURIComponent(id)}`;
     return { url: `${this.url}/v1/${path}`, timeout: TIMEOUT_MS };
   }
+}
+
+/** `undefined` while it loads and after an error, when `value()` would throw. */
+export function answerOf<T>(resource: HttpResourceRef<T | undefined>): Signal<T | undefined> {
+  return computed(() => (resource.hasValue() ? resource.value() : undefined));
 }
 
 /** Successful answers by their address, so that the back button shows a list at once. */

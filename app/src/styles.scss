@@ -69,7 +69,7 @@ h2 {
 }
 
 h3 {
-  margin: var(--space) 0 var(--space-small);
+  margin: 0 0 var(--space-small);
   font-size: 1rem;
 }
 
@@ -162,10 +162,13 @@ button {
 
 .row-text {
   flex: 1;
-  min-width: 0;
+  // What follows, such as a grade from OSM, can be any text. The name and the warnings need their
+  // space.
+  min-width: 50%;
 }
 
 .row-name {
+  display: block;
   color: var(--color-link);
   font-weight: 600;
 }
@@ -178,29 +181,16 @@ button {
   font-size: var(--font-small);
 }
 
-// An icon with its text. The color is never the only sign.
-.mark {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.25rem;
-  font-size: var(--font-small);
-  font-weight: 600;
-
-  > app-icon {
-    position: relative;
-    top: 0.125em;
-  }
-
-  &.danger {
-    color: var(--color-danger);
-  }
-
-  &.warning {
-    color: var(--color-warning);
-  }
-}
-
 // Text from a source, with its line breaks.
 .source-text {
   white-space: pre-line;
+}
+
+.next {
+  color: var(--color-muted);
+}
+
+// A text of ours in place of a missing name.
+.stand-in {
+  font-style: italic;
 }

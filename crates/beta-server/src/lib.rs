@@ -107,10 +107,11 @@ async fn area(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
     let ids = ids.chain(child_ids(&children, What::Area));
     let areas = load_areas(&mut tx, ids).await?;
     let counts = climb_counts(&mut tx, Some(id)).await?;
-    // What the areas that are not placed contain, because their names repeat.
+    // What the areas that are not placed contain, because their names repeat. An area
+    // without climbs is not in `counts`.
     let mut in_areas = BTreeMap::new();
     for child in &children {
-        if child.what == What::Area && !child.is_placed {
+        if child.what == What::Area && !child.is_placed && counts.contains_key(&child.id) {
             in_areas.insert(child.id, tree::children(&mut tx, Some(child.id)).await?);
         }
     }

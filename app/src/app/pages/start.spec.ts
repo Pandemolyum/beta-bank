@@ -1,21 +1,16 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import areasFile from '../../../../fixtures/api/areas.json';
 import { AreasAnswer } from '../core/api-types';
-import { keepAnswers } from '../core/server';
+import { SERVER_PROVIDERS } from '../testing';
 import { Start } from './start';
 
 const URL = 'http://127.0.0.1:3000/v1/areas';
 
 async function render(answer: AreasAnswer) {
   TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      provideHttpClient(withInterceptors([keepAnswers])),
-      provideHttpClientTesting(),
-    ],
+    providers: [provideRouter([]), ...SERVER_PROVIDERS],
   });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(Start);

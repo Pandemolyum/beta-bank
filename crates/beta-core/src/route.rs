@@ -245,14 +245,11 @@ impl Route {
     /// a grade of the other. Grades inside one record are never compared.
     pub fn grades_conflict(&self) -> bool {
         let conflict = |one: &RouteRecord, other: &RouteRecord| {
-            let pairs = one
-                .grades
-                .iter()
-                .flat_map(|grade| other.grades.iter().map(move |other| (grade, other)));
-            let mut overlaps = pairs
-                .filter_map(|(grade, other)| grade.overlaps(other))
-                .peekable();
-            overlaps.peek().is_some() && !overlaps.any(|overlaps| overlaps)
+            let grades = one.grades.iter();
+            let overlaps =
+                grades.flat_map(|grade| other.grades.iter().filter_map(|o| grade.overlaps(o)));
+            // `true` is the larger one, and nothing to compare gives `None`.
+            overlaps.max() == Some(false)
         };
         self.records.iter().enumerate().any(|(index, one)| {
             let mut others = self.records.iter().skip(index + 1);

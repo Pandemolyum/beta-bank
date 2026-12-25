@@ -15,8 +15,8 @@ use beta_core::source::OsmKind::{Node, Relation, Way};
 use beta_ingest::overpass::Answer;
 use beta_server::{check, router};
 use common::{
-    OPENBETA_FILE, add, at, climb, crag, file, imported, links, main_id, openbeta_at,
-    openbeta_imported,
+    OPENBETA_FILE, add, add_member, at, climb, crag, file, imported, links, main_id, openbeta_area,
+    openbeta_at, openbeta_imported, region_path,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -118,10 +118,7 @@ fn osm(day: u32) -> Answer {
     add(&mut answer, (Node, 200), "route_bottom", &[]);
     add(&mut answer, (Relation, 201), "crag", &[]);
     name(&mut answer, (Relation, 201), "Far Wall");
-    let crag = answer.elements.get_mut(&(Relation, 201)).unwrap();
-    crag.members = vec![(Node, 200)];
-    let details = answer.details.get_mut(&(Relation, 201)).unwrap();
-    details.roles = vec![String::new()];
+    add_member(&mut answer, (Relation, 201), (Node, 200));
     answer
 }
 
@@ -185,8 +182,8 @@ async fn every_climb_is_reached_from_the_top(pool: PgPool) {
 #[ignore = "needs a database"]
 async fn lists_have_a_fixed_order(pool: PgPool) {
     let server = both(&pool).await;
-    let region = beta_ingest::region::REGIONS[0].openbeta_path[2];
-    let region = id_of(&pool, &format!("openbeta/area/{region}")).await;
+    let [_, _, region] = region_path();
+    let region = id_of(&pool, &region).await;
     let region = get(&server, &format!("/v1/areas/{region}")).await;
     // By name, and what is not placed comes last.
     let areas = &region["area"]["areas"];
@@ -246,10 +243,7 @@ fn example() -> (Answer, String) {
     );
     add(&mut answer, (Node, 202), "route_bottom", &[]);
     name(&mut answer, (Node, 202), "Nobody Graded This");
-    let wall = answer.elements.get_mut(&made_up_wall).unwrap();
-    wall.members.push((Node, 202));
-    let details = answer.details.get_mut(&made_up_wall).unwrap();
-    details.roles.push(String::new());
+    add_member(&mut answer, made_up_wall, (Node, 202));
     name(&mut answer, (Node, 200), "Far Climb");
     add(&mut answer, (Relation, 203), "crag", &[]);
     name(&mut answer, (Relation, 203), "Empty Wall");
@@ -286,18 +280,14 @@ async fn whole_answers_are_those_of_the_files(pool: PgPool) {
     imported(&pool, &osm).await;
     openbeta_imported(&pool, &openbeta_at(1, &openbeta)).await;
     let server = server_pool(&pool);
-    let region = beta_ingest::region::REGIONS[0].openbeta_path[2];
+    let [_, _, region] = region_path();
     for (file, address, source) in [
         ("areas.json", "/v1/areas", None),
-        (
-            "region.json",
-            "/v1/areas/",
-            Some(format!("openbeta/area/{region}")),
-        ),
+        ("region.json", "/v1/areas/", Some(region)),
         (
             "long-wall.json",
             "/v1/areas/",
-            Some(format!("openbeta/area/{}", crag(1))),
+            Some(openbeta_area(&crag(1))),
         ),
         ("crag.json", "/v1/areas/", Some(MADE_UP_WALL.to_string())),
         (
@@ -333,17 +323,14 @@ async fn an_area_that_is_not_placed_has_its_first_climbs(pool: PgPool) {
     for (id, climb) in (210..).zip(names) {
         add(&mut answer, (Node, id), "route_bottom", &[]);
         name(&mut answer, (Node, id), climb);
-        let wall = answer.elements.get_mut(&(Relation, 201)).unwrap();
-        wall.members.push((Node, id));
-        let details = answer.details.get_mut(&(Relation, 201)).unwrap();
-        details.roles.push(String::new());
+        add_member(&mut answer, (Relation, 201), (Node, id));
     }
     imported(&pool, &answer).await;
     openbeta_imported(&pool, &openbeta_at(1, OPENBETA_FILE)).await;
     let server = server_pool(&pool);
 
-    let region = beta_ingest::region::REGIONS[0].openbeta_path[2];
-    let region = id_of(&pool, &format!("openbeta/area/{region}")).await;
+    let [_, _, region] = region_path();
+    let region = id_of(&pool, &region).await;
     let region = get(&server, &format!("/v1/areas/{region}")).await;
     let far_wall = &region["area"]["areas"][2];
     assert_eq!(far_wall["name"], "Far Wall");

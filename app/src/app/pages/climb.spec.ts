@@ -1,10 +1,9 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import climbFile from '../../../../fixtures/api/climb.json';
 import { Anchor, ClimbAnswer, ClimbDetails, ClimbRecord, Length } from '../core/api-types';
-import { keepAnswers } from '../core/server';
+import { SERVER_PROVIDERS, clean } from '../testing';
 import { Climb } from './climb';
 
 const long: ClimbAnswer = climbFile;
@@ -23,11 +22,7 @@ const EMPTY: ClimbRecord = {
 
 async function open(answer: ClimbAnswer) {
   TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      provideHttpClient(withInterceptors([keepAnswers])),
-      provideHttpClientTesting(),
-    ],
+    providers: [provideRouter([]), ...SERVER_PROVIDERS],
   });
   const fixture = TestBed.createComponent(Climb);
   fixture.componentRef.setInput('id', answer.route.id);
@@ -49,15 +44,6 @@ async function render(route: Partial<ClimbDetails> = {}) {
 /** One record, which is empty except for these fields. */
 const renderRecord = (record: Partial<ClimbRecord>) =>
   render({ records: [{ ...EMPTY, ...record }], paths: [], grades: [], grades_conflict: false });
-
-/** The text as a reader sees it: with a space between two elements. */
-function clean(element?: Element | null): string {
-  if (!element) return '';
-  const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  const texts: string[] = [];
-  while (nodes.nextNode()) texts.push(nodes.currentNode.textContent ?? '');
-  return texts.join(' ').replace(/\s+/g, ' ').replaceAll(' ,', ',').trim();
-}
 
 function fact(page: HTMLElement, label: string) {
   const facts = [...page.querySelectorAll('.fact')];
@@ -126,7 +112,7 @@ describe('Climb', () => {
     const page = await renderRecord({});
     const labels = [...page.querySelectorAll('dt')].map(clean);
     expect(labels).toEqual(['Length', 'Bolts', 'Anchor']);
-    for (const label of labels) expect(fact(page, String(label))).toEqual(['Unknown']);
+    for (const label of labels) expect(fact(page, label)).toEqual(['Unknown']);
     expect(page.querySelectorAll('.danger')).toHaveLength(0);
     expect(clean(page)).toContain('No grade');
     expect(clean(page)).not.toMatch(/hazard/i);
@@ -188,14 +174,12 @@ describe('Climb', () => {
     const pitches = [...page.querySelectorAll('.pitch')];
     expect(pitches.map(clean)).toEqual([
       expect.stringMatching(
-        /^Pitch 1 No grade Length: Unknown The source says "zero"\. OpenStreetMap way 12, last sync /,
+        /^Pitch 1 No grade Length: Unknown The source says "zero"\. OpenStreetMap way 12 Last sync /,
       ),
       expect.stringContaining(
         `Length: 30 m Not confirmed ${NO_UNIT} Missing anchor OpenStreetMap way 11`,
       ),
     ]);
-    // `clean` adds spaces, so this is the text without it.
-    expect(pitches[0].textContent).toMatch(/OpenStreetMap way 12, last sync \w/);
     // Each pitch has an object of its own.
     expect(pitches.map((pitch) => pitch.querySelector('a')?.href)).toEqual(
       osm.pitches.map((pitch) => pitch.source_url),

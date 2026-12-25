@@ -20,8 +20,8 @@ use beta_db::tree::{Above, Step, above, children, climb_counts, start};
 use beta_ingest::openbeta::OpenBetaAnswer;
 use beta_ingest::overpass::Answer;
 use common::{
-    OPENBETA_FILE, add, at, climb, crag, file, imported, links, main_id, openbeta_at,
-    openbeta_imported, time,
+    OPENBETA_FILE, add, at, climb, crag, file, imported, links, main_id, openbeta_area,
+    openbeta_at, openbeta_imported, region_path, time,
 };
 use sqlx::PgPool;
 use sqlx::types::Uuid;
@@ -93,6 +93,27 @@ fn sources(route: &beta_core::route::Route) -> Vec<String> {
 
 async fn execute(pool: &PgPool, sql: &'static str) {
     sqlx::query(sql).execute(pool).await.unwrap();
+}
+
+/// Areas with the numbers 1 to 98, and a climb with the number 99.
+async fn made_up_ids(pool: &PgPool) {
+    execute(
+        pool,
+        "INSERT INTO climbing_id (id, what)
+         SELECT lpad(to_hex(n), 32, '0')::uuid, CASE n WHEN 99 THEN 'route' ELSE 'area' END
+         FROM generate_series(1, 99) n",
+    )
+    .await;
+}
+
+/// Child and parent, with the numbers of [`made_up_ids`].
+async fn made_up_link(pool: &PgPool, child: u128, parent: Option<u128>) {
+    sqlx::query("INSERT INTO tree_link (child, parent, is_placed) VALUES ($1, $2, true)")
+        .bind(Uuid::from_u128(child))
+        .bind(parent.map(Uuid::from_u128))
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 // ---------- The same as in the import ----------
@@ -644,13 +665,7 @@ async fn a_path_goes_from_the_top_to_the_parent(pool: PgPool) {
 async fn at_most_ten_paths_are_given(pool: PgPool) {
     // A climb in 11 areas, all in one.
     let id = |number: u128| Uuid::from_u128(number);
-    execute(
-        &pool,
-        "INSERT INTO climbing_id (id, what)
-         SELECT lpad(to_hex(n), 32, '0')::uuid, CASE n WHEN 99 THEN 'route' ELSE 'area' END
-         FROM generate_series(1, 99) n",
-    )
-    .await;
+    made_up_ids(&pool).await;
     execute(
         &pool,
         "INSERT INTO tree_link (child, parent, is_placed)
@@ -712,27 +727,6 @@ async fn load_start(pool: &PgPool) -> Option<Uuid> {
     start(&mut pool.acquire().await.unwrap()).await.unwrap()
 }
 
-/// Areas with the numbers 1 to 98, and a climb with the number 99.
-async fn made_up_ids(pool: &PgPool) {
-    execute(
-        pool,
-        "INSERT INTO climbing_id (id, what)
-         SELECT lpad(to_hex(n), 32, '0')::uuid, CASE n WHEN 99 THEN 'route' ELSE 'area' END
-         FROM generate_series(1, 99) n",
-    )
-    .await;
-}
-
-/// Child and parent, with the numbers of [`made_up_ids`].
-async fn made_up_link(pool: &PgPool, child: u128, parent: Option<u128>) {
-    sqlx::query("INSERT INTO tree_link (child, parent, is_placed) VALUES ($1, $2, true)")
-        .bind(Uuid::from_u128(child))
-        .bind(parent.map(Uuid::from_u128))
-        .execute(pool)
-        .await
-        .unwrap();
-}
-
 #[sqlx::test]
 #[ignore = "needs a database"]
 async fn climbs_are_counted_at_any_depth(pool: PgPool) {
@@ -743,15 +737,12 @@ async fn climbs_are_counted_at_any_depth(pool: PgPool) {
     imported(&pool, &answer).await;
     openbeta_imported(&pool, &openbeta(1)).await;
 
-    let area = |uuid: &str| Source::OpenBeta(OpenBetaKind::Area, uuid.to_string()).to_string();
-    let [usa, kentucky, region] = beta_ingest::region::REGIONS[0].openbeta_path else {
-        panic!("the path of the region has another length");
-    };
-    let usa = id_of(&pool, &area(usa)).await;
-    let kentucky = id_of(&pool, &area(kentucky)).await;
-    let region = id_of(&pool, &area(region)).await;
-    let long_wall = id_of(&pool, &area(&crag(1))).await;
-    let other_wall = id_of(&pool, &area(&crag(2))).await;
+    let [usa, kentucky, region] = region_path();
+    let usa = id_of(&pool, &usa).await;
+    let kentucky = id_of(&pool, &kentucky).await;
+    let region = id_of(&pool, &region).await;
+    let long_wall = id_of(&pool, &openbeta_area(&crag(1))).await;
+    let other_wall = id_of(&pool, &openbeta_area(&crag(2))).await;
     let made_up_wall = id_of(&pool, "osm/relation/102").await;
 
     assert_eq!(counts(&pool, None).await, [(usa, 6)].into());
@@ -793,13 +784,13 @@ async fn a_climb_is_counted_once_and_a_loop_ends(pool: PgPool) {
 async fn the_start_is_the_first_area_with_a_choice(pool: PgPool) {
     assert_eq!(load_start(&pool).await, None);
     both(&pool).await;
-    let path = beta_ingest::region::REGIONS[0].openbeta_path;
-    let region = id_of(&pool, &format!("openbeta/area/{}", path[2])).await;
+    let [_, kentucky, region] = region_path();
+    let region = id_of(&pool, &region).await;
     assert_eq!(load_start(&pool).await, Some(region));
 
     // A second area in Kentucky.
     made_up_ids(&pool).await;
-    let kentucky = id_of(&pool, &format!("openbeta/area/{}", path[1])).await;
+    let kentucky = id_of(&pool, &kentucky).await;
     made_up_link(&pool, 1, Some(kentucky.as_u128())).await;
     assert_eq!(load_start(&pool).await, Some(kentucky));
 
