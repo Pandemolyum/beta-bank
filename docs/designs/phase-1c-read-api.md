@@ -677,6 +677,8 @@ pub fn router(pool: PgPool) -> Router
 
 #### The JSON format
 
+**Changed on 2026-12-25:** Phase 1d added hazards, counts, the start area and warnings, and replaced the `grades` of a climb in a list by one `grade`. Its design lists [the changes](phase-1d-area-and-climb-screens.md#changes-to-the-json-format). [`fixtures/api/`](../../fixtures/README.md#api) has whole answers in the current format.
+
 `GET /v1/areas/{id}`, shortened. The IDs and the time are examples, and the path leaves out the areas between Kentucky and this one:
 
 ```json
@@ -926,6 +928,6 @@ File 35 adds these to the build plan:
 
 None of these block this phase.
 
-*   **Climbs marked as closed (step 8):** the [question of Phase 1b](phase-1b-openbeta-import.md#open-questions) stays open. The API gives both names, so a screen can decide.
-*   **Areas that only their position tells apart (step 8):** two areas called "Right Side" and two called "Left Side" are not placed, and are next to each other in the list of Red River Gorge. The list has their coordinates. How should a screen show the difference?
+*   **Climbs marked as closed (step 8):** the [question of Phase 1b](phase-1b-openbeta-import.md#open-questions) is answered since 2026-12-25: the API says [`may_be_closed`](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core), and the app shows a warning.
+*   **Areas that only their position tells apart (step 8):** two areas called "Right Side" and two called "Left Side" are not placed, and are next to each other in the list of Red River Gorge. Answered on 2026-12-25: each is listed with the [names of its first climbs](phase-1d-area-and-climb-screens.md#the-area-page).
 *   **Photos for the test area (step 10):** the topo viewer has nothing to show in Red River Gorge. Does the test area change for that step, or does someone publish photos on Commons first?

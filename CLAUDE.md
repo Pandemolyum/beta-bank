@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, and the rules that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports Red River Gorge from OSM and OpenBeta into PostGIS. `beta-server` answers read-only requests for areas and climbs. The app still shows one placeholder page and does not use the server.
+Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, and the rules that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports Red River Gorge from OSM and OpenBeta into PostGIS. `beta-server` answers read-only requests for areas and climbs. The app shows them, from the start area down to a climb. It works online only and needs the server.
 
 - [`README.md`](README.md): tools to install, all commands, and the manual Android check.
 - [`docs/FEATURES.md`](docs/FEATURES.md): the spec (vision, data sources and licensing, features by tier, architecture, data model, open questions). Read it before design decisions.
@@ -30,7 +30,7 @@ Run from `app/`. `build`, `start` and `test` rebuild the WASM package first; `np
 | `npm run test:db` | Tests of `beta-ingest`, `beta-db` and `beta-server` that need the database; run `npm run db:start` first |
 | `npm test` | Angular unit tests |
 | `npm run test:wasm` | Calls the WASM package from Node |
-| `npm run test:e2e` | Checks the last production build in Chromium; run `npm run build` first |
+| `npm run test:e2e` | Checks the last production build in Chromium; run `npm run build` first. `E2E_CHROMIUM=<program>` uses another Chromium. |
 | `npm run android:apk` | Debug APK from the last production build |
 | `npm run android:run -- --target <id>` | Runs the last production build on a device |
 

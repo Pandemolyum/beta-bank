@@ -863,5 +863,5 @@ File 27 adds these to the build plan:
 None of these block this phase.
 
 *   **Joining by hand:** Phase 1a asks which step lets a person correct the joining rules. The same step must cover matches between the sources, such as "Creep Show" and the 22 pairs with similar names. Planned on 2026-12-24 for the review queue in [step 32](PLAN-OVERVIEW.md#phase-6-v1-public-release-with-ios).
-*   **Climbs marked as closed (step 8):** OpenBeta writes "(closed)" into the names of some climbs, such as "Jac Mac (closed)". In OSM, the name of this climb is only "Jac Mac". Should a screen show this as a warning?
-*   **OSM areas without a link (step 8):** 15 of the 36 contain climbs, among them two called "Right Side" and two called "Left Side". A screen can tell these apart only by their position.
+*   **Climbs marked as closed (step 8):** OpenBeta writes "(closed)" into the names of some climbs, such as "Jac Mac (closed)". In OSM, the name of this climb is only "Jac Mac". Answered on 2026-12-25: yes, as ["May be closed"](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core), if any name contains the word "closed".
+*   **OSM areas without a link (step 8):** 15 of the 36 contain climbs, among them two called "Right Side" and two called "Left Side". Answered on 2026-12-25: they have [their own section](phase-1d-area-and-climb-screens.md#the-area-page), and each is listed with the names of its first climbs. A position says nothing without a map.

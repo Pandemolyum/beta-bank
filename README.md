@@ -2,7 +2,7 @@
 
 A mobile-first, offline-capable app for outdoor climbers: areas, routes and topos (photos with route lines drawn on them), built on open data from OpenStreetMap and Wikimedia Commons. Android comes first. The same build also runs as a web app.
 
-The project is at an early stage: two commands import the climbs of Red River Gorge from OpenStreetMap and OpenBeta into a database, and a server answers questions about them, but the app still shows one placeholder page. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
+The project is at an early stage: two commands import the climbs of Red River Gorge from OpenStreetMap and OpenBeta into a database, a server answers questions about them, and the app shows them. A climber can walk from the region down to a climb. This works online only, with the server on the development computer. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
 
 ## Set up
 
@@ -66,13 +66,24 @@ PostgreSQL 18 with PostGIS runs in the container `beta-bank-db`, reachable only 
 
 ## The server
 
-`npm run server` answers questions about the areas and climbs in the database, as JSON. It needs `db:start` and data from both imports. The app does not use it yet.
+`npm run server` answers questions about the areas and climbs in the database, as JSON. It needs `db:start` and data from both imports. The app gets all its data from it, at the fixed address `http://127.0.0.1:3000`:
+
+- **In the browser:** `npm run server` in one terminal, and `npm start` in another one.
+- **On a phone with a USB cable:** this address leads to the computer after one more command, which must be repeated after the phone was disconnected:
+
+  ```sh
+  adb reverse tcp:3000 tcp:3000
+  ```
+
+  Tested on 2026-12-25 with a Pixel 9 Pro, Android API 37 and WebView 159.
+
+The app keeps each answer for 5 minutes. After a new import, reload the page or start the app again to see the new data at once.
 
 | Request | Answer |
 |---|---|
-| `GET /v1/areas` | The areas with nothing above them. Today this is only USA. |
+| `GET /v1/areas` | The areas with nothing above them, today only USA, and the area that the app opens first |
 | `GET /v1/areas/<id>` | One area, the paths to it from the top, and the areas and climbs directly in it |
-| `GET /v1/routes/<id>` | One climb with the values of each source, and the paths to it |
+| `GET /v1/routes/<id>` | One climb with the values of each source, the paths to it, and what a climber must know, such as grades that disagree |
 
 Start at the top, and follow the `id` of an area down to a climb:
 
@@ -82,8 +93,9 @@ curl http://127.0.0.1:3000/v1/areas
 
 - **License:** every answer contains its license, the ODbL, and the attribution that a client must show.
 - **Text:** anyone can edit the sources, so show all text as plain text and never as HTML.
+- **Other web pages:** every web page may read the answers, because the data is public (`Access-Control-Allow-Origin: *`).
 - **Address:** only this computer can reach the server. `BETA_LISTEN=<address>:<port>` changes that, but there is no TLS, no login and no limit on requests.
-- **Format:** the [design](docs/designs/phase-1c-read-api.md#the-json-format) describes all fields.
+- **Format:** the designs of [Phase 1c](docs/designs/phase-1c-read-api.md#the-json-format) and [Phase 1d](docs/designs/phase-1d-area-and-climb-screens.md#changes-to-the-json-format) describe all fields. [`fixtures/api/`](fixtures/README.md#api) has whole answers.
 
 ## Check the app on Android
 
@@ -91,10 +103,29 @@ CI builds the APK but doesn't run it. Check it by hand at the end of each phase 
 
 1. Start an emulator with API 37, or connect a phone with [USB debugging](https://developer.android.com/studio/debug/dev-options) turned on.
 2. Run `npm run build`, then `npm run android:run`.
-3. The page must show the `beta-core` version and the current commit. `-dirty` after the commit means that tracked files had uncommitted changes.
+3. Start the server and connect it to the phone, as in [The server](#the-server).
+4. The app must open Red River Gorge. The bottom of the page must show the `beta-core` version and the current commit. `-dirty` after the commit means that tracked files had uncommitted changes.
+5. Walk down to "Long Wall", scroll, and open a climb. Go back with the gesture or button of the system: the list must be at its old position.
+6. Go back to the first page, and then once more: the app must go into the background.
+7. Stop the server and start the app again: it must say "Can't reach the server". After the server has started, "Try again" must work.
 
 - **Memory:** the emulator needs about 3 GB of free memory. On a computer with 8 GB, use a phone.
 - **APKs from CI:** they are signed with a different key than local builds. Run `adb uninstall dev.local.betabank` before switching between the two. This deletes the app's data.
+
+## Check the app on an old browser
+
+The app must work on Chromium 119, the oldest version of the Android WebView that it supports. `test:e2e` uses a current Chromium, and so does CI. Run the same tests by hand on the old one after changes to the styles, after an update of Angular, and before a release:
+
+1. Download [Chromium 119 for Linux](https://cdn.playwright.dev/builds/chromium/1084/chromium-linux.zip) (163 MB). Its SHA-256 is `0a61e647350e8745c830ef726cf6a99b1655abec9476bd83b8a03b6dcd41eaaa`.
+2. Unpack it with `unzip`.
+3. Run the tests from `app/`, with your own folder:
+
+   ```sh
+   npm run build
+   E2E_CHROMIUM=<folder>/chrome-linux/chrome npm run test:e2e
+   ```
+
+This old version has known security holes, so use it only for these tests.
 
 ## Update the tools
 

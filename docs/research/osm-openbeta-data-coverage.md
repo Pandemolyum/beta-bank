@@ -167,7 +167,7 @@ Anchor data is rare and spread over several tags: `climbing:anchor` (about 50 us
 *   Some tags are on the route, and others on a separate `route_top` point. 238 of 403 North American route ways include such a point.
 *   Worldwide, 1,793 topo lines end at an anchor marker. This shows that there is an anchor, but not its type.
 
-**Hazard tags:** no OSM object in Red River Gorge has one, such as `climbing:hazard:long_runout` (checked on 2026-12-25).
+**Hazard tags:** no OSM object in Red River Gorge has one, such as `climbing:hazard:long_runout` (checked on 2026-12-25). Worldwide, 14 such tags are in use. 209 climbing objects have at least one that warns of something, and 44 of these are crags or areas. All values are `yes` or `no` ([Overpass](https://overpass-api.de/), 2026-12-25).
 
 ## Topo lines and photos
 
@@ -202,6 +202,10 @@ Red River Gorge, measured on 2026-12-25 with the finished [tree](../designs/phas
 | Levels of areas | 6 |
 | Areas that contain areas and also climbs | 9: 8 crags, and the region because of the 12 climbs |
 | Most climbs directly in one area | 61, in "Long Wall" |
+
+**The order along the wall,** counted on the same day for the [first screens](../designs/phase-1d-area-and-climb-screens.md#what-the-screens-must-handle): in 141 areas, all climbs that are directly in them have one. In 76 areas only some have one, such as "Long Wall" with 40 of 61, and in 29 none has.
+
+**What a climber must know,** counted with a request for each area and each climb: the grades of 99 climbs don't overlap, 208 climbs have more than one grade text, 41 have no grade, and a name of 16 says "closed".
 
 ## Memory and storage
 
@@ -243,6 +247,16 @@ Measured on 2026-12-25 with all data of Red River Gorge, on the same computer. 2
 | Red River Gorge, with 44 areas and 12 climbs | 48 ms | 58 ms |
 | One climb | 34 ms | 46 ms |
 | The top of the tree | 7 ms | 18 ms |
+
+With the additions of [Phase 1d](../designs/phase-1d-area-and-climb-screens.md#the-server), later on the same day, also 20 requests one after the other:
+
+| Request | Debug build, median | Slowest |
+|---|---|---|
+| "Long Wall", with 61 climbs | 30 ms | 37 ms |
+| Red River Gorge, now also with the first climbs of each area that is not placed | 73 ms | 89 ms |
+| The top of the tree, now also with the start area and the number of climbs | 20 ms | 177 ms, the first request, which opens the connection to the database |
+
+A second run gave medians of 27, 65 and 19 ms. All of them meet the goal of 200 ms.
 
 *   **The times depend on what else the computer does.** In a second run, the area with 61 climbs took 60 ms in the median and 158 ms at most, and Red River Gorge 36 ms and 93 ms.
 *   **A new connection to the database is slower.** The server opens one when several requests arrive at once, and keeps at most 5. A request that has to wait for this took 164 ms in the median of 28 tries, and 250 ms at most. While the computer was busy, it was up to 541 ms. This misses the goal of 200 ms. The author accepted it on 2026-12-25: the two requests of the [Verification Plan](../designs/phase-1c-read-api.md#verification-plan) meet the goal one after the other. In one run of a release build, the slowest request was 75 ms, and the median without a new connection was 8 ms.

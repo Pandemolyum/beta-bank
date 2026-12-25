@@ -10,7 +10,9 @@ paths:
 - Only `BetaCore` creates objects from `beta-core`. They live in Rust's memory, so it copies each result into a plain read-only object and calls `free()` at once.
 - A photo's author is HTML from Commons. Never insert it into the page as HTML.
 - Test with `npm test`, which builds the WASM package first. Check lint and formatting (angular-eslint + Prettier) with `npm run lint`.
-- Offline-first: every screen in the MVP must work with no network. Don't add features that silently require connectivity; online-only features (weather, publishing) must degrade gracefully.
+- Requests go only through the `Server` service (`src/app/core/server.ts`). Its types are in `api-types.ts`, and the tests use the answers in `fixtures/api/`.
+- Fixed texts of the API are `string`, because the server can be newer than the app. Give every `@switch` or `switch` over one a default case that shows the text itself, and every fixed text a label in `src/app/shared/labels.ts`.
+- Offline-first: every screen in the MVP must work with no network. Until step 12 of the build plan, the area and climb screens need the server. Don't add features that silently require connectivity; online-only features (weather, publishing) must degrade gracefully.
 - Storage: structured data in SQLite via the Capacitor plugin; images and PMTiles on the filesystem via Capacitor Filesystem. Don't rely on IndexedDB/localStorage/Cache API for downloaded content (browsers can evict it).
 - Keep the build runnable as a plain web app for desktop; guard native-only APIs with `Capacitor.isNativePlatform()`.
 - Attribution must be visible wherever OSM, OpenBeta, or photo data is shown (see `data-licensing.md`).

@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-13
-*   **Last updated:** 2026-12-14
+*   **Last updated:** 2026-12-25
 
 --------------------------------------------------------------------------------
 
@@ -73,7 +73,7 @@ Every app feature that uses `beta-core` depends on this path. A fault found now 
 *   **Final Android application ID:** the project starts with the placeholder `dev.local.betabank`. The real ID must be chosen before the first Google Play upload, because it is permanent after that. It should also be chosen before anyone keeps real data in a test install: an app with a new ID installs as a separate app and cannot read the old app's data.
 *   **Branch protection:** CI does not stop a failed pull request from being merged until the repo owner adds a rule on `main` that requires the `rust`, `web` and `android` jobs. Do this once the workflow has run for the first time.
 *   **Old `.wasm` files in browsers:** the file name does not change between builds, so a browser can keep an old file after a web deployment. Solve this before the first web deployment.
-*   **Older Android WebViews:** does the app run on WebView 119, the minimum set in [Android project](#android-project)? That number comes from [Angular's support policy](https://angular.dev/reference/versions#browser-support). Only WebView 145 (API 37 emulator) was tested, with a throwaway project. Test an older WebView before the first screen ships in [step 8](PLAN-OVERVIEW.md#phase-1-read-only-data-path).
+*   **Older Android WebViews:** answered on 2026-12-25. The minimum set in [Android project](#android-project) is 119, from [Angular's support policy](https://angular.dev/reference/versions#browser-support). All browser tests pass on Chromium 119, with the first screens of [Phase 1d](phase-1d-area-and-climb-screens.md#the-old-browser). It has the same engine as a WebView of this version, but the Android parts are not tested. [`README.md`](../../README.md#check-the-app-on-an-old-browser) says how to repeat the check.
 
 ## Critical User Journeys (CUJs)
 
