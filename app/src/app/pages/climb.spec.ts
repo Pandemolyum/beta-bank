@@ -215,8 +215,11 @@ describe('Climb', () => {
     ['PG', 'PG: adequate protection, falls are not long', 0],
     ['X', 'X: little or no protection, a fall can be fatal', 1],
     ['PG-13', 'PG-13', 0],
+    ['RX', 'RX', 1],
   ])('explains the rating %s', async (safety, text, count) => {
-    const page = await render({ may_be_closed: false, records: [{ ...EMPTY, safety }] });
+    // Only the server decides what is dangerous.
+    const record = { ...EMPTY, safety: { text: safety, is_dangerous: count > 0 } };
+    const page = await render({ may_be_closed: false, records: [record] });
     expect(fact(page, 'Safety rating')).toEqual([`${text} OpenBeta`]);
     expect(warnings(page)).toHaveLength(count);
   });

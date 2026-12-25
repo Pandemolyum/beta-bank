@@ -66,10 +66,6 @@ export const SAFETY: Labels = new Map([
   ['X', 'X: little or no protection, a fall can be fatal'],
 ]);
 
-export function isDangerous(safety: string | null): boolean {
-  return safety === 'R' || safety === 'X';
-}
-
 /** An unknown text is shown as it is, because the server can be newer than the app. */
 export function label(labels: Labels, text: string): string {
   return labels.get(text) ?? withSpaces(text);

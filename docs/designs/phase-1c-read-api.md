@@ -755,7 +755,7 @@ A record of a climb has the first seven fields of the area record (`source` to `
 | `pitches_may_be_missing` | `true` or `false` |
 | `longest_pitch` | Metres |
 | `anchor` | `tags`, `kind`, `bolt_count` (as `bolts`), `unstable` |
-| `first_ascent`, `safety`, `description` | Text |
+| `first_ascent`, `safety`, `description` | Text. Since Phase 1d, [`safety` also says if it is dangerous](phase-1d-area-and-climb-screens.md#changes-to-the-json-format). |
 | `place` | `latitude`, `longitude`, `what` |
 
 **All fixed texts:**

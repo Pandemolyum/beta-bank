@@ -9,7 +9,7 @@ use beta_core::grade::{Grade, System};
 use beta_core::length::{Covers, Length};
 use beta_core::route::{
     Anchor, AnchorKind, Count, CountValue, Hazard, Names, Pitch, Place, PlaceKind, Route,
-    RouteRecord, Style,
+    RouteRecord, Style, is_dangerous,
 };
 use beta_core::source::{Source, SourceInfo};
 use beta_db::load::Loaded;
@@ -103,7 +103,7 @@ pub struct RouteEntry<'a> {
     other_names: Vec<&'a str>,
     grade: Option<GradeJson<'a>>,
     has_other_grades: bool,
-    safety: Option<&'a str>,
+    safety: Option<SafetyJson<'a>>,
     styles: Vec<&'a str>,
     wall_order: Option<i64>,
     is_placed: bool,
@@ -157,7 +157,7 @@ pub struct RouteRecordJson<'a> {
     longest_pitch: Option<f64>,
     anchor: Option<AnchorJson<'a>>,
     first_ascent: Option<&'a str>,
-    safety: Option<&'a str>,
+    safety: Option<SafetyJson<'a>>,
     description: Option<&'a str>,
     place: Option<PlaceJson>,
     hazards: Vec<HazardJson<'a>>,
@@ -206,6 +206,12 @@ struct PitchJson<'a> {
     version: Option<&'a str>,
     synced_at: Option<&'a str>,
     missing_since: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct SafetyJson<'a> {
+    text: &'a str,
+    is_dangerous: bool,
 }
 
 #[derive(Serialize)]
@@ -281,7 +287,7 @@ pub fn route_entry<'a>(child: &Child, route: &'a Route) -> RouteEntry<'a> {
         other_names: route.other_names(),
         grade: route.list_grade().map(grade),
         has_other_grades: route.has_other_grades(),
-        safety: route.safety(),
+        safety: route.safety().map(safety),
         styles: route.styles().into_iter().map(style).collect(),
         wall_order: child.wall_order,
         is_placed: child.is_placed,
@@ -348,7 +354,7 @@ fn route_record<'a>(
         longest_pitch: record.longest_pitch(),
         anchor: record.anchor.as_ref().map(anchor),
         first_ascent: record.first_ascent.as_deref(),
-        safety: record.safety.as_deref(),
+        safety: record.safety.as_deref().map(safety),
         description: record.description.as_deref(),
         place: record.place.as_ref().map(place),
         hazards: record.hazards.iter().map(hazard).collect(),
@@ -430,6 +436,13 @@ fn pitch<'a>(pitch: &'a Pitch, missing_since: &'a BTreeMap<Source, String>) -> P
         missing_since: info
             .and_then(|info| missing_since.get(&info.source))
             .map(String::as_str),
+    }
+}
+
+fn safety(text: &str) -> SafetyJson<'_> {
+    SafetyJson {
+        text,
+        is_dangerous: is_dangerous(text),
     }
 }
 

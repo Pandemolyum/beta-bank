@@ -9,7 +9,6 @@ import {
   SAFETY,
   countText,
   hazardText,
-  isDangerous,
   label,
   lengthText,
   positionText,
@@ -65,7 +64,7 @@ export class Climb {
     const records = this.records();
     const pitches = records.flatMap((record) => record.pitches);
     const safety = records.flatMap(({ safety }) =>
-      safety && isDangerous(safety) ? [label(SAFETY, safety)] : [],
+      safety?.is_dangerous ? [label(SAFETY, safety.text)] : [],
     );
     return [
       ...goneWarning('climb', records, this.locale),
@@ -95,7 +94,7 @@ export class Climb {
       },
       {
         label: 'Safety rating',
-        values: sameTexts(records, ({ safety }) => safety && label(SAFETY, safety)),
+        values: sameTexts(records, ({ safety }) => safety && label(SAFETY, safety.text)),
       },
       { label: 'First ascent', values: sameTexts(records, (record) => record.first_ascent) },
       { label: 'Description', values: sameTexts(records, (record) => record.description) },

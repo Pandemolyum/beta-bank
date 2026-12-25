@@ -35,10 +35,10 @@
                   climb.name ?? 'Unnamed climb'
                 }}</span>
                 <span class="row-details">
-                  @if (isDangerous(climb.safety)) {
-                    <app-mark>{{ climb.safety }}</app-mark>
+                  @if (climb.safety?.is_dangerous) {
+                    <app-mark>{{ climb.safety?.text }}</app-mark>
                   } @else if (climb.safety) {
-                    <span>{{ climb.safety }}</span>
+                    <span>{{ climb.safety.text }}</span>
                   }
                   @if (climb.styles.length) {
                     <span>{{ styleNames(climb.styles) }}</span>

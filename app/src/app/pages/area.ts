@@ -5,15 +5,7 @@ import { Server, answerOf } from '../core/server';
 import { AreaRow } from '../shared/area-row';
 import { Attribution } from '../shared/attribution';
 import { Icon } from '../shared/icon';
-import {
-  PLACES,
-  hazardText,
-  isDangerous,
-  label,
-  positionText,
-  sourceNames,
-  styleNames,
-} from '../shared/labels';
+import { PLACES, hazardText, label, positionText, sourceNames, styleNames } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
 import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
@@ -97,7 +89,6 @@ export class Area {
     this.records().flatMap(({ place, source }) => (place ? [{ place, source }] : [])),
   );
 
-  protected readonly isDangerous = isDangerous;
   protected readonly positionText = positionText;
   protected readonly sourceNames = sourceNames;
   protected readonly styleNames = styleNames;
