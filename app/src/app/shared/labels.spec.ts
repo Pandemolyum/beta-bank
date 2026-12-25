@@ -11,6 +11,7 @@ import {
   isDangerous,
   label,
   lengthText,
+  objectName,
   sourceNames,
 } from './labels';
 
@@ -69,6 +70,11 @@ describe('labels', () => {
     expect(sourceNames(['osm/way/1', 'osm/node/1', 'openbeta/climb/x'])).toBe(
       'OpenStreetMap and OpenBeta',
     );
+  });
+
+  it('names an object of a source', () => {
+    expect(objectName('osm/way/11')).toBe('OpenStreetMap way 11');
+    expect(objectName('openbeta/climb/x')).toBe('OpenBeta climb');
   });
 
   it('counts bolts', () => {

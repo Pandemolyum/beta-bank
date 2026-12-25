@@ -185,15 +185,30 @@ describe('Climb', () => {
 
   it('shows pitches with their length and hazards', async () => {
     const page = await render();
-    expect([...page.querySelectorAll('.pitch')].map(clean)).toEqual([
-      'Pitch 1 No grade Length: Unknown The source says "zero".',
-      `Pitch 2 No grade Length: 30 m Not confirmed ${NO_UNIT} Missing anchor`,
+    const pitches = [...page.querySelectorAll('.pitch')];
+    expect(pitches.map(clean)).toEqual([
+      expect.stringMatching(
+        /^Pitch 1 No grade Length: Unknown The source says "zero"\. OpenStreetMap way 12 last sync /,
+      ),
+      expect.stringContaining(
+        `Length: 30 m Not confirmed ${NO_UNIT} Missing anchor OpenStreetMap way 11`,
+      ),
     ]);
+    // Each pitch has an object of its own.
+    expect(pitches.map((pitch) => pitch.querySelector('a')?.href)).toEqual(
+      osm.pitches.map((pitch) => pitch.source_url),
+    );
     expect(clean(page)).not.toContain('may be missing');
   });
 
   it('says that a pitch may be missing', async () => {
-    const pitch = { ...osm.pitches[0], length: null, grades: [...osm.grades, openbeta.grades[0]] };
+    const own = { source: null, source_url: null, synced_at: null };
+    const pitch = {
+      ...osm.pitches[0],
+      ...own,
+      length: null,
+      grades: [...osm.grades, openbeta.grades[0]],
+    };
     const page = await renderRecord({ pitches: [pitch], pitches_may_be_missing: true });
     expect(clean(page.querySelector('.pitch'))).toBe('Pitch 1 5.9, 5.7 Length: Unknown');
     expect(clean(page)).toContain('A pitch may be missing here.');

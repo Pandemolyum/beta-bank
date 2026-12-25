@@ -193,7 +193,7 @@ From top to bottom:
 2.  **Warnings,** in one box and in this order: gone from all sources, may be closed, hazards of the climb and of its pitches, safety rating R or X.
 3.  **Grades.** Each text once, with its sources: "5.10b, OpenStreetMap and OpenBeta". If they don't overlap: "The recorded grades disagree. It is also possible that they describe different climbs."
 4.  **Facts:** the values of all records, each with its source. If two records differ, both values are there.
-5.  **Pitches,** if the source describes them one by one, with grade, [length](#length) and hazards. If one may be missing, the page says so.
+5.  **Pitches,** if the source describes them one by one, with grade, [length](#length) and hazards. **Added on 2026-12-25:** a pitch that is an object of its own has a link to it and the time of its last sync, so that a climber can check a hazard there. If one may be missing, the page says so.
 6.  **Sources:** for each record a link to its page, the license, and the time of the last sync.
 7.  **Attribution.**
 

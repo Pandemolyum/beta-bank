@@ -92,6 +92,13 @@ export function sourceNames(sources: readonly string[]): string {
   return new Intl.ListFormat('en').format(names);
 }
 
+/** Such as "OpenStreetMap way 11". Only the numbers of OSM say something to a reader. */
+export function objectName(source: string): string {
+  const [first, kind, id] = source.split('/');
+  const parts = [label(SOURCES, first), kind, first === 'osm' ? id : undefined];
+  return parts.filter((part) => part).join(' ');
+}
+
 export function countText(count: Count): string {
   switch (count.kind) {
     case 'number':

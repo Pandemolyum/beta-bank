@@ -72,6 +72,20 @@
             @for (hazard of pitch.hazards; track $index) {
               <p class="mark warning"><app-icon name="warning" />{{ hazard }}</p>
             }
+            @if (pitch.object; as object) {
+              <p class="small muted">
+                @if (object.url) {
+                  <a class="touch-link" [href]="object.url" target="_blank" rel="noopener">{{
+                    object.name
+                  }}</a>
+                } @else {
+                  {{ object.name }}
+                }
+                @if (pitch.syncedAt) {
+                  <span>last sync {{ pitch.syncedAt | date: 'medium' }}</span>
+                }
+              </p>
+            }
           </li>
         }
       </ol>

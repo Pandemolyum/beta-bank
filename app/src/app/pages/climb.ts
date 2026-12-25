@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import { Anchor, ClimbRecord, Length } from '../core/api-types';
 import { Server } from '../core/server';
@@ -13,6 +14,7 @@ import {
   isDangerous,
   label,
   lengthText,
+  objectName,
   sourceNames,
 } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
@@ -35,7 +37,7 @@ const UNKNOWN: Value = { text: 'Unknown', isUnconfirmed: false, notes: [], sourc
 
 @Component({
   selector: 'app-climb',
-  imports: [Attribution, Icon, LoadState, PageHeading, PathNav, Sources, Warnings],
+  imports: [Attribution, DatePipe, Icon, LoadState, PageHeading, PathNav, Sources, Warnings],
   templateUrl: './climb.html',
   styleUrl: './climb.scss',
 })
@@ -108,6 +110,9 @@ export class Climb {
         grades: pitch.grades.map((grade) => grade.text).join(', '),
         length: pitch.length ? length(pitch.length, record.source, true) : UNKNOWN,
         hazards: pitch.hazards.map(hazardText),
+        // Its own object, so that a reader can check a hazard there.
+        object: pitch.source && { name: objectName(pitch.source), url: pitch.source_url },
+        syncedAt: pitch.synced_at,
       })),
     }));
   });
