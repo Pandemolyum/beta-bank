@@ -807,7 +807,7 @@ Import the same saved answers as in [Phase 1c](phase-1c-read-api.md#verification
 | "Jac Mac" | "May be closed", in the list and on its page, which also has the name "Jac Mac (closed)" |
 | "Relay Race" | 5.11 in the list with `+`. Both grades and the note about them on its page. |
 | A climb with a length | "Not confirmed", and the sentences about the unit and the pitch |
-| The author opens "Long" from `fixtures/api/` in a browser window | The box at the top has, in this order: may be closed, anchor in poor condition, long runout (8), missing anchor of pitch 2, and R. The length and the anchor have the small red mark. The two look clearly different. |
+| The author opens "Long" from `fixtures/api/` in a browser window | The box at the top has, in this order: may be closed, long runout (8), anchor in poor condition, missing anchor of pitch 2, and R. The length and the anchor have the small red mark. The two look clearly different. |
 | Time of the requests for `/v1/areas`, Red River Gorge and "Long Wall", 20 times each, with a debug build | At most 200 ms in the median. If it is missed, write it down and tell the author before going on. |
 | On the phone, after `adb reverse`: from the start to a climb, back with the gesture of the system, then back on the first page | Each page opens. The list is at its old position. The app goes into the background. |
 | On the phone, without the server | "Can't reach the server", and "Try again" works after the server has started |
