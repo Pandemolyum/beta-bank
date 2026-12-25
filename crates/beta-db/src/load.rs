@@ -50,8 +50,16 @@ pub async fn resolve(db: &mut PgConnection, id: Uuid, what: What) -> Result<Opti
 pub async fn routes(db: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Loaded<Route>>, Error> {
     let read = |object: &Object| -> Option<RouteRecord> {
         match object {
-            Object::Osm(object, synced_at) => match osm::read(object, synced_at)? {
-                OsmRecord::Route(record) => Some(record),
+            Object::Osm(object, synced_at, pitches) => match osm::read(object, synced_at)? {
+                OsmRecord::Route(mut record) => {
+                    // A pitch can be older than its climb, if it was gone earlier.
+                    for info in record.pitches.iter_mut().filter_map(|p| p.info.as_mut()) {
+                        if let Some(time) = pitches.get(&info.source) {
+                            info.synced_at.clone_from(time);
+                        }
+                    }
+                    Some(record)
+                }
                 OsmRecord::Area(_) => None,
             },
             Object::OpenBeta(OpenBetaKind::Climb, object, synced_at) => {
@@ -72,7 +80,7 @@ pub async fn routes(db: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Loaded<Ro
 pub async fn areas(db: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Loaded<Area>>, Error> {
     let read = |object: &Object| -> Option<AreaRecord> {
         match object {
-            Object::Osm(object, synced_at) => match osm::read(object, synced_at)? {
+            Object::Osm(object, synced_at, _) => match osm::read(object, synced_at)? {
                 OsmRecord::Area(record) => Some(record),
                 OsmRecord::Route(_) => None,
             },
@@ -92,7 +100,8 @@ pub async fn areas(db: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Loaded<Are
 
 /// One object as `beta-core` reads it, and when it was synced.
 enum Object {
-    Osm(OsmObject, String),
+    /// Also when each of its pitches was synced.
+    Osm(OsmObject, String, BTreeMap<Source, String>),
     OpenBeta(OpenBetaKind, OpenBetaObject, String),
 }
 
@@ -195,9 +204,16 @@ fn objects_of(
             .map(|o| (o.object.id(), o.synced_at.as_str()))
             .collect();
         for object in objects(&group, &elements) {
-            let time = synced_at.get(&(object.kind, object.id));
-            let time = time.copied().unwrap_or(&first.synced_at).to_string();
-            found.push(Object::Osm(object, time));
+            let time = |object: &OsmObject| {
+                let time = synced_at.get(&(object.kind, object.id));
+                time.copied().unwrap_or(&first.synced_at).to_string()
+            };
+            let pitches = object.members.iter();
+            let pitches = pitches
+                .map(|pitch| (Source::Osm(pitch.kind, pitch.id), time(pitch)))
+                .collect();
+            let time = time(&object);
+            found.push(Object::Osm(object, time, pitches));
         }
     }
     let from_openbeta = openbeta

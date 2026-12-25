@@ -348,13 +348,21 @@ async fn a_climb_has_this_format(pool: PgPool) {
                             "number": 1,
                             "grades": [],
                             "length": length("zero", json!(null)),
-                            "source": "osm/way/12"
+                            "source": "osm/way/12",
+                            "source_url": "https://www.openstreetmap.org/way/12",
+                            "version": "1",
+                            "synced_at": "2026-01-01T00:00:00Z",
+                            "missing_since": null
                         },
                         {
                             "number": 2,
                             "grades": [],
                             "length": length("30", json!(30.0)),
-                            "source": "osm/way/11"
+                            "source": "osm/way/11",
+                            "source_url": "https://www.openstreetmap.org/way/11",
+                            "version": "1",
+                            "synced_at": "2026-01-01T00:00:00Z",
+                            "missing_since": null
                         }
                     ],
                     "pitches_may_be_missing": false,
@@ -478,6 +486,33 @@ async fn a_climb_that_is_gone_has_an_answer(pool: PgPool) {
     let record = &route["records"][0];
     assert_eq!(record["missing_since"], "2026-01-02T00:00:00Z");
     assert_eq!(record["synced_at"], "2026-01-01T00:00:00Z");
+}
+
+#[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
+#[ignore = "needs a database"]
+async fn a_pitch_that_was_gone_first_has_its_own_times(pool: PgPool) {
+    both(&pool).await;
+    // First one pitch is gone, and then the climb with the other one.
+    let mut answer = osm(2);
+    for (day, gone) in [(2, &[(Way, 11)][..]), (3, &[(Relation, 101), (Way, 12)])] {
+        for id in gone {
+            answer.elements.remove(id).unwrap();
+            answer.details.remove(id).unwrap();
+        }
+        answer = at(day, answer);
+        imported(&pool, &answer).await;
+    }
+    let server = server_pool(&pool);
+    let id = id_of(&pool, "osm/relation/101").await;
+    let answer = get(&server, &format!("/v1/routes/{id}")).await;
+    let record = &answer["route"]["records"][0];
+    let time = |day: u32| json!(common::time(day));
+    let times = |value: &Value| (value["synced_at"].clone(), value["missing_since"].clone());
+    assert_eq!(times(record), (time(2), time(3)));
+    let pitches = &record["pitches"];
+    assert_eq!(all(pitches, "source"), ["osm/way/12", "osm/way/11"]);
+    assert_eq!(times(&pitches[0]), (time(2), time(3)));
+    assert_eq!(times(&pitches[1]), (time(1), time(2)));
 }
 
 // ---------- Errors ----------

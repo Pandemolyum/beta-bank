@@ -412,6 +412,36 @@ async fn a_climb_that_is_gone_keeps_everything(pool: PgPool) {
     assert!(own.missing_since.is_empty());
 }
 
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn a_pitch_has_its_own_sync_time(pool: PgPool) {
+    imported(&pool, &at(1, file())).await;
+    let times = async || -> (String, Vec<String>) {
+        let long = route(&pool, LONG).await.item;
+        let record = &long.records()[0];
+        let pitches = record.pitches.iter();
+        let pitches = pitches.map(|pitch| pitch.info.as_ref().unwrap().synced_at.clone());
+        (record.info.synced_at.clone(), pitches.collect())
+    };
+    assert_eq!(times().await, (time(1), vec![time(1), time(1)]));
+
+    // Without a position, a pitch is neither stored again nor gone.
+    let mut answer = without(at(2, file()), &[(Way, 11)]);
+    answer.without_position.push((Way, 11));
+    imported(&pool, &answer).await;
+    assert_eq!(times().await, (time(2), vec![time(2), time(1)]));
+
+    // One pitch is gone before the climb.
+    imported(&pool, &at(3, file())).await;
+    imported(&pool, &without(at(4, file()), &[(Way, 11)])).await;
+    let gone = [(Relation, 101), (Way, 11), (Way, 12)];
+    imported(&pool, &without(at(5, file()), &gone)).await;
+    assert_eq!(times().await, (time(4), vec![time(4), time(3)]));
+    let missing = route(&pool, LONG).await.missing_since;
+    let since = |id: OsmId| missing[&Source::Osm(id.0, id.1)].clone();
+    assert_eq!(gone.map(since), [time(5), time(4), time(5)]);
+}
+
 /// Two climbs share a pitch that is gone. Only one of them is gone too.
 #[sqlx::test]
 #[ignore = "needs a database"]

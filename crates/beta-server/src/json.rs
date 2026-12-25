@@ -174,8 +174,13 @@ struct PitchJson<'a> {
     number: u32,
     grades: Vec<GradeJson<'a>>,
     length: Option<LengthJson<'a>>,
-    /// `None` if the pitch has no object of its own.
+    /// This and the next fields are `None` if the pitch has no object of its own. The
+    /// license is that of the record, but the times can differ.
     source: Option<String>,
+    source_url: Option<String>,
+    version: Option<&'a str>,
+    synced_at: Option<&'a str>,
+    missing_since: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -281,7 +286,11 @@ fn route_record<'a>(
         length: record.length.as_ref().map(length),
         bolts: record.bolts.as_ref().map(count),
         pitch_count: record.pitch_count.as_ref().map(count),
-        pitches: record.pitches.iter().map(pitch).collect(),
+        pitches: record
+            .pitches
+            .iter()
+            .map(|value| pitch(value, missing_since))
+            .collect(),
         pitches_may_be_missing: record.pitches_may_be_missing,
         longest_pitch: record.longest_pitch(),
         anchor: record.anchor.as_ref().map(anchor),
@@ -353,12 +362,19 @@ fn count(count: &Count) -> CountJson<'_> {
     }
 }
 
-fn pitch(pitch: &Pitch) -> PitchJson<'_> {
+fn pitch<'a>(pitch: &'a Pitch, missing_since: &'a BTreeMap<Source, String>) -> PitchJson<'a> {
+    let info = pitch.info.as_ref();
     PitchJson {
         number: pitch.number,
         grades: pitch.grades.iter().map(grade).collect(),
         length: pitch.length.as_ref().map(length),
-        source: pitch.info.as_ref().map(|info| info.source.to_string()),
+        source: info.map(|info| info.source.to_string()),
+        source_url: info.and_then(|info| source_url(&info.source)),
+        version: info.and_then(|info| info.version.as_deref()),
+        synced_at: info.map(|info| info.synced_at.as_str()),
+        missing_since: info
+            .and_then(|info| missing_since.get(&info.source))
+            .map(String::as_str),
     }
 }
 
