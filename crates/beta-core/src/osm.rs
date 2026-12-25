@@ -9,8 +9,8 @@ use crate::grade::{Grade, System};
 use crate::length::{Covers, Length};
 use crate::photo::file_name;
 use crate::route::{
-    Anchor, AnchorKind, Count, CountValue, Names, ParentLink, Pitch, Place, PlaceKind, RouteRecord,
-    Style, TopoLine, pitch_lengths,
+    Anchor, AnchorKind, Count, CountValue, Hazard, Names, ParentLink, Pitch, Place, PlaceKind,
+    RouteRecord, Style, TopoLine, pitch_lengths,
 };
 use crate::source::{OsmKind, Source, SourceInfo};
 use crate::topo::TopoPath;
@@ -62,6 +62,7 @@ pub fn read(object: &OsmObject, synced_at: &str) -> Option<OsmRecord> {
         names: names(&object.tags),
         place: Some(place(object, PlaceKind::Centre)),
         description: object.tags.get("description").cloned(),
+        hazards: hazards(&object.tags),
         parents: object.parents.clone(),
         ..AreaRecord::new(info(object, synced_at), kind)
     }))
@@ -89,6 +90,7 @@ fn read_route(object: &OsmObject, synced_at: &str) -> RouteRecord {
         first_ascent: tags.get("author").cloned(),
         description: tags.get("description").cloned(),
         place: Some(place(object, PlaceKind::Start)),
+        hazards: hazards(tags),
         parents: object
             .parents
             .iter()
@@ -107,6 +109,7 @@ fn read_top(object: &OsmObject, synced_at: &str) -> RouteRecord {
     RouteRecord {
         anchor: anchor(&object.tags, true),
         place: Some(place(object, PlaceKind::Top)),
+        hazards: hazards(&object.tags),
         ..RouteRecord::new(info(object, synced_at))
     }
 }
@@ -250,6 +253,7 @@ fn pitches(object: &OsmObject, synced_at: &str) -> Vec<Pitch> {
                 .tags
                 .get("climbing:length")
                 .map(|text| Length::read(text, Covers::NotStated)),
+            hazards: hazards(&member.tags),
         })
         .collect()
 }
@@ -300,6 +304,20 @@ fn anchor(tags: &Tags, is_top: bool) -> Option<Anchor> {
             .map(|text| bolts(text)),
         unstable: is_yes(tags, UNSTABLE),
     })
+}
+
+/// Every tag about a hazard, also if we don't know its kind. `no` is the only value
+/// that says that there is none. The two tags about anchors also describe the anchor.
+fn hazards(tags: &Tags) -> Vec<Hazard> {
+    tags.iter()
+        .filter(|(_, text)| *text != "no")
+        .filter_map(|(key, text)| {
+            Some(Hazard {
+                kind: key.strip_prefix("climbing:hazard:")?.to_string(),
+                text: text.clone(),
+            })
+        })
+        .collect()
 }
 
 fn topo_lines(tags: &Tags) -> Vec<TopoLine> {

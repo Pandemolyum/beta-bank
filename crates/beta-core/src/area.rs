@@ -1,6 +1,6 @@
 //! A climbing area, and what each source says about it.
 
-use crate::route::{Names, Place, main_name, other_names};
+use crate::route::{Hazard, Names, Place, main_name, other_names};
 use crate::source::{self, Record, Source, SourceInfo};
 
 /// Our own ID, and the records that describe the area.
@@ -18,6 +18,8 @@ pub struct AreaRecord {
     pub kind: AreaKind,
     pub place: Option<Place>,
     pub description: Option<String>,
+    /// Hazards of the area itself, not those of its climbs.
+    pub hazards: Vec<Hazard>,
     /// An area can be in several areas.
     pub parents: Vec<Source>,
 }
@@ -88,6 +90,11 @@ impl Area {
         self.records.iter().find_map(|r| r.place.as_ref())
     }
 
+    /// A record has a hazard. Those of the climbs in the area do not count.
+    pub fn has_hazards(&self) -> bool {
+        self.records.iter().any(|r| !r.hazards.is_empty())
+    }
+
     pub fn places(&self) -> Vec<(&Source, &Place)> {
         self.records
             .iter()
@@ -105,6 +112,7 @@ impl AreaRecord {
             kind,
             place: None,
             description: None,
+            hazards: Vec::new(),
             parents: Vec::new(),
         }
     }

@@ -11,7 +11,9 @@ use beta_core::length::{Covers, Length};
 use beta_core::openbeta::{self, OpenBetaObject};
 use beta_core::osm::{self, OsmObject, OsmRecord};
 use beta_core::photo::{self, CommonsFile, PhotoError};
-use beta_core::route::{AnchorKind, Count, CountValue, PlaceKind, Route, RouteRecord, Style};
+use beta_core::route::{
+    AnchorKind, Count, CountValue, Hazard, PlaceKind, Route, RouteRecord, Style,
+};
 use beta_core::source::{OpenBetaKind, OsmKind, Source, SourceInfo};
 use common::{as_text, openbeta_areas, openbeta_climbs};
 use serde_json::Value;
@@ -39,6 +41,10 @@ impl OsmFile {
 
     fn single_cases() -> OsmFile {
         OsmFile::load(include_str!("../../../fixtures/osm/single-cases.json"))
+    }
+
+    fn hazards() -> OsmFile {
+        OsmFile::load(include_str!("../../../fixtures/osm/hazards.json"))
     }
 
     /// Reads every object that is not a pitch of another one.
@@ -864,6 +870,93 @@ fn bolts_belong_to_the_route_or_to_the_anchor() {
     );
     assert_eq!(anchor.kind, None);
     assert_eq!(made_up("route_top", &[]).anchor, None);
+}
+
+// ---------- Hazards ----------
+
+/// Kind and text of each hazard.
+fn hazards(hazards: &[Hazard]) -> Vec<(&str, &str)> {
+    let hazards = hazards.iter();
+    hazards
+        .map(|hazard| (hazard.kind.as_str(), hazard.text.as_str()))
+        .collect()
+}
+
+fn route_of(record: RouteRecord) -> Route {
+    let mut route = Route::new("r1".to_string());
+    route.set_record(record);
+    route
+}
+
+#[test]
+fn hazards_of_climbs_and_areas() {
+    let file = OsmFile::hazards();
+    let vlny = file.route(11580044121);
+    assert_eq!(hazards(&vlny.hazards), [("long_runout", "yes")]);
+    assert!(route_of(vlny).has_hazards());
+
+    let yes = |kinds: &[&'static str]| -> Vec<_> { kinds.iter().map(|k| (*k, "yes")).collect() };
+    for (id, kinds) in [
+        // "Ephel Duath" has 13 hazard tags that all say `no`.
+        (694147020, &[][..]),
+        // "Konstein"
+        (
+            21355220,
+            &["bad_protection", "first_bolt_high", "long_runout"],
+        ),
+        // "Zubák - SZ stěna"
+        (17641260, &["loose_rock", "missing_anchor"]),
+    ] {
+        let record = file.area(id);
+        assert_eq!(hazards(&record.hazards), yes(kinds), "{id}");
+        let mut area = Area::new("a1".to_string());
+        area.set_record(record);
+        assert_eq!(area.has_hazards(), !kinds.is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn a_hazard_can_have_any_kind_and_text() {
+    let tags = [
+        ("climbing:hazard:falling_ice", "yes"),
+        ("climbing:hazard:long_runout", "8"),
+        ("climbing:hazard:unstable_anchor", "yes"),
+        ("climbing:hazard:wet", "no"),
+        ("climbing:hazard", "yes"),
+    ];
+    let expected = [
+        ("falling_ice", "yes"),
+        ("long_runout", "8"),
+        ("unstable_anchor", "yes"),
+    ];
+    let route = made_up("route", &tags);
+    assert_eq!(hazards(&route.hazards), expected);
+    // It still describes the anchor.
+    assert!(route.anchor.as_ref().unwrap().unstable);
+
+    let top = made_up("route_top", &tags);
+    assert_eq!(hazards(&top.hazards), expected);
+    assert!(route_of(top).has_hazards());
+
+    let without = made_up("route", &[("climbing:hazard:wet", "no")]);
+    assert_eq!(hazards(&without.hazards), []);
+    assert!(!route_of(without).has_hazards());
+}
+
+#[test]
+fn a_hazard_of_a_pitch_is_a_hazard_of_the_climb() {
+    let mut file = OsmFile::quebec();
+    // The second pitch of "Fantasme".
+    let mut elements = file.0.iter_mut();
+    let pitch = elements.find(|e| e["id"] == 1592390281).unwrap();
+    pitch["tags"]["climbing:hazard:missing_anchor"] = "yes".into();
+    let fantasme = file.route(22983527);
+    assert_eq!(hazards(&fantasme.hazards), []);
+    assert_eq!(hazards(&fantasme.pitches[0].hazards), []);
+    let expected = [("missing_anchor", "yes")];
+    assert_eq!(hazards(&fantasme.pitches[1].hazards), expected);
+    assert!(route_of(fantasme).has_hazards());
+    assert!(!route_of(OsmFile::quebec().route(22983527)).has_hazards());
 }
 
 #[test]

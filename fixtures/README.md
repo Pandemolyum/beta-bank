@@ -11,7 +11,7 @@ The [MIT license](../LICENSE) of the code does **not** cover the records in `osm
 | `commons/` | [Wikimedia Commons](https://commons.wikimedia.org/), through its [API](https://commons.wikimedia.org/w/api.php). Only metadata, no photos. | Per photo, see below | Per photo, see below |
 | `expected/` | Made for this project. Some single texts are copied from OSM tags. | [MIT](../LICENSE) | |
 
-All records were fetched on 2026-12-23, except `osm/shawangunks.json`, `osm/red-river-gorge-areas.json`, `osm/matching.json` and `openbeta/matching.json`, which were fetched on 2026-12-24. Real data changes, so the tests check these files and not the live sources. The designs of [Phase 0b](../docs/designs/phase-0b-data-types-grades-topo.md#real-records), [Phase 1a](../docs/designs/phase-1a-osm-import.md#test-data) and [Phase 1b](../docs/designs/phase-1b-openbeta-import.md#test-data) list what each record tests. Phase 1a uses `osm/shawangunks.json` and `osm/red-river-gorge-areas.json`, and also objects from `osm/quebec.json` and `osm/single-cases.json`. Phase 1b uses the two `matching.json` files, and also objects from the files of Red River Gorge.
+All records were fetched on 2026-12-23, except `osm/shawangunks.json`, `osm/red-river-gorge-areas.json`, `osm/matching.json` and `openbeta/matching.json`, which were fetched on 2026-12-24, and `osm/hazards.json`, which was fetched on 2026-12-25. Real data changes, so the tests check these files and not the live sources. The designs of [Phase 0b](../docs/designs/phase-0b-data-types-grades-topo.md#real-records), [Phase 1a](../docs/designs/phase-1a-osm-import.md#test-data), [Phase 1b](../docs/designs/phase-1b-openbeta-import.md#test-data) and [Phase 1d](../docs/designs/phase-1d-area-and-climb-screens.md#test-data) list what each record tests. Phase 1a uses `osm/shawangunks.json` and `osm/red-river-gorge-areas.json`, and also objects from `osm/quebec.json` and `osm/single-cases.json`. Phase 1b uses the two `matching.json` files, and also objects from the files of Red River Gorge. Phase 1d uses `osm/hazards.json`.
 
 ## `osm/`
 
@@ -25,7 +25,7 @@ Objects are fetched by ID, together with the members of a route relation and the
 .a <; out meta center;
 ```
 
-The three files of 2026-12-24 contain only the objects themselves (`.a out meta center;`).
+The three files of 2026-12-24 and `osm/hazards.json` contain only the objects themselves (`.a out meta center;`).
 
 Only the objects that a test needs are kept, and the names and IDs of mappers are removed (`user`, `uid` and `changeset`). Remove them from new records too. The objects are otherwise unchanged. The header of the answer is shortened, and each object is on one line.
 
