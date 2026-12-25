@@ -1,0 +1,126 @@
+{
+  "area": {
+    "areas": [
+      {
+        "climb_count": 5,
+        "first_climbs": [],
+        "has_hazards": false,
+        "id": "00000000-0000-0000-0000-000000000001",
+        "is_placed": true,
+        "kind": "crag",
+        "name": "Long Wall",
+        "other_names": [],
+        "place": {
+          "latitude": 37.7004,
+          "longitude": -83.7004,
+          "what": "centre"
+        }
+      },
+      {
+        "climb_count": 1,
+        "first_climbs": [],
+        "has_hazards": false,
+        "id": "00000000-0000-0000-0000-000000000002",
+        "is_placed": true,
+        "kind": "crag",
+        "name": "Other Wall",
+        "other_names": [],
+        "place": {
+          "latitude": 37.71,
+          "longitude": -83.71,
+          "what": "centre"
+        }
+      },
+      {
+        "climb_count": 0,
+        "first_climbs": [],
+        "has_hazards": false,
+        "id": "00000000-0000-0000-0000-000000000016",
+        "is_placed": false,
+        "kind": "crag",
+        "name": "Empty Wall",
+        "other_names": [],
+        "place": {
+          "latitude": 37.6,
+          "longitude": -83.6,
+          "what": "centre"
+        }
+      },
+      {
+        "climb_count": 1,
+        "first_climbs": [
+          "Far Climb"
+        ],
+        "has_hazards": false,
+        "id": "00000000-0000-0000-0000-000000000015",
+        "is_placed": false,
+        "kind": "crag",
+        "name": "Far Wall",
+        "other_names": [],
+        "place": {
+          "latitude": 37.6,
+          "longitude": -83.6,
+          "what": "centre"
+        }
+      }
+    ],
+    "id": "00000000-0000-0000-0000-000000000004",
+    "is_placed": true,
+    "name": "Red River Gorge",
+    "other_names": [],
+    "paths": [
+      [
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000003",
+          "is_placed": true,
+          "name": "USA"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000005",
+          "is_placed": true,
+          "name": "Kentucky"
+        }
+      ]
+    ],
+    "records": [
+      {
+        "description": null,
+        "hazards": [],
+        "kind": "area",
+        "license": "CC0-1.0",
+        "missing_since": null,
+        "names": {
+          "has_no_name": false,
+          "main": "Red River Gorge",
+          "others": []
+        },
+        "place": {
+          "latitude": 37.7,
+          "longitude": -83.7,
+          "what": "centre"
+        },
+        "source": "openbeta/area/78da26bc-cd94-5ac8-8e1c-815f7f30a28b",
+        "source_url": "https://openbeta.io/area/78da26bc-cd94-5ac8-8e1c-815f7f30a28b",
+        "synced_at": "2026-01-01T00:00:00Z",
+        "version": null
+      }
+    ],
+    "routes": []
+  },
+  "attribution": [
+    {
+      "text": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "text": "OpenBeta",
+      "url": "https://openbeta.io/"
+    }
+  ],
+  "license": {
+    "name": "ODbL-1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  }
+}

@@ -1,0 +1,96 @@
+@if (answer(); as answer) {
+  @let area = answer.area;
+  <app-path-nav [paths]="area.paths" />
+  <app-page-heading
+    [text]="area.name ?? 'Unnamed area'"
+    [isStandIn]="area.name === null"
+    [pageId]="area.id"
+  />
+  @if (area.other_names.length) {
+    <p class="muted">Also called: {{ area.other_names.join(', ') }}</p>
+  }
+  <app-warnings [texts]="warnings()" />
+
+  @for (section of sections(); track section.title) {
+    <h2>{{ section.title }}</h2>
+    @if (section.areas.length) {
+      <ul class="rows">
+        @for (entry of section.areas; track entry.id) {
+          <li><app-area-row [area]="entry" /></li>
+        }
+      </ul>
+    }
+    @if (section.leftOut === 1) {
+      <p class="left-out muted small">1 more area has no recorded climbs</p>
+    } @else if (section.leftOut) {
+      <p class="left-out muted small">{{ section.leftOut }} more areas have no recorded climbs</p>
+    }
+    @if (section.climbs.length) {
+      <ul class="rows">
+        @for (climb of section.climbs; track climb.id) {
+          <li>
+            <a class="row" [routerLink]="['/climbs', climb.id]">
+              <span class="row-text">
+                <span class="row-name" [class.stand-in]="climb.name === null">{{
+                  climb.name ?? 'Unnamed climb'
+                }}</span>
+                <span class="row-details">
+                  @if (isDangerous(climb.safety)) {
+                    <app-mark>{{ climb.safety }}</app-mark>
+                  } @else if (climb.safety) {
+                    <span>{{ climb.safety }}</span>
+                  }
+                  @if (climb.styles.length) {
+                    <span>{{ styleNames(climb.styles) }}</span>
+                  }
+                  @if (climb.may_be_closed) {
+                    <app-mark>May be closed</app-mark>
+                  }
+                  @if (climb.has_hazards) {
+                    <app-mark>Hazard</app-mark>
+                  }
+                </span>
+              </span>
+              @if (climb.grade; as grade) {
+                <span class="grade">
+                  {{ grade.text }}
+                  @if (climb.has_other_grades) {
+                    <!-- Apart from the grade, because "5.9+" is a grade of its own. -->
+                    <span class="more" aria-hidden="true">+</span>
+                    <span class="visually-hidden">and other grades</span>
+                  }
+                </span>
+              }
+              <app-icon class="next" name="next" />
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  } @empty {
+    <p class="no-climbs">No climbs recorded</p>
+  }
+
+  @if (descriptions().length) {
+    <h2>Description</h2>
+    @for (record of descriptions(); track record.source) {
+      <p class="source-text">{{ record.description }}</p>
+      <p class="small muted">{{ sourceNames([record.source]) }}</p>
+    }
+  }
+  @if (positions().length) {
+    <h2>Position</h2>
+    @for (position of positions(); track position.source) {
+      <p>
+        {{ positionText(position.place) }}
+        <span class="small muted"
+          >{{ placeLabel(position.place.what) }}, {{ sourceNames([position.source]) }}</span
+        >
+      </p>
+    }
+  }
+  <app-sources [records]="area.records" />
+  <app-attribution [answer]="answer" />
+} @else {
+  <app-load-state [resource]="resource" what="area" />
+}

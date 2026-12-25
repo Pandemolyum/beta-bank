@@ -16,12 +16,12 @@ use beta_core::source::OsmKind::{Node, Relation, Way};
 use beta_core::source::{OpenBetaKind, Source};
 use beta_core::source_match::match_sources;
 use beta_db::load::{Loaded, areas, resolve, routes};
-use beta_db::tree::{Above, Step, above, children};
+use beta_db::tree::{Above, Step, above, children, climb_counts, start};
 use beta_ingest::openbeta::OpenBetaAnswer;
 use beta_ingest::overpass::Answer;
 use common::{
-    OPENBETA_FILE, add, at, climb, crag, file, imported, links, main_id, openbeta_at,
-    openbeta_imported, time,
+    OPENBETA_FILE, add, at, climb, crag, file, imported, links, main_id, openbeta_area,
+    openbeta_at, openbeta_imported, region_path, time,
 };
 use sqlx::PgPool;
 use sqlx::types::Uuid;
@@ -93,6 +93,27 @@ fn sources(route: &beta_core::route::Route) -> Vec<String> {
 
 async fn execute(pool: &PgPool, sql: &'static str) {
     sqlx::query(sql).execute(pool).await.unwrap();
+}
+
+/// Areas with the numbers 1 to 98, and a climb with the number 99.
+async fn made_up_ids(pool: &PgPool) {
+    execute(
+        pool,
+        "INSERT INTO climbing_id (id, what)
+         SELECT lpad(to_hex(n), 32, '0')::uuid, CASE n WHEN 99 THEN 'route' ELSE 'area' END
+         FROM generate_series(1, 99) n",
+    )
+    .await;
+}
+
+/// Child and parent, with the numbers of [`made_up_ids`].
+async fn made_up_link(pool: &PgPool, child: u128, parent: Option<u128>) {
+    sqlx::query("INSERT INTO tree_link (child, parent, is_placed) VALUES ($1, $2, true)")
+        .bind(Uuid::from_u128(child))
+        .bind(parent.map(Uuid::from_u128))
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 // ---------- The same as in the import ----------
@@ -644,13 +665,7 @@ async fn a_path_goes_from_the_top_to_the_parent(pool: PgPool) {
 async fn at_most_ten_paths_are_given(pool: PgPool) {
     // A climb in 11 areas, all in one.
     let id = |number: u128| Uuid::from_u128(number);
-    execute(
-        &pool,
-        "INSERT INTO climbing_id (id, what)
-         SELECT lpad(to_hex(n), 32, '0')::uuid, CASE n WHEN 99 THEN 'route' ELSE 'area' END
-         FROM generate_series(1, 99) n",
-    )
-    .await;
+    made_up_ids(&pool).await;
     execute(
         &pool,
         "INSERT INTO tree_link (child, parent, is_placed)
@@ -701,4 +716,110 @@ async fn at_most_ten_paths_are_given(pool: PgPool) {
         .map(|path| path.iter().map(|step| step.id).collect())
         .collect();
     assert_eq!(paths, [[id(1), id(12)]]);
+}
+
+async fn counts(pool: &PgPool, parent: Option<Uuid>) -> BTreeMap<Uuid, i64> {
+    let mut db = pool.acquire().await.unwrap();
+    climb_counts(&mut db, parent).await.unwrap()
+}
+
+async fn load_start(pool: &PgPool) -> Option<Uuid> {
+    start(&mut pool.acquire().await.unwrap()).await.unwrap()
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn climbs_are_counted_at_any_depth(pool: PgPool) {
+    let mut answer = at(1, file());
+    // A climb directly in the region, and an area without climbs.
+    add(&mut answer, (Node, 200), "route_bottom", &[]);
+    add(&mut answer, (Relation, 201), "crag", &[]);
+    imported(&pool, &answer).await;
+    openbeta_imported(&pool, &openbeta(1)).await;
+
+    let [usa, kentucky, region] = region_path();
+    let usa = id_of(&pool, &usa).await;
+    let kentucky = id_of(&pool, &kentucky).await;
+    let region = id_of(&pool, &region).await;
+    let long_wall = id_of(&pool, &openbeta_area(&crag(1))).await;
+    let other_wall = id_of(&pool, &openbeta_area(&crag(2))).await;
+    let made_up_wall = id_of(&pool, "osm/relation/102").await;
+
+    assert_eq!(counts(&pool, None).await, [(usa, 6)].into());
+    assert_eq!(counts(&pool, Some(usa)).await, [(kentucky, 6)].into());
+    let in_region = [(long_wall, 4), (other_wall, 1)].into();
+    assert_eq!(counts(&pool, Some(region)).await, in_region);
+    let in_long_wall = [(made_up_wall, 4)].into();
+    assert_eq!(counts(&pool, Some(long_wall)).await, in_long_wall);
+    assert!(counts(&pool, Some(made_up_wall)).await.is_empty());
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn a_climb_is_counted_once_and_a_loop_ends(pool: PgPool) {
+    made_up_ids(&pool).await;
+    // The climb is in 3 and 4, which are both in 2. 5 is in 4, and 4 is in 5.
+    for (child, parent) in [
+        (1, None),
+        (2, Some(1)),
+        (3, Some(2)),
+        (4, Some(2)),
+        (5, Some(4)),
+        (4, Some(5)),
+        (99, Some(3)),
+        (99, Some(4)),
+    ] {
+        made_up_link(&pool, child, parent).await;
+    }
+    let id = Uuid::from_u128;
+    assert_eq!(counts(&pool, None).await, [(id(1), 1)].into());
+    assert_eq!(counts(&pool, Some(id(1))).await, [(id(2), 1)].into());
+    let both = [(id(3), 1), (id(4), 1)].into();
+    assert_eq!(counts(&pool, Some(id(2))).await, both);
+    assert_eq!(counts(&pool, Some(id(4))).await, [(id(5), 1)].into());
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn the_start_is_the_first_area_with_a_choice(pool: PgPool) {
+    assert_eq!(load_start(&pool).await, None);
+    both(&pool).await;
+    let [_, kentucky, region] = region_path();
+    let region = id_of(&pool, &region).await;
+    assert_eq!(load_start(&pool).await, Some(region));
+
+    // A second area in Kentucky.
+    made_up_ids(&pool).await;
+    let kentucky = id_of(&pool, &kentucky).await;
+    made_up_link(&pool, 1, Some(kentucky.as_u128())).await;
+    assert_eq!(load_start(&pool).await, Some(kentucky));
+
+    // A second area at the top.
+    made_up_link(&pool, 2, None).await;
+    assert_eq!(load_start(&pool).await, None);
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn the_way_to_the_start_ends(pool: PgPool) {
+    made_up_ids(&pool).await;
+    let id = |number| Some(Uuid::from_u128(number));
+    // A climb at the top is no start.
+    made_up_link(&pool, 99, None).await;
+    assert_eq!(load_start(&pool).await, None);
+    execute(&pool, "DELETE FROM tree_link").await;
+
+    // An area without anything, and then with one climb.
+    made_up_link(&pool, 1, None).await;
+    made_up_link(&pool, 2, Some(1)).await;
+    assert_eq!(load_start(&pool).await, id(2));
+    made_up_link(&pool, 99, Some(2)).await;
+    assert_eq!(load_start(&pool).await, id(2));
+    execute(&pool, "DELETE FROM tree_link WHERE parent IS NOT NULL").await;
+
+    // A loop: 1, 2, 3, and 2 again.
+    made_up_link(&pool, 2, Some(1)).await;
+    made_up_link(&pool, 3, Some(2)).await;
+    made_up_link(&pool, 2, Some(3)).await;
+    assert_eq!(load_start(&pool).await, id(3));
 }

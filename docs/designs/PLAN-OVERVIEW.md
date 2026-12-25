@@ -17,7 +17,7 @@ Each step builds on the ones before it, and every step leaves you with something
 
 > **Not tied to a step** ([details](phase-0a-skeleton-wasm-ci.md#open-questions)):
 >
-> - Before the first web deployment, stop browsers from keeping an old `.wasm` file.
+> - Before the first web deployment, stop browsers from keeping an old `.wasm` file. The web server must also answer every unknown address with `index.html`, or reloading the page of a climb fails.
 > - Before anyone keeps real data in a test install, choose the final Android application ID.
 > - The [trust rule](../FEATURES.md#5-core-data-model-sketch) for lengths and anchors needs confirmations from users. Which step collects them is [open question 7](../FEATURES.md#6-open-questions).
 > - Before the first web deployment or release, ship the license notices of everything that the app contains: npm packages, Rust crates, Android libraries and the grade tables. Show them on a "Licenses" screen that works offline. Today only the notice of the [grade tables](../../crates/beta-core/data/sandbag/README.md) is in the build, and no screen links to it.
@@ -33,24 +33,18 @@ Each step builds on the ones before it, and every step leaves you with something
 
 > **Before a user record can be the main object of an ID:** teach the OSM import about main objects from users, and test it. It sees only those of OSM. Both imports also make the links between the sources again each time, and would remove one that a person made: they must keep it. For OpenBeta objects the first point is [not necessary](phase-1b-openbeta-import.md#how-ids-stay-the-same).
 
-> **Before step 8:** test the app on an older Android WebView. The minimum is set to 119, but only versions 145 and 158 were tested.
-
-8. **B1 Area hierarchy + B3 Route detail.** This is the first screen in the app, and it works online only. A crag such as Chica Bonita Wall contains OSM areas, and also climbs that only OpenBeta has, whose side is unknown: decide how to show them. The position of an OpenBeta climb is that of its crag. The [open questions](phase-1b-openbeta-import.md#open-questions) of the OpenBeta import are about closed climbs, and about areas that only their position tells apart. Until step 32, nobody reviews doubtful matches between the sources: decide if the screen says "sources disagree" when the grades of a climb don't overlap. From the [read API](phase-1c-read-api.md#notes-for-later-steps):
-   - **Before it shows a climb: read the hazard tags of OSM,** such as `climbing:hazard:long_runout`, in `beta-core`, and send them.
-   - Decide how the app reaches the server: CORS or a proxy for development, and `adb reverse` for the phone.
-   - Decide how to show what is not placed, and climbs that are gone. The API has `is_placed` and `missing_since` for this.
-   - The tree starts at the country, so decide which area the app opens first. Add the number of climbs in an area if the screen needs it.
-9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI.
+8. **B1 Area hierarchy + B3 Route detail** ([design](phase-1d-area-and-climb-screens.md)). These are the first screens in the app, and they work online only. The server applies the [rules](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) of `beta-core` and also sends hazards, warnings and counts. The app reaches it on the development computer, on a phone with `adb reverse`. The app was tested on Chromium 119, the minimum, and on WebView 159. Repeat the [check on Chromium 119](../../README.md#check-the-app-on-an-old-browser) after changes to the styles, after an update of Angular, and before a release.
+9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI. `Route::list_grade` gives the grade to convert in lists. Lengths without a unit are shown in metres.
 10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route. Show the full photo credit. The author is HTML: convert it to plain text, and don't show the photo if nothing is left. Import the photo credits from Commons first, and add photos and topo lines to the [API](phase-1c-read-api.md#notes-for-later-steps). Responses and region packs must carry the full photo credit. **Red River Gorge has no photo in OSM,** so choose another area for testing, or add photos first.
 
-> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box. `osm_object` needs a [column for the region](phase-1a-osm-import.md#when-an-object-is-gone) first, and names with [separate accents](phase-1a-osm-import.md#notes-for-later-steps) don't match yet. [`tree_link`](phase-1c-read-api.md#notes-for-later-steps) needs the region of each child, because each import replaces the whole table today. Areas above several regions belong to all of them. A region without OpenBeta data has no tree.
+> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box. `osm_object` needs a [column for the region](phase-1a-osm-import.md#when-an-object-is-gone) first, and names with [separate accents](phase-1a-osm-import.md#notes-for-later-steps) don't match yet. [`tree_link`](phase-1c-read-api.md#notes-for-later-steps) needs the region of each child, because each import replaces the whole table today. Areas above several regions belong to all of them. A region without OpenBeta data has no tree. Counting the climbs from the top goes through the whole tree with each start of the app: measure it, and store the counts if it is too slow.
 
 ## Phase 2: Offline (the core promise)
 
 > **Decision needed before step 13:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
 
-11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on. If phones keep our IDs from here on, first settle what step 16 says about climbs that are deleted and created again. Decide whether a pack has the [values that the server read](phase-1c-read-api.md#alternative-c-the-api-sends-the-untouched-source-data), or the untouched source data. With values, a better parser only helps after a new download.
-12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem.
+11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on. If phones keep our IDs from here on, first settle what step 16 says about climbs that are deleted and created again. Decide whether a pack has the [values that the server read](phase-1c-read-api.md#alternative-c-the-api-sends-the-untouched-source-data), or the untouched source data. With values, a better parser only helps after a new download. Also decide who applies the [rules for lists and warnings](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM.
+12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem. The answers that the app [keeps for 5 minutes](phase-1d-area-and-climb-screens.md#loading-errors-and-going-back) are no offline storage: replace them.
 13. **B2 Map view** with offline vector tiles.
 14. **B4 Offline search and filters.** The search index lives in `beta-core`.
 15. **O4 Full offline audit.** Go through every screen above in airplane mode and make sure it all works.
@@ -61,7 +55,7 @@ Each step builds on the ones before it, and every step leaves you with something
     - Backups of the database.
     - A rule for climbs that are deleted and drawn again: the same name and a short distance, if the old main object is gone and only one climb fits, also if the new climb already has an ID. "Creep Show" is two climbs with the same name, 45 m apart, so choose the distance with care. The rule must cover [both sources](phase-1b-openbeta-import.md#how-ids-stay-the-same). If a match moves from a deleted OSM climb to a new one, both have matched the same OpenBeta climb: keep the old link then, because it shows where the old ID should lead.
     - A report of changed names.
-    - A way for phones to learn that an old ID leads to another climb.
+    - A way for phones to learn that an old ID leads to another climb. The app has our IDs since step 8. If an ID leads to an answer with [another `id`](phase-1b-openbeta-import.md#how-ids-stay-the-same), store the new one.
 17. **L2 Projects and wishlist**
 18. **L3 Private beta notes.** Add the BetaNote type here.
 
@@ -76,7 +70,7 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 5: Accounts and sync (completes the MVP)
 
-25. **C1 Accounts** (email or OAuth). Linking OSM and Wikimedia accounts can come later, in step 31. Before the server is open to others, it needs TLS, limits for requests, and a database user that can only read.
+25. **C1 Accounts** (email or OAuth). Linking OSM and Wikimedia accounts can come later, in step 31. Before the server is open to others, it needs TLS, limits for requests, and a database user that can only read. The released app needs the address of the server, over HTTPS. `Access-Control-Allow-Origin: *` is only right as long as no answer depends on a login.
 26. **Server-side storage for user data.** Ticks, beta notes and drafted topos move from local-only to synced.
 27. **O5 Outbox and sync engine** in `beta-core`, with conflict resolution. Add the Edit type here.
 28. **S2 Dark mode and crag mode**
@@ -86,7 +80,7 @@ Each step builds on the ones before it, and every step leaves you with something
 ## Phase 6: v1 (public release, with iOS)
 
 29. **O3 Delta updates** for downloaded areas
-30. **B6 Near me, B7 Crag info, O6 Approach info and navigation**
+30. **B6 Near me, B7 Crag info, O6 Approach info and navigation.** The app then starts at the climber's position if it is known, and otherwise at the [start area](phase-1d-area-and-climb-screens.md#the-start-area) (decided 2026-12-25).
 31. **T8 Publish to Commons and OSM.** Decide [open questions 3 and 4](../FEATURES.md#6-open-questions) first: who reviews edits before they go to OSM, and where non-OSM users' contributions go.
 32. **C2 Corrections → C3 Add routes and crags → C6 Moderation.** Ship C6 together with C3, not after it. The review queue also gets the doubtful matches between OSM and OpenBeta, because a person must decide about them:
     - **Flag** a match if the grades don't overlap and another climb nearby with a similar name fits the grade better, such as ["Table of Colors"](../research/osm-openbeta-data-coverage.md#with-the-rules-of-the-import). Different grades alone are not enough: 99 matches in Red River Gorge have them, and most are only one step apart. Also flag climbs that fit more than one, such as "Creep Show", and pairs with similar names.

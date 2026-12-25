@@ -1,1 +1,196 @@
-/* You can add global styles to this file, and also import other style files */
+// Colors, sizes and basic elements. Components use these variables and never name a color, so
+// that a dark mode and a mode for bright sun can be added here.
+:root {
+  color-scheme: light;
+
+  --color-text: #1b201e;
+  --color-muted: #535d59;
+  --color-background: #f3f5f4;
+  --color-surface: #ffffff;
+  --color-border: #ccd4d0;
+  --color-link: #0a5a49;
+  // Only for "Not confirmed".
+  --color-danger: #b3261e;
+  // Real dangers. The surface is for the box at the top of a page.
+  --color-warning: #8a4500;
+  --color-warning-surface: #ffdc85;
+  --color-warning-text: #2e1f00;
+
+  --font-small: 0.875rem;
+  --font-large: 1.125rem;
+  --font-title: 1.625rem;
+
+  --space-small: 0.5rem;
+  --space: 1rem;
+  --space-large: 1.75rem;
+
+  --radius: 0.5rem;
+  // 44 CSS pixels.
+  --touch-height: 2.75rem;
+  --page-width: 40rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: system-ui, sans-serif;
+  line-height: 1.45;
+  // Names from the sources can be long and without a space.
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font-size: var(--font-title);
+  line-height: 1.2;
+}
+
+h2 {
+  margin: var(--space-large) 0 var(--space-small);
+  font-size: var(--font-large);
+}
+
+h3 {
+  margin: 0 0 var(--space-small);
+  font-size: 1rem;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+a {
+  color: var(--color-link);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+// A page moves the focus to its heading for screen readers. Nobody can operate it, so it needs no
+// outline.
+h1:focus-visible {
+  outline: none;
+}
+
+button {
+  min-height: var(--touch-height);
+  padding: 0 var(--space);
+  border: 1px solid var(--color-link);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-link);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+// A link that is not a whole row, but still easy to hit.
+.touch-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-height);
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+.small {
+  font-size: var(--font-small);
+}
+
+// Only for screen readers.
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// A list of areas or climbs. The whole row is the link.
+.rows {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+
+  > li + li {
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-small);
+  min-height: var(--touch-height);
+  padding: var(--space-small) var(--space);
+  color: inherit;
+  text-decoration: none;
+
+  &:hover .row-name {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+.row-text {
+  flex: 1;
+  // What follows, such as a grade from OSM, can be any text. The name and the warnings need their
+  // space.
+  min-width: 50%;
+}
+
+.row-name {
+  display: block;
+  color: var(--color-link);
+  font-weight: 600;
+}
+
+.row-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  color: var(--color-muted);
+  font-size: var(--font-small);
+}
+
+// Text from a source, with its line breaks.
+.source-text {
+  white-space: pre-line;
+}
+
+.next {
+  color: var(--color-muted);
+}
+
+// A text of ours in place of a missing name.
+.stand-in {
+  font-style: italic;
+}

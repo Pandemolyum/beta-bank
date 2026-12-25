@@ -8,8 +8,8 @@ use beta_core::area::{Area, AreaKind, AreaRecord};
 use beta_core::grade::{Grade, System};
 use beta_core::length::{Covers, Length};
 use beta_core::route::{
-    Anchor, AnchorKind, Count, CountValue, Names, Pitch, Place, PlaceKind, Route, RouteRecord,
-    Style,
+    Anchor, AnchorKind, Count, CountValue, Hazard, Names, Pitch, Place, PlaceKind, Route,
+    RouteRecord, Style,
 };
 use beta_core::source::{Source, SourceInfo};
 use beta_db::load::Loaded;
@@ -27,13 +27,20 @@ pub struct Answer<'a> {
     content: Content<'a>,
 }
 
-/// The name of the variant is the name of the field.
 #[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(untagged)]
 pub enum Content<'a> {
-    Areas(Vec<AreaEntry<'a>>),
-    Area(AreaJson<'a>),
-    Route(RouteJson<'a>),
+    Areas {
+        /// The area that the app opens first.
+        start: Option<String>,
+        areas: Vec<AreaEntry<'a>>,
+    },
+    Area {
+        area: AreaJson<'a>,
+    },
+    Route {
+        route: RouteJson<'a>,
+    },
 }
 
 #[derive(Serialize)]
@@ -56,6 +63,9 @@ pub struct RouteJson<'a> {
     pub other_names: Vec<&'a str>,
     pub is_placed: Option<bool>,
     pub paths: Vec<Vec<StepJson<'a>>>,
+    pub grades: Vec<ListedGrade<'a>>,
+    pub grades_conflict: bool,
+    pub may_be_closed: bool,
     pub records: Vec<RouteRecordJson<'a>>,
 }
 
@@ -65,6 +75,7 @@ pub struct StepJson<'a> {
     id: String,
     name: Option<&'a str>,
     is_placed: bool,
+    has_hazards: bool,
 }
 
 /// An area in a list.
@@ -76,22 +87,33 @@ pub struct AreaEntry<'a> {
     kind: Option<&'static str>,
     place: Option<PlaceJson>,
     is_placed: bool,
+    /// At any depth.
+    climb_count: i64,
+    /// The names of the first climbs directly in it, if it is not placed.
+    first_climbs: Vec<&'a str>,
+    /// Of the area itself.
+    has_hazards: bool,
 }
 
 /// A climb in a list.
 #[derive(Serialize)]
 pub struct RouteEntry<'a> {
     id: &'a str,
-    name: Option<&'a str>,
+    pub name: Option<&'a str>,
     other_names: Vec<&'a str>,
-    grades: Vec<ListedGrade<'a>>,
+    grade: Option<GradeJson<'a>>,
+    has_other_grades: bool,
+    safety: Option<&'a str>,
     styles: Vec<&'a str>,
     wall_order: Option<i64>,
     is_placed: bool,
+    may_be_closed: bool,
+    has_hazards: bool,
 }
 
+/// A grade of a climb, with all sources that have it.
 #[derive(Serialize)]
-struct ListedGrade<'a> {
+pub struct ListedGrade<'a> {
     #[serde(flatten)]
     grade: GradeJson<'a>,
     sources: Vec<String>,
@@ -116,6 +138,7 @@ pub struct AreaRecordJson<'a> {
     kind: &'static str,
     place: Option<PlaceJson>,
     description: Option<&'a str>,
+    hazards: Vec<HazardJson<'a>>,
 }
 
 /// Topo lines are not sent, because no client could credit their photo.
@@ -137,6 +160,7 @@ pub struct RouteRecordJson<'a> {
     safety: Option<&'a str>,
     description: Option<&'a str>,
     place: Option<PlaceJson>,
+    hazards: Vec<HazardJson<'a>>,
 }
 
 #[derive(Serialize)]
@@ -174,6 +198,7 @@ struct PitchJson<'a> {
     number: u32,
     grades: Vec<GradeJson<'a>>,
     length: Option<LengthJson<'a>>,
+    hazards: Vec<HazardJson<'a>>,
     /// This and the next fields are `None` if the pitch has no object of its own. The
     /// license is that of the record, but the times can differ.
     source: Option<String>,
@@ -181,6 +206,12 @@ struct PitchJson<'a> {
     version: Option<&'a str>,
     synced_at: Option<&'a str>,
     missing_since: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct HazardJson<'a> {
+    kind: &'a str,
+    text: &'a str,
 }
 
 #[derive(Serialize)]
@@ -210,17 +241,26 @@ impl<'a> Answer<'a> {
 
 pub fn paths<'a>(above: &Above, areas: &'a BTreeMap<Uuid, Loaded<Area>>) -> Vec<Vec<StepJson<'a>>> {
     let paths = above.paths.iter().map(|path| {
-        let steps = path.iter().map(|step| StepJson {
-            id: step.id.to_string(),
-            name: areas.get(&step.id).and_then(|area| area.item.name()),
-            is_placed: step.is_placed,
+        let steps = path.iter().map(|step| {
+            let area = areas.get(&step.id).map(|area| &area.item);
+            StepJson {
+                id: step.id.to_string(),
+                name: area.and_then(Area::name),
+                is_placed: step.is_placed,
+                has_hazards: area.is_some_and(Area::has_hazards),
+            }
         });
         steps.collect()
     });
     paths.collect()
 }
 
-pub fn area_entry<'a>(child: &Child, area: &'a Area) -> AreaEntry<'a> {
+pub fn area_entry<'a>(
+    child: &Child,
+    area: &'a Area,
+    climb_count: i64,
+    first_climbs: Vec<&'a str>,
+) -> AreaEntry<'a> {
     AreaEntry {
         id: area.id(),
         name: area.name(),
@@ -228,25 +268,37 @@ pub fn area_entry<'a>(child: &Child, area: &'a Area) -> AreaEntry<'a> {
         kind: area.kind().map(area_kind),
         place: area.place().map(place),
         is_placed: child.is_placed,
+        climb_count,
+        first_climbs,
+        has_hazards: area.has_hazards(),
     }
 }
 
 pub fn route_entry<'a>(child: &Child, route: &'a Route) -> RouteEntry<'a> {
-    let grades = route.distinct_grades().into_iter();
     RouteEntry {
         id: route.id(),
         name: route.name(),
         other_names: route.other_names(),
-        grades: grades
-            .map(|(sources, value)| ListedGrade {
-                grade: grade(value),
-                sources: sources.into_iter().map(Source::to_string).collect(),
-            })
-            .collect(),
+        grade: route.list_grade().map(grade),
+        has_other_grades: route.has_other_grades(),
+        safety: route.safety(),
         styles: route.styles().into_iter().map(style).collect(),
         wall_order: child.wall_order,
         is_placed: child.is_placed,
+        may_be_closed: route.may_be_closed(),
+        has_hazards: route.has_hazards(),
     }
+}
+
+/// Each grade once, with all its sources.
+pub fn grades(route: &Route) -> Vec<ListedGrade<'_>> {
+    let grades = route.distinct_grades().into_iter();
+    grades
+        .map(|(sources, value)| ListedGrade {
+            grade: grade(value),
+            sources: sources.into_iter().map(Source::to_string).collect(),
+        })
+        .collect()
 }
 
 pub fn area_records(area: &Loaded<Area>) -> Vec<AreaRecordJson<'_>> {
@@ -272,6 +324,7 @@ fn area_record<'a>(
         kind: area_kind(record.kind),
         place: record.place.as_ref().map(place),
         description: record.description.as_deref(),
+        hazards: record.hazards.iter().map(hazard).collect(),
     }
 }
 
@@ -298,6 +351,7 @@ fn route_record<'a>(
         safety: record.safety.as_deref(),
         description: record.description.as_deref(),
         place: record.place.as_ref().map(place),
+        hazards: record.hazards.iter().map(hazard).collect(),
     }
 }
 
@@ -368,6 +422,7 @@ fn pitch<'a>(pitch: &'a Pitch, missing_since: &'a BTreeMap<Source, String>) -> P
         number: pitch.number,
         grades: pitch.grades.iter().map(grade).collect(),
         length: pitch.length.as_ref().map(length),
+        hazards: pitch.hazards.iter().map(hazard).collect(),
         source: info.map(|info| info.source.to_string()),
         source_url: info.and_then(|info| source_url(&info.source)),
         version: info.and_then(|info| info.version.as_deref()),
@@ -375,6 +430,13 @@ fn pitch<'a>(pitch: &'a Pitch, missing_since: &'a BTreeMap<Source, String>) -> P
         missing_since: info
             .and_then(|info| missing_since.get(&info.source))
             .map(String::as_str),
+    }
+}
+
+fn hazard(hazard: &Hazard) -> HazardJson<'_> {
+    HazardJson {
+        kind: &hazard.kind,
+        text: &hazard.text,
     }
 }
 

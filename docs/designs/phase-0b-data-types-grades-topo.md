@@ -95,8 +95,8 @@ The main risk is the opposite one: designing types that nothing uses yet. To lim
 None of these block this phase. Each one lists the step that needs the answer, if it is known.
 
 *   **OpenBeta source (step 6):** answered on 2026-12-24. The import [uses the API](phase-1b-openbeta-import.md#alternative-a-the-weekly-parquet-export), because the export has no order along the wall and no area IDs.
-*   **Disagreement between sources (step 8):** what does the screen show?
-*   **Placeholder names (step 8):** 880 OpenBeta climbs are named "Unknown", 474 "[Redacted]" and 349 "Unnamed". This phase keeps that text. Should the screen show it as a name?
+*   **Disagreement between sources (step 8):** answered on 2026-12-25. The page of a climb shows [all values with their sources](phase-1d-area-and-climb-screens.md#the-climb-page), and says if the grades don't overlap. Lists show the grade of OpenBeta, with a mark if there are more.
+*   **Placeholder names (step 8):** 880 OpenBeta climbs are named "Unknown", 474 "[Redacted]" and 349 "Unnamed". This phase keeps that text. Answered on 2026-12-25: the screen [shows it as a name](phase-1d-area-and-climb-screens.md#what-the-screens-must-handle), because it is what the source says.
 *   **Topo viewer at launch (step 10):** only 6 photos in North America have lines in OSM today. What does the viewer show there?
 *   **Confirming lengths and anchors (step not decided):** when can users do this, and what happens after a review? See [open question 7](../FEATURES.md#6-open-questions).
 
@@ -207,15 +207,17 @@ RouteRecord  info: SourceInfo
              anchor?: Anchor
              first_ascent?, safety?, description?: text
              place?: Place
+             hazards: Hazard[]
              parents: { area: Source, order? }[]
              topo_lines: TopoLine[]
 
 AreaRecord   info, names, kind (area | crag | boulder), place?, description?,
-             parents: Source[]
+             hazards: Hazard[], parents: Source[]
 
 Names        main?, others[], has_no_name
 Count        text, value (number | some | unreadable)
-Pitch        info?: SourceInfo, number, grades[], length?
+Pitch        info?: SourceInfo, number, grades[], length?, hazards: Hazard[]
+Hazard       kind, text
 Anchor       tags, kind? (bolted | sling | tree | trad gear | missing | other text),
              bolt_count?, unstable
 Place        latitude, longitude, what (start | top | centre | its area, for a climb)
@@ -233,7 +235,7 @@ Three different facts stay apart:
 Notes on single fields:
 
 *   **Pitches:** OSM can describe each pitch as its own line, grouped in a relation. 10 routes in the North American sample do this. A total length does not give the longest pitch: "Fantasme" is 45 m long, in pitches of 30 m and 15 m. `longest_pitch()` gives the longest one, but only if every pitch has a readable length and none could be missing. `pitches_may_be_missing` is true if the relation has a line that the import did not get, for example because it lies outside the region or has no `climbing=route`. This line may be a longer pitch. It may also be a path, so `climbing:pitches` decides if it states a number.
-*   **Anchor:** the tags that describe it are kept. `kind` is never used to conclude that lowering off is safe. `unstable` is true if OSM has `climbing:hazard:unstable_anchor=yes`, so a bolted anchor in poor condition keeps its warning. Other hazard tags, such as `climbing:hazard:long_runout`, stay in `original` until a screen shows them. An anchor can be on a separate OSM point at the top of the route: 238 of 403 North American route ways include one. That point becomes its own route record, with only an anchor and a place. The caller links it to the route. On it, `climbing:bolts` counts the bolts of the anchor, not of the route.
+*   **Anchor:** the tags that describe it are kept. `kind` is never used to conclude that lowering off is safe. `unstable` is true if OSM has `climbing:hazard:unstable_anchor=yes`, so a bolted anchor in poor condition keeps its warning. Since [Phase 1d](phase-1d-area-and-climb-screens.md#hazard-tags), every hazard tag is also in the field `hazards` of its climb, pitch, top or area, unless its value is `no`. This includes the two about anchors. An anchor can be on a separate OSM point at the top of the route: 238 of 403 North American route ways include one. That point becomes its own route record, with only an anchor and a place. The caller links it to the route. On it, `climbing:bolts` counts the bolts of the anchor, not of the route.
 *   **Place:** an OSM route mapped as a point, or its `route_bottom` point, gives the start. A `route_top` point gives the top. A way or a relation gives only the centre of the object, and a screen must not show that as the start. OpenBeta gives the position of the area.
 *   **Order along the wall:** it belongs to the link between a route and its area, because a route can be in two areas.
 *   **Photos:** this phase covers only photos from Commons. Photos taken with the phone come with step 19, and their license is still [open question 4](../FEATURES.md#6-open-questions). If a route or an area names a photo without a line, the tag stays in `original` until a screen needs it.

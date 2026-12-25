@@ -1,0 +1,131 @@
+import { Count, Hazard, Length, Place } from '../core/api-types';
+
+/** English texts for the fixed texts of the API. */
+type Labels = ReadonlyMap<string, string>;
+
+export const STYLES: Labels = new Map([
+  ['sport', 'Sport'],
+  ['trad', 'Trad'],
+  ['boulder', 'Boulder'],
+  ['top_rope', 'Top rope'],
+  ['alpine', 'Alpine'],
+  ['ice', 'Ice'],
+  ['mixed', 'Mixed'],
+  ['aid', 'Aid'],
+  ['deep_water', 'Deep water solo'],
+  ['snow', 'Snow'],
+]);
+
+export const ANCHOR_KINDS: Labels = new Map([
+  ['bolted', 'Bolted'],
+  ['sling', 'Sling'],
+  ['tree', 'Tree'],
+  ['trad_gear', 'Trad gear'],
+  ['missing', 'The source says that there is no anchor'],
+  // The page always shows the tags too.
+  ['other', 'Described by its tags'],
+]);
+
+/** What a position is. */
+export const PLACES: Labels = new Map([
+  ['start', 'Start'],
+  ['top', 'Top'],
+  ['centre', 'Centre'],
+  ['its_area', 'Position of the crag, not of the climb'],
+]);
+
+/** The first part of a source, such as `osm/node/1`. */
+export const SOURCES: Labels = new Map([
+  ['osm', 'OpenStreetMap'],
+  ['openbeta', 'OpenBeta'],
+]);
+
+/** Name and explanation. Meanings: https://wiki.openstreetmap.org/wiki/Climbing */
+export const HAZARDS: ReadonlyMap<string, readonly [string, string?]> = new Map([
+  ['animal_nest', ['Animal nest', 'birds, bees or other animals']],
+  ['bad_protection', ['Bad protection', 'old or unreliable gear']],
+  ['death_fall_zone', ['A fall here can be fatal']],
+  ['dirty_rock', ['Dirty rock']],
+  ['first_bolt_high', ['High first bolt']],
+  ['highball', ['Highball', 'a tall boulder']],
+  ['long_runout', ['Long runout', 'large distance between protection']],
+  ['loose_rock', ['Loose rock']],
+  ['missing_anchor', ['Missing anchor']],
+  ['rockfall_zone', ['Rockfall zone']],
+  ['slippery_rock', ['Slippery rock']],
+  ['unstable_anchor', ['Anchor in poor condition']],
+  ['vegetation', ['Vegetation']],
+  ['wet', ['Often wet', 'also in dry weather']],
+]);
+
+/** Meanings: https://en.wikipedia.org/wiki/Yosemite_Decimal_System */
+export const SAFETY: Labels = new Map([
+  ['PG', 'PG: adequate protection, falls are not long'],
+  ['PG13', 'PG13: between PG and R'],
+  ['R', 'R: poor protection, a long fall with injuries is possible'],
+  ['X', 'X: little or no protection, a fall can be fatal'],
+]);
+
+export function isDangerous(safety: string | null): boolean {
+  return safety === 'R' || safety === 'X';
+}
+
+/** An unknown text is shown as it is, because the server can be newer than the app. */
+export function label(labels: Labels, text: string): string {
+  return labels.get(text) ?? withSpaces(text);
+}
+
+function withSpaces(text: string): string {
+  return text.replaceAll('_', ' ');
+}
+
+/** Such as "Long runout (8): large distance between protection". */
+export function hazardText(hazard: Hazard): string {
+  const [name, explanation] = HAZARDS.get(hazard.kind) ?? [withSpaces(hazard.kind)];
+  const value = hazard.text === 'yes' ? '' : ` (${hazard.text})`;
+  return `${name}${value}${explanation ? `: ${explanation}` : ''}`;
+}
+
+/** Such as "OpenStreetMap and OpenBeta". */
+export function sourceNames(sources: readonly string[]): string {
+  const names = new Set(sources.map((source) => label(SOURCES, source.split('/')[0])));
+  return new Intl.ListFormat('en').format(names);
+}
+
+/** Such as "OpenStreetMap way 11". Only the numbers of OSM say something to a reader. */
+export function objectName(source: string): string {
+  const [first, kind, id] = source.split('/');
+  const parts = [label(SOURCES, first), kind, first === 'osm' ? id : undefined];
+  return parts.filter((part) => part).join(' ');
+}
+
+export function countText(count: Count): string {
+  switch (count.kind) {
+    case 'number':
+      return count.value === 0 ? 'None' : String(count.value);
+    case 'some':
+      return 'Yes, number not stated';
+    default:
+      return count.text;
+  }
+}
+
+/** Never "0 m": a length of 0 can't be read. */
+export function lengthText(length: Length): string {
+  if (length.metres === null) return 'Unknown';
+  return length.unit_stated ? length.text : `${length.text} m`;
+}
+
+export function styleNames(styles: readonly string[]): string {
+  return styles.map((style) => label(STYLES, style)).join(', ');
+}
+
+/** Such as "37.70030, -83.70030". */
+export function positionText({ latitude, longitude }: Place): string {
+  return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+}
+
+export function climbCount(count: number): string {
+  if (count === 0) return 'No climbs recorded';
+  return count === 1 ? '1 climb' : `${count} climbs`;
+}

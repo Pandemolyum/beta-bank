@@ -82,9 +82,11 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 | B3 | Route detail: name, grade (original system plus your preferred one), type, length, bolts/gear, pitches, description, FA, source and license | MVP |
 | B4 | Search by name, plus filters for grade range, type, sector and "has topo"; all of it works offline | MVP |
 | B5 | Grade conversion between UIAA, French, YDS, British, Font, Hueco and others | MVP |
-| B6 | "Near me": crags sorted by distance using GPS (works offline) | v1 |
+| B6 | "Near me": crags sorted by distance using GPS (works offline). The app then starts at the climber's position if it is known (decided 2026-12-25). | v1 |
 | B7 | Crag info: rock type, aspect, sun/shade, season, access notes, seasonal closures (for example bird nesting) | v1 |
 | B8 | Weather forecast per crag (when online) | Later |
+
+B1 and B3 have worked **online only** since 2026-12-25, without the preferred grade ([design](designs/phase-1d-area-and-climb-screens.md)). Until B6, the app starts at the first area that offers a choice.
 
 ### 3.2 Offline
 
@@ -187,15 +189,18 @@ SourceInfo  { source, version?, license, synced_at, original data (untouched) }
 
 Area        { id, records: AreaRecord[] }
 AreaRecord  { info: SourceInfo, names, kind: area|crag|boulder, place?,
-              description?, parents: Source[] }
+              description?, hazards: Hazard[], parents: Source[] }
 Route       { id, records: RouteRecord[] }
 RouteRecord { info: SourceInfo, names, grades: Grade[], styles, length?: Length,
               bolts?: Count, pitch_count?: Count, pitches: Pitch[],
               pitches_may_be_missing,
               anchor?: Anchor, first_ascent?, safety?, description?, place?,
+              hazards: Hazard[],
               parents: { area: Source, order? }[], topo_lines: TopoLine[] }
 Names       { main?, others[], has_no_name }
-Pitch       { info?: SourceInfo, number, grades: Grade[], length?: Length }
+Pitch       { info?: SourceInfo, number, grades: Grade[], length?: Length,
+              hazards: Hazard[] }
+Hazard      { kind, text }
 Anchor      { tags, kind?, bolt_count?: Count, unstable }
 Place       { latitude, longitude, what: start|top|centre|its area }
 Grade       { system, original text, first and last table row, uncertain } or unreadable
@@ -224,6 +229,12 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **A length of 0 is unknown** (decided 2026-12-23), whatever the source meant by it. The app never shows 0 m.
 - **Grade filters.** A route matches when any part of its grade range is inside the filter. Routes with a missing or unreadable grade, or a wide span such as "3a to 6c", go into a separate "unclear grades" list with a count.
 - **Trust in critical values** (decided 2026-12-14). Route length and anchor type show how far they can be trusted: unconfirmed (red, with a danger icon), confirmed by 5 users (warning sign), or confirmed by an admin (no warning). Unknown is its own state. A user's confirmation counts as soon as they report that the value is correct. A value reported as wrong goes back to red until a person has reviewed the report. AI may assist the reviewer but never decides. The code for this comes with the feature that collects confirmations ([open question 7](#6-open-questions)).
+- **Hazards** (decided 2026-12-25). Every OSM tag `climbing:hazard:<kind>` is a hazard, also if we don't know its kind, unless its value is `no`. The app shows it at the top of the page of its climb or area. A hazard of an area is also marked in the path above each climb in it. If no hazard is recorded, the app says nothing about hazards.
+- **Lists show one grade,** that of OpenBeta if it has one, with a mark if there are more (decided 2026-12-25). The page of a climb shows all grades with their sources, and says if [none of them overlap](designs/phase-1d-area-and-climb-screens.md#the-rules-in-beta-core).
+- **"May be closed"** is a warning if a name contains the word "closed" (decided 2026-12-25). It is no proof: such a name can also mean that a climb is reserved.
+- **What no source places has its own section** in lists, with the names of the first climbs, because the names of these areas repeat (decided 2026-12-25). Areas in it without climbs are only counted. Climbs with and without an order along the wall are separate lists.
+- **A length without a unit is shown in metres,** with a sentence that says so (decided 2026-12-25). Red is only for "Not confirmed". Real dangers have another color and form.
+- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. Step 11 of the [plan](designs/PLAN-OVERVIEW.md#phase-2-offline-the-core-promise) decides who applies them offline.
 - Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
 
 The database stores the original data and not the records, because they can be read from it at any time (tables for [OSM](designs/phase-1a-osm-import.md#tables) and [OpenBeta](designs/phase-1b-openbeta-import.md#tables), decided 2026-12-24):

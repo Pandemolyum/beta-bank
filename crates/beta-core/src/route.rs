@@ -40,6 +40,7 @@ pub struct RouteRecord {
     pub safety: Option<String>,
     pub description: Option<String>,
     pub place: Option<Place>,
+    pub hazards: Vec<Hazard>,
     pub parents: Vec<ParentLink>,
     pub topo_lines: Vec<TopoLine>,
 }
@@ -91,6 +92,16 @@ pub struct Pitch {
     pub number: u32,
     pub grades: Vec<Grade>,
     pub length: Option<Length>,
+    pub hazards: Vec<Hazard>,
+}
+
+/// A danger that the source names. No hazard means only that the source names none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hazard {
+    /// The last part of the tag, such as `long_runout`.
+    pub kind: String,
+    /// `yes`, or another text such as a number of metres.
+    pub text: String,
 }
 
 /// What a source says about the anchor. Nothing in it means that lowering off
@@ -217,6 +228,53 @@ impl Route {
         distinct
     }
 
+    /// For lists: the first grade of the first record from OpenBeta that has one, or
+    /// else the first grade of any record.
+    pub fn list_grade(&self) -> Option<&Grade> {
+        let is_openbeta = |r: &&RouteRecord| matches!(r.info.source, Source::OpenBeta(..));
+        let openbeta = self.records.iter().filter(is_openbeta);
+        openbeta.chain(&self.records).find_map(|r| r.grades.first())
+    }
+
+    /// There is more than one text or system.
+    pub fn has_other_grades(&self) -> bool {
+        self.distinct_grades().len() > 1
+    }
+
+    /// Two records have grades that can be compared, and no grade of the one overlaps
+    /// a grade of the other. Grades inside one record are never compared.
+    pub fn grades_conflict(&self) -> bool {
+        let conflict = |one: &RouteRecord, other: &RouteRecord| {
+            let grades = one.grades.iter();
+            let overlaps =
+                grades.flat_map(|grade| other.grades.iter().filter_map(|o| grade.overlaps(o)));
+            // `true` is the larger one, and nothing to compare gives `None`.
+            overlaps.max() == Some(false)
+        };
+        self.records.iter().enumerate().any(|(index, one)| {
+            let mut others = self.records.iter().skip(index + 1);
+            others.any(|other| conflict(one, other))
+        })
+    }
+
+    /// A name in any record contains the word "closed". It can also mean that the
+    /// climb is reserved, so this is no proof of a closure.
+    pub fn may_be_closed(&self) -> bool {
+        self.records.iter().any(|r| r.names.say_closed())
+    }
+
+    /// For lists: the safety rating of the first record that has one.
+    pub fn safety(&self) -> Option<&str> {
+        self.records.iter().find_map(|r| r.safety.as_deref())
+    }
+
+    /// A record or one of its pitches has a hazard.
+    pub fn has_hazards(&self) -> bool {
+        self.records
+            .iter()
+            .any(|r| !r.hazards.is_empty() || r.pitches.iter().any(|p| !p.hazards.is_empty()))
+    }
+
     /// The styles of all records together.
     pub fn styles(&self) -> BTreeSet<&Style> {
         self.records.iter().flat_map(|r| &r.styles).collect()
@@ -272,6 +330,7 @@ impl RouteRecord {
             safety: None,
             description: None,
             place: None,
+            hazards: Vec::new(),
             parents: Vec::new(),
             topo_lines: Vec::new(),
         }
@@ -283,6 +342,16 @@ impl RouteRecord {
         let count = self.pitch_count.as_ref();
         let lengths = pitch_lengths(&self.pitches, count, self.pitches_may_be_missing)?;
         lengths.into_iter().reduce(f64::max)
+    }
+}
+
+impl Names {
+    /// A name contains the word "closed". A word is a run of letters.
+    pub fn say_closed(&self) -> bool {
+        self.main.iter().chain(&self.others).any(|name| {
+            name.split(|c: char| !c.is_alphabetic())
+                .any(|word| word.eq_ignore_ascii_case("closed"))
+        })
     }
 }
 
@@ -343,7 +412,7 @@ mod tests {
     use super::*;
     use crate::grade::System;
     use crate::length::Covers;
-    use crate::source::OsmKind;
+    use crate::source::{OpenBetaKind, OsmKind};
 
     fn record(source: Source) -> RouteRecord {
         RouteRecord::new(SourceInfo {
@@ -367,6 +436,7 @@ mod tests {
             number,
             grades: Vec::new(),
             length: Some(Length::read(length, Covers::NotStated)),
+            hazards: Vec::new(),
         }
     }
 
@@ -463,6 +533,139 @@ mod tests {
             (System::Font, "6a".to_string(), vec![one()]),
         ];
         assert_eq!(listed(&systems), expected);
+    }
+
+    const YDS: System = System::Yds;
+
+    /// A record for each entry: if it is from OpenBeta, and its grades.
+    fn graded(records: &[(bool, &[(System, &str)])]) -> Route {
+        let mut route = Route::new("r1".to_string());
+        for (number, (is_openbeta, grades)) in (1..).zip(records) {
+            let mut record = record(if *is_openbeta {
+                Source::OpenBeta(OpenBetaKind::Climb, format!("c{number}"))
+            } else {
+                Source::Osm(OsmKind::Node, number)
+            });
+            let grades = grades.iter();
+            record.grades = grades
+                .map(|(system, text)| Grade::read(system.clone(), text))
+                .collect();
+            route.set_record(record);
+        }
+        route
+    }
+
+    #[test]
+    fn a_list_has_the_grade_of_openbeta() {
+        let listed = |records: &[(bool, &[(System, &str)])]| {
+            let route = graded(records);
+            let grade = route.list_grade().map(|grade| grade.text().to_string());
+            (grade, route.has_other_grades())
+        };
+        let both = [(false, &[(YDS, "5.10c")][..]), (true, &[(YDS, "5.11")])];
+        assert_eq!(listed(&both), (Some("5.11".to_string()), true));
+        let same = [(false, &[(YDS, "5.11")][..]), (true, &[(YDS, "5.11")])];
+        assert_eq!(listed(&same), (Some("5.11".to_string()), false));
+        // The first record of OpenBeta that has one.
+        let late = [
+            (false, &[(YDS, "5.9")][..]),
+            (true, &[]),
+            (true, &[(YDS, "5.7"), (YDS, "5.8")]),
+        ];
+        assert_eq!(listed(&late), (Some("5.7".to_string()), true));
+        let only_osm = [(false, &[][..]), (false, &[(YDS, "5.9")]), (true, &[])];
+        assert_eq!(listed(&only_osm), (Some("5.9".to_string()), false));
+        assert_eq!(listed(&[(false, &[]), (true, &[])]), (None, false));
+        assert_eq!(listed(&[]), (None, false));
+        // The same text in two systems.
+        let systems = [(false, &[(System::French, "6a"), (System::Font, "6a")][..])];
+        assert_eq!(listed(&systems), (Some("6a".to_string()), true));
+    }
+
+    #[test]
+    fn grades_of_two_records_are_in_conflict_if_none_overlap() {
+        let conflict = |one: &[(System, &str)], other: &[(System, &str)]| {
+            let conflict = graded(&[(false, one), (true, other)]).grades_conflict();
+            // In either order.
+            assert_eq!(
+                graded(&[(true, other), (false, one)]).grades_conflict(),
+                conflict
+            );
+            conflict
+        };
+        assert!(conflict(&[(YDS, "5.10c")], &[(YDS, "5.11")]));
+        assert!(!conflict(&[(YDS, "5.10c")], &[(YDS, "5.10")]));
+        // "Infectious". One pair is enough.
+        let infectious = [(System::Uiaa, "9-"), (YDS, "5.12b")];
+        assert!(!conflict(&infectious, &[(YDS, "5.12b")]));
+        assert_eq!(
+            graded(&[(false, &infectious), (true, &[(YDS, "5.12b")])])
+                .list_grade()
+                .map(Grade::text),
+            Some("5.12b")
+        );
+        // Nothing to compare.
+        assert!(!conflict(&[(System::Hueco, "V1")], &[(YDS, "5.9")]));
+        assert!(!conflict(&[(YDS, "3rd")], &[(YDS, "5.2")]));
+        assert!(!conflict(&[], &[(YDS, "5.2")]));
+        // An unreadable grade does not hide the conflict of the others.
+        assert!(conflict(&[(YDS, "3rd"), (YDS, "5.9")], &[(YDS, "5.2")]));
+
+        // Never inside one record.
+        assert!(!graded(&[(false, &[(YDS, "5.2"), (YDS, "5.12")])]).grades_conflict());
+        // The first and the third record.
+        let three = [
+            (false, &[(YDS, "5.2")][..]),
+            (false, &[]),
+            (true, &[(YDS, "5.12")]),
+        ];
+        assert!(graded(&three).grades_conflict());
+    }
+
+    #[test]
+    fn a_name_says_closed_only_as_a_whole_word() {
+        for (name, is_closed) in [
+            ("Jac Mac (closed)", true),
+            ("Finger Lickin' Good (CLOSED)", true),
+            ("Closed Project", true),
+            ("closed", true),
+            ("Close Encounters with a Wench", false),
+            ("Enclosed", false),
+            ("Closedown", false),
+            ("Éclosed", false),
+            ("", false),
+        ] {
+            let mut route = Route::new("r1".to_string());
+            route.set_record(named(Source::User("u".to_string()), name));
+            assert_eq!(route.may_be_closed(), is_closed, "{name}");
+
+            // Also if it is only another name, or in another record.
+            let mut other = record(Source::User("u".to_string()));
+            other.names.others = vec!["Jac Mac".to_string(), name.to_string()];
+            route.set_record(other);
+            route.set_record(named(Source::Osm(OsmKind::Node, 1), "Jac Mac"));
+            assert_eq!(route.may_be_closed(), is_closed, "{name}");
+        }
+        assert!(!Route::new("r1".to_string()).may_be_closed());
+    }
+
+    #[test]
+    fn a_list_has_the_first_safety_rating() {
+        let mut route = Route::new("r1".to_string());
+        for (id, safety) in [(1, None), (2, Some("R")), (3, Some("PG"))] {
+            assert_eq!(route.safety(), None);
+            let mut record = record(Source::Osm(OsmKind::Node, id));
+            record.safety = safety.map(str::to_string);
+            route.set_record(record);
+            if safety.is_some() {
+                break;
+            }
+        }
+        assert_eq!(route.safety(), Some("R"));
+        let mut last = record(Source::Osm(OsmKind::Node, 3));
+        last.safety = Some("PG".to_string());
+        route.set_record(last);
+        assert_eq!(route.safety(), Some("R"));
     }
 
     #[test]

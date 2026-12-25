@@ -16,13 +16,14 @@ use beta_core::source::Source;
 use common::{Elements, all, all_osm_elements, line, made_up, north, osm_elements, relation};
 
 /// All files in `fixtures/osm/`.
-const FILES: [&str; 6] = [
+const FILES: [&str; 7] = [
     include_str!("../../../fixtures/osm/matching.json"),
     include_str!("../../../fixtures/osm/red-river-gorge.json"),
     include_str!("../../../fixtures/osm/quebec.json"),
     include_str!("../../../fixtures/osm/single-cases.json"),
     include_str!("../../../fixtures/osm/shawangunks.json"),
     include_str!("../../../fixtures/osm/red-river-gorge-areas.json"),
+    include_str!("../../../fixtures/osm/hazards.json"),
 ];
 
 // ---------- Helpers ----------

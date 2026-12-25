@@ -58,8 +58,10 @@ impl System {
         }
     }
 
-    fn is_boulder(&self) -> bool {
-        matches!(self, System::Hueco | System::Font)
+    /// Route grades and boulder grades are in different tables.
+    fn shares_table(&self, other: &System) -> bool {
+        let is_boulder = |system: &System| matches!(system, System::Hueco | System::Font);
+        is_boulder(self) == is_boulder(other)
     }
 }
 
@@ -101,12 +103,23 @@ impl Grade {
         self.rows
     }
 
+    /// The two grades share at least one row. `None` if they can't be compared: one is
+    /// unreadable, or only one is for boulders.
+    pub fn overlaps(&self, other: &Grade) -> Option<bool> {
+        if !self.system.shares_table(&other.system) {
+            return None;
+        }
+        let (first, last) = self.rows?;
+        let (other_first, other_last) = other.rows?;
+        Some(first <= other_last && other_first <= last)
+    }
+
     /// The lowest and highest matching grade in another system.
     ///
     /// Returns `None` if this grade is unreadable, or if only one of the two
     /// systems is for boulders.
     pub fn convert(&self, target: &System) -> Option<(String, String)> {
-        if self.system.is_boulder() != target.is_boulder() {
+        if !self.system.shares_table(target) {
             return None;
         }
         let (first, last) = self.rows?;
@@ -338,6 +351,32 @@ mod tests {
         assert_eq!(Grade::read(System::Yds, "5.9").rows(), Some((52, 56)));
         assert_eq!(Grade::read(System::Yds, "5.9-").rows(), Some((52, 54)));
         assert_eq!(Grade::read(System::Yds, "5.9+").rows(), Some((54, 56)));
+    }
+
+    #[test]
+    fn grades_overlap_if_they_share_a_row() {
+        use System::{French, Hueco, Yds};
+        for (one, other, expected) in [
+            ((Yds, "5.9"), (Yds, "5.9+"), Some(true)),
+            ((Yds, "5.9"), (Yds, "5.9"), Some(true)),
+            ((Yds, "5.10c"), (Yds, "5.11"), Some(false)),
+            ((Yds, "5.10c"), (Yds, "5.10"), Some(true)),
+            ((Yds, "5.12a"), (French, "7a+"), Some(true)),
+            ((Yds, "5.12a"), (French, "6a"), Some(false)),
+            ((Hueco, "V3"), (System::Font, "6A"), Some(true)),
+            ((Hueco, "V1"), (Yds, "5.9"), None),
+            ((Yds, "3rd"), (Yds, "5.2"), None),
+            (
+                (System::from_name("saxon"), "VI"),
+                (System::Uiaa, "6"),
+                None,
+            ),
+        ] {
+            let read = |(system, text): &(System, &str)| Grade::read(system.clone(), text);
+            let (a, b) = (read(&one), read(&other));
+            assert_eq!(a.overlaps(&b), expected, "{one:?} {other:?}");
+            assert_eq!(b.overlaps(&a), expected, "{other:?} {one:?}");
+        }
     }
 
     #[test]

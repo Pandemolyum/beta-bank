@@ -1,0 +1,97 @@
+@if (answer(); as answer) {
+  @let climb = answer.route;
+  <app-path-nav [paths]="climb.paths" />
+  <app-page-heading
+    [text]="climb.name ?? 'Unnamed climb'"
+    [isStandIn]="climb.name === null"
+    [pageId]="climb.id"
+  />
+  @if (climb.other_names.length) {
+    <p class="muted">Also called: {{ climb.other_names.join(', ') }}</p>
+  }
+  <app-warnings [texts]="warnings()" />
+
+  <h2>Grades</h2>
+  <ul>
+    @for (grade of climb.grades; track $index) {
+      <li>
+        <span class="value">{{ grade.text }}</span>,
+        <span class="small muted">{{ sourceNames(grade.sources) }}</span>
+      </li>
+    } @empty {
+      <li>No grade</li>
+    }
+  </ul>
+  @if (climb.grades_conflict) {
+    <p class="conflict">
+      <app-mark
+        >The recorded grades disagree. It is also possible that they describe different
+        climbs.</app-mark
+      >
+    </p>
+  }
+
+  <h2>Facts</h2>
+  <dl>
+    @for (fact of facts(); track fact.label) {
+      <div class="fact">
+        <dt>{{ fact.label }}</dt>
+        @for (value of fact.values; track $index) {
+          <dd>
+            <span class="value source-text">{{ value.text }}</span>
+            @if (value.isUnconfirmed) {
+              <app-mark kind="danger">Not confirmed</app-mark>
+            }
+            @for (note of value.notes; track $index) {
+              <p class="small">{{ note }}</p>
+            }
+            @if (value.sources) {
+              <p class="small muted">{{ value.sources }}</p>
+            }
+          </dd>
+        }
+      </div>
+    }
+  </dl>
+
+  @if (pitchLists().length) {
+    <h2>Pitches</h2>
+    @for (list of pitchLists(); track list.source) {
+      <ol>
+        @for (pitch of list.pitches; track pitch.number) {
+          <li class="pitch">
+            <h3>Pitch {{ pitch.number }}</h3>
+            <p>{{ pitch.grades || 'No grade' }}</p>
+            <p>
+              Length: <span class="value">{{ pitch.length.text }}</span>
+              @if (pitch.length.isUnconfirmed) {
+                <app-mark kind="danger">Not confirmed</app-mark>
+              }
+            </p>
+            @for (note of pitch.length.notes; track $index) {
+              <p class="small">{{ note }}</p>
+            }
+            @for (hazard of pitch.hazards; track $index) {
+              <p>
+                <app-mark>{{ hazard }}</app-mark>
+              </p>
+            }
+            @if (pitch.source; as source) {
+              <app-source-link [source]="source" [url]="pitch.sourceUrl" />
+              <p class="small muted">Last sync {{ pitch.syncedAt | date: 'medium' }}</p>
+            }
+          </li>
+        }
+      </ol>
+      @if (list.mayBeMissing) {
+        <p>A pitch may be missing here.</p>
+      }
+      <p class="small muted">{{ sourceNames([list.source]) }}</p>
+    }
+  }
+
+  <app-sources [records]="climb.records" />
+  <app-attribution [answer]="answer" />
+} @else {
+  <app-load-state [resource]="resource" what="climb" />
+}

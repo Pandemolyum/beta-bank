@@ -1,0 +1,178 @@
+{
+  "area": {
+    "areas": [],
+    "id": "00000000-0000-0000-0000-000000000014",
+    "is_placed": true,
+    "name": "Made-up Wall",
+    "other_names": [],
+    "paths": [
+      [
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000003",
+          "is_placed": true,
+          "name": "USA"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000005",
+          "is_placed": true,
+          "name": "Kentucky"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000004",
+          "is_placed": true,
+          "name": "Red River Gorge"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000001",
+          "is_placed": true,
+          "name": "Long Wall"
+        }
+      ]
+    ],
+    "records": [
+      {
+        "description": null,
+        "hazards": [
+          {
+            "kind": "loose_rock",
+            "text": "yes"
+          }
+        ],
+        "kind": "crag",
+        "license": "ODbL-1.0",
+        "missing_since": null,
+        "names": {
+          "has_no_name": false,
+          "main": "Made-up Wall",
+          "others": []
+        },
+        "place": {
+          "latitude": 37.7003,
+          "longitude": -83.7003,
+          "what": "centre"
+        },
+        "source": "osm/relation/102",
+        "source_url": "https://www.openstreetmap.org/relation/102",
+        "synced_at": "2026-01-01T00:00:00Z",
+        "version": "1"
+      }
+    ],
+    "routes": [
+      {
+        "grade": {
+          "is_readable": true,
+          "system": "yds",
+          "text": "5.9",
+          "uncertain": false
+        },
+        "has_hazards": false,
+        "has_other_grades": false,
+        "id": "00000000-0000-0000-0000-000000000017",
+        "is_placed": true,
+        "may_be_closed": true,
+        "name": "Left",
+        "other_names": [
+          "Left (closed)"
+        ],
+        "safety": null,
+        "styles": [
+          "sport"
+        ],
+        "wall_order": 0
+      },
+      {
+        "grade": {
+          "is_readable": true,
+          "system": "yds",
+          "text": "5.10a",
+          "uncertain": false
+        },
+        "has_hazards": false,
+        "has_other_grades": false,
+        "id": "00000000-0000-0000-0000-000000000018",
+        "is_placed": true,
+        "may_be_closed": false,
+        "name": "Right",
+        "other_names": [],
+        "safety": null,
+        "styles": [
+          "sport"
+        ],
+        "wall_order": 1
+      },
+      {
+        "grade": {
+          "is_readable": true,
+          "system": "yds",
+          "text": "5.6",
+          "uncertain": false
+        },
+        "has_hazards": false,
+        "has_other_grades": true,
+        "id": "00000000-0000-0000-0000-000000000019",
+        "is_placed": true,
+        "may_be_closed": false,
+        "name": "With a Point",
+        "other_names": [],
+        "safety": null,
+        "styles": [
+          "sport"
+        ],
+        "wall_order": 2
+      },
+      {
+        "grade": {
+          "is_readable": true,
+          "system": "yds",
+          "text": "5.7",
+          "uncertain": false
+        },
+        "has_hazards": true,
+        "has_other_grades": true,
+        "id": "00000000-0000-0000-0000-000000000013",
+        "is_placed": true,
+        "may_be_closed": true,
+        "name": "Long",
+        "other_names": [
+          "The Long (closed)"
+        ],
+        "safety": "R",
+        "styles": [
+          "sport"
+        ],
+        "wall_order": null
+      },
+      {
+        "grade": null,
+        "has_hazards": false,
+        "has_other_grades": false,
+        "id": "00000000-0000-0000-0000-000000000012",
+        "is_placed": true,
+        "may_be_closed": false,
+        "name": "Nobody Graded This",
+        "other_names": [],
+        "safety": null,
+        "styles": [],
+        "wall_order": null
+      }
+    ]
+  },
+  "attribution": [
+    {
+      "text": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "text": "OpenBeta",
+      "url": "https://openbeta.io/"
+    }
+  ],
+  "license": {
+    "name": "ODbL-1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  }
+}

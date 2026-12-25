@@ -1,0 +1,44 @@
+dd > .value,
+p > .value {
+  margin-right: 0.375rem;
+}
+
+// A grade.
+li > .value {
+  font-weight: 600;
+}
+
+.conflict {
+  margin-top: var(--space-small);
+}
+
+dl {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.fact {
+  padding: 0.75rem var(--space);
+
+  & + & {
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+dt {
+  color: var(--color-muted);
+  font-size: var(--font-small);
+}
+
+dd + dd {
+  margin-top: var(--space-small);
+}
+
+.pitch {
+  margin-bottom: var(--space-small);
+  padding: 0.75rem var(--space);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}

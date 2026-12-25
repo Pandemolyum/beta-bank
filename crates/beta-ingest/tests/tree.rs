@@ -13,8 +13,8 @@ use beta_ingest::region::REGIONS;
 use beta_ingest::report::{MatchReport, TreeReport};
 use beta_ingest::store::{Outcome, import};
 use common::{
-    OPENBETA_FILE, TreeRow, add, at, climb, count, crag, file, imported, openbeta_at,
-    openbeta_imported, points, tree,
+    OPENBETA_FILE, TreeRow, add, at, climb, count, crag, file, imported, openbeta_area,
+    openbeta_at, openbeta_imported, points, region_path, tree,
 };
 use sqlx::PgPool;
 
@@ -35,16 +35,6 @@ fn openbeta_climb(number: u32) -> String {
     format!("openbeta/climb/{}", climb(number))
 }
 
-fn openbeta_area(uuid: &str) -> String {
-    format!("openbeta/area/{uuid}")
-}
-
-/// The last area in the path of the region, and those above it.
-fn path() -> [String; 3] {
-    let path = REGIONS[0].openbeta_path;
-    [path[0], path[1], path[2]].map(openbeta_area)
-}
-
 fn row(child: &str, parent: &str, order: Option<i64>) -> TreeRow {
     (child.to_string(), Some(parent.to_string()), order, true)
 }
@@ -57,7 +47,7 @@ async fn rows_of(pool: &PgPool, child: &str) -> Vec<TreeRow> {
 
 /// The tree of both sources.
 fn expected() -> Vec<TreeRow> {
-    let [usa, kentucky, region] = path();
+    let [usa, kentucky, region] = region_path();
     let (long_wall, other_wall) = (openbeta_area(&crag(1)), openbeta_area(&crag(2)));
     let made_up_wall = "osm/relation/102";
     let mut rows = vec![
@@ -154,7 +144,7 @@ async fn without_openbeta_there_is_no_tree(pool: PgPool) {
 #[ignore = "needs a database"]
 async fn openbeta_alone_has_a_tree(pool: PgPool) {
     openbeta_imported(&pool, &openbeta(1)).await;
-    let [usa, kentucky, region] = path();
+    let [usa, kentucky, region] = region_path();
     let (long_wall, other_wall) = (openbeta_area(&crag(1)), openbeta_area(&crag(2)));
     let mut expected = vec![
         (usa.clone(), None, None, true),

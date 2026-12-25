@@ -15,8 +15,8 @@ use beta_core::source::OsmKind::{Node, Relation, Way};
 use beta_ingest::overpass::Answer;
 use beta_server::{check, router};
 use common::{
-    OPENBETA_FILE, add, at, climb, crag, file, imported, links, main_id, openbeta_at,
-    openbeta_imported,
+    OPENBETA_FILE, add, add_member, at, climb, crag, file, imported, links, main_id, openbeta_area,
+    openbeta_at, openbeta_imported, region_path,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -56,6 +56,7 @@ async fn get(server: &PgPool, address: &str) -> Value {
     let reply = request(server, Method::GET, address).await;
     assert_eq!(reply.status, StatusCode::OK, "{address}: {}", reply.text);
     assert_eq!(reply.headers["content-type"], "application/json");
+    assert_eq!(reply.headers["access-control-allow-origin"], "*");
     // The license comes first.
     assert!(reply.text.starts_with(r#"{"license":{"name":"ODbL-1.0","#));
     let answer: Value = serde_json::from_str(&reply.text).unwrap();
@@ -105,6 +106,7 @@ async fn check_error(server: &PgPool, method: Method, address: &str, status: u16
     let reply = request(server, method, address).await;
     assert_eq!(reply.status.as_u16(), status, "{address}");
     assert_eq!(reply.headers["content-type"], "application/json");
+    assert_eq!(reply.headers["access-control-allow-origin"], "*");
     assert_eq!(reply.text, format!(r#"{{"error":"{text}"}}"#), "{address}");
 }
 
@@ -116,10 +118,7 @@ fn osm(day: u32) -> Answer {
     add(&mut answer, (Node, 200), "route_bottom", &[]);
     add(&mut answer, (Relation, 201), "crag", &[]);
     name(&mut answer, (Relation, 201), "Far Wall");
-    let crag = answer.elements.get_mut(&(Relation, 201)).unwrap();
-    crag.members = vec![(Node, 200)];
-    let details = answer.details.get_mut(&(Relation, 201)).unwrap();
-    details.roles = vec![String::new()];
+    add_member(&mut answer, (Relation, 201), (Node, 200));
     answer
 }
 
@@ -140,17 +139,6 @@ async fn both(pool: &PgPool) -> PgPool {
 
 async fn id_of(pool: &PgPool, source: &str) -> String {
     main_id(&links(pool).await, source)
-}
-
-/// Puts the main objects in place of our IDs.
-async fn with_sources(pool: &PgPool, answer: &Value) -> Value {
-    let mut text = answer.to_string();
-    for ((source, id), is_main) in links(pool).await {
-        if is_main {
-            text = text.replace(&id, &source);
-        }
-    }
-    serde_json::from_str(&text).unwrap()
 }
 
 /// The texts of one field in a list.
@@ -194,8 +182,8 @@ async fn every_climb_is_reached_from_the_top(pool: PgPool) {
 #[ignore = "needs a database"]
 async fn lists_have_a_fixed_order(pool: PgPool) {
     let server = both(&pool).await;
-    let region = beta_ingest::region::REGIONS[0].openbeta_path[2];
-    let region = id_of(&pool, &format!("openbeta/area/{region}")).await;
+    let [_, _, region] = region_path();
+    let region = id_of(&pool, &region).await;
     let region = get(&server, &format!("/v1/areas/{region}")).await;
     // By name, and what is not placed comes last.
     let areas = &region["area"]["areas"];
@@ -207,7 +195,11 @@ async fn lists_have_a_fixed_order(pool: PgPool) {
         "other_names": [],
         "kind": "crag",
         "place": { "latitude": 37.6, "longitude": -83.6, "what": "centre" },
-        "is_placed": false
+        "is_placed": false,
+        "climb_count": 1,
+        // Its climb has no name.
+        "first_climbs": [],
+        "has_hazards": false
     });
     assert_eq!(areas[2], far_wall);
 
@@ -220,185 +212,138 @@ async fn lists_have_a_fixed_order(pool: PgPool) {
 
 // ---------- Whole answers ----------
 
-/// The path of "Made-up Wall".
-fn path() -> Value {
-    let area = |uuid: &str, name: &str| {
-        let id = format!("openbeta/area/{uuid}");
-        json!({ "id": id, "name": name, "is_placed": true })
-    };
-    let region = beta_ingest::region::REGIONS[0].openbeta_path;
-    json!([
-        area(region[0], "USA"),
-        area(region[1], "Kentucky"),
-        area(region[2], "Red River Gorge"),
-        area(&crag(1), "Long Wall")
-    ])
+/// The app uses the same files in its tests.
+const API_FILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/api/");
+
+/// Made-up data for `fixtures/api/`, with each part of the screens that Red River
+/// Gorge does not have.
+fn example() -> (Answer, String) {
+    let mut answer = osm(1);
+    let made_up_wall = (Relation, 102);
+    tag(
+        &mut answer,
+        made_up_wall,
+        "climbing:hazard:loose_rock",
+        "yes",
+    );
+    for (key, value) in [
+        ("climbing:grade:yds_class", "5.9"),
+        ("climbing:bolts", "8"),
+        ("climbing:anchor", "bolted"),
+        ("climbing:hazard:unstable_anchor", "yes"),
+        ("climbing:hazard:long_runout", "8"),
+    ] {
+        tag(&mut answer, (Relation, 101), key, value);
+    }
+    tag(
+        &mut answer,
+        (Way, 11),
+        "climbing:hazard:missing_anchor",
+        "yes",
+    );
+    add(&mut answer, (Node, 202), "route_bottom", &[]);
+    name(&mut answer, (Node, 202), "Nobody Graded This");
+    add_member(&mut answer, made_up_wall, (Node, 202));
+    name(&mut answer, (Node, 200), "Far Climb");
+    add(&mut answer, (Relation, 203), "crag", &[]);
+    name(&mut answer, (Relation, 203), "Empty Wall");
+
+    let mut openbeta: Value = serde_json::from_str(OPENBETA_FILE).unwrap();
+    let areas = openbeta["data"]["bulkAreas"].as_array_mut().unwrap();
+    let mut climbs = areas
+        .iter_mut()
+        .flat_map(|area| area["climbs"].as_array_mut().unwrap());
+    let long = climbs.find(|c| c["uuid"] == *climb(4)).unwrap();
+    long["name"] = json!("The Long (closed)");
+    long["safety"] = json!("R");
+    long["fa"] = json!("Somebody, 1999");
+    long["content"]["description"] = json!("Follow the crack.\nThen go left.");
+    (answer, openbeta.to_string())
 }
 
-fn yds(text: &str) -> Value {
-    json!({ "system": "yds", "text": text, "is_readable": true, "uncertain": false })
-}
-
-/// A climb of "Made-up Wall" in the list.
-fn listed(
-    id: &str,
-    name: &str,
-    others: &[&str],
-    grades: &[(&str, &[&str])],
-    order: Value,
-) -> Value {
-    let grades = grades.iter().map(|(text, sources)| {
-        let mut grade = yds(text);
-        grade["sources"] = json!(sources);
-        grade
-    });
-    json!({
-        "id": id,
-        "name": name,
-        "other_names": others,
-        "grades": grades.collect::<Vec<_>>(),
-        "styles": ["sport"],
-        "wall_order": order,
-        "is_placed": true
-    })
-}
-
-#[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
-#[ignore = "needs a database"]
-async fn an_area_has_this_format(pool: PgPool) {
-    let server = both(&pool).await;
-    let id = id_of(&pool, MADE_UP_WALL).await;
-    let answer = get(&server, &format!("/v1/areas/{id}")).await;
-    let openbeta = [1, 2, 3, 4].map(|number| format!("openbeta/climb/{}", climb(number)));
-    let [one, two, three, four] = openbeta.each_ref().map(String::as_str);
-    let expected = json!({
-        "license": license(),
-        "attribution": attribution(),
-        "area": {
-            "id": MADE_UP_WALL,
-            "name": "Made-up Wall",
-            "other_names": [],
-            "is_placed": true,
-            "paths": [path()],
-            "records": [{
-                "source": "osm/relation/102",
-                "source_url": "https://www.openstreetmap.org/relation/102",
-                "license": "ODbL-1.0",
-                "version": "1",
-                "synced_at": "2026-01-01T00:00:00Z",
-                "missing_since": null,
-                "names": { "main": "Made-up Wall", "others": [], "has_no_name": false },
-                "kind": "crag",
-                "place": { "latitude": 37.7003, "longitude": -83.7003, "what": "centre" },
-                "description": null
-            }],
-            "areas": [],
-            "routes": [
-                listed(LEFT, "Left", &["Left (closed)"], &[("5.9", &[one])], json!(0)),
-                listed("osm/way/14", "Right", &[], &[("5.10a", &[two])], json!(1)),
-                listed(
-                    "osm/way/15",
-                    "With a Point",
-                    &[],
-                    &[("5.5", &["osm/way/15"]), ("5.6", &["osm/node/1", three])],
-                    json!(2)
-                ),
-                listed("osm/relation/101", "Long", &["The Long"], &[("5.7", &[four])], json!(null))
-            ]
-        }
-    });
-    assert_eq!(with_sources(&pool, &answer).await, expected);
+/// Puts a number in place of each of our IDs, in the order of the main objects. So
+/// the links between the files stay.
+async fn with_numbers(pool: &PgPool, answer: &Value) -> Value {
+    let mut text = answer.to_string();
+    let links = links(pool).await.into_iter();
+    let mains = links.filter(|(_, is_main)| *is_main);
+    for (number, ((_, id), _)) in (1..).zip(mains) {
+        text = text.replace(&id, &format!("00000000-0000-0000-0000-{number:012}"));
+    }
+    serde_json::from_str(&text).unwrap()
 }
 
 #[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
 #[ignore = "needs a database"]
-async fn a_climb_has_this_format(pool: PgPool) {
-    let server = both(&pool).await;
-    let id = id_of(&pool, "osm/relation/101").await;
-    let answer = get(&server, &format!("/v1/routes/{id}")).await;
-    let mut path = path();
-    let wall = json!({ "id": MADE_UP_WALL, "name": "Made-up Wall", "is_placed": true });
-    path.as_array_mut().unwrap().push(wall);
-    let length = |text: &str, metres: Value| json!({ "text": text, "metres": metres, "unit_stated": false, "covers": "not_stated" });
-    let expected = json!({
-        "license": license(),
-        "attribution": attribution(),
-        "route": {
-            "id": "osm/relation/101",
-            "name": "Long",
-            "other_names": ["The Long"],
-            "is_placed": true,
-            "paths": [path],
-            "records": [
-                {
-                    "source": "osm/relation/101",
-                    "source_url": "https://www.openstreetmap.org/relation/101",
-                    "license": "ODbL-1.0",
-                    "version": "1",
-                    "synced_at": "2026-01-01T00:00:00Z",
-                    "missing_since": null,
-                    "names": { "main": "Long", "others": [], "has_no_name": false },
-                    "grades": [],
-                    "styles": [],
-                    "length": length("50", json!(50.0)),
-                    "bolts": null,
-                    "pitch_count": null,
-                    "pitches": [
-                        {
-                            "number": 1,
-                            "grades": [],
-                            "length": length("zero", json!(null)),
-                            "source": "osm/way/12",
-                            "source_url": "https://www.openstreetmap.org/way/12",
-                            "version": "1",
-                            "synced_at": "2026-01-01T00:00:00Z",
-                            "missing_since": null
-                        },
-                        {
-                            "number": 2,
-                            "grades": [],
-                            "length": length("30", json!(30.0)),
-                            "source": "osm/way/11",
-                            "source_url": "https://www.openstreetmap.org/way/11",
-                            "version": "1",
-                            "synced_at": "2026-01-01T00:00:00Z",
-                            "missing_since": null
-                        }
-                    ],
-                    "pitches_may_be_missing": false,
-                    "longest_pitch": null,
-                    "anchor": null,
-                    "first_ascent": null,
-                    "safety": null,
-                    "description": null,
-                    "place": { "latitude": 37.7003, "longitude": -83.7005, "what": "centre" }
-                },
-                {
-                    "source": format!("openbeta/climb/{}", climb(4)),
-                    "source_url": format!("https://openbeta.io/climb/{}", climb(4)),
-                    "license": "CC0-1.0",
-                    "version": null,
-                    "synced_at": "2026-01-01T00:00:00Z",
-                    "missing_since": null,
-                    "names": { "main": "The Long", "others": [], "has_no_name": false },
-                    "grades": [yds("5.7")],
-                    "styles": ["sport"],
-                    "length": null,
-                    "bolts": null,
-                    "pitch_count": null,
-                    "pitches": [],
-                    "pitches_may_be_missing": false,
-                    "longest_pitch": null,
-                    "anchor": null,
-                    "first_ascent": null,
-                    "safety": null,
-                    "description": null,
-                    "place": { "latitude": 37.7004, "longitude": -83.7004, "what": "its_area" }
-                }
-            ]
+async fn whole_answers_are_those_of_the_files(pool: PgPool) {
+    let (osm, openbeta) = example();
+    imported(&pool, &osm).await;
+    openbeta_imported(&pool, &openbeta_at(1, &openbeta)).await;
+    let server = server_pool(&pool);
+    let [_, _, region] = region_path();
+    for (file, address, source) in [
+        ("areas.json", "/v1/areas", None),
+        ("region.json", "/v1/areas/", Some(region)),
+        (
+            "long-wall.json",
+            "/v1/areas/",
+            Some(openbeta_area(&crag(1))),
+        ),
+        ("crag.json", "/v1/areas/", Some(MADE_UP_WALL.to_string())),
+        (
+            "climb.json",
+            "/v1/routes/",
+            Some("osm/relation/101".to_string()),
+        ),
+    ] {
+        let id = match source {
+            Some(source) => id_of(&pool, &source).await,
+            None => String::new(),
+        };
+        let answer = get(&server, &format!("{address}{id}")).await;
+        let answer = with_numbers(&pool, &answer).await;
+        let path = format!("{API_FILES}{file}");
+        if std::env::var_os("BETA_WRITE_FIXTURES").is_some() {
+            let text = serde_json::to_string_pretty(&answer).unwrap();
+            std::fs::write(&path, text + "\n").unwrap();
+        } else {
+            let expected = std::fs::read_to_string(&path).unwrap();
+            let expected: Value = serde_json::from_str(&expected).unwrap();
+            assert_eq!(answer, expected, "{file}. See fixtures/README.md.");
         }
-    });
-    assert_eq!(with_sources(&pool, &answer).await, expected);
+    }
+}
+
+#[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
+#[ignore = "needs a database"]
+async fn an_area_that_is_not_placed_has_its_first_climbs(pool: PgPool) {
+    let mut answer = osm(1);
+    let names = ["delta", "Bravo", "Charlie", "Alpha"];
+    // "Far Wall" already has one climb, which has no name.
+    for (id, climb) in (210..).zip(names) {
+        add(&mut answer, (Node, id), "route_bottom", &[]);
+        name(&mut answer, (Node, id), climb);
+        add_member(&mut answer, (Relation, 201), (Node, id));
+    }
+    imported(&pool, &answer).await;
+    openbeta_imported(&pool, &openbeta_at(1, OPENBETA_FILE)).await;
+    let server = server_pool(&pool);
+
+    let [_, _, region] = region_path();
+    let region = id_of(&pool, &region).await;
+    let region = get(&server, &format!("/v1/areas/{region}")).await;
+    let far_wall = &region["area"]["areas"][2];
+    assert_eq!(far_wall["name"], "Far Wall");
+    assert_eq!(far_wall["climb_count"], 5);
+    let first = json!(["Alpha", "Bravo", "Charlie"]);
+    assert_eq!(far_wall["first_climbs"], first);
+    // Only for areas that are not placed.
+    assert_eq!(region["area"]["areas"][0]["first_climbs"], json!([]));
+
+    let id = id_of(&pool, "osm/relation/201").await;
+    let own_page = get(&server, &format!("/v1/areas/{id}")).await;
+    let expected = ["Alpha", "Bravo", "Charlie", "delta", "null"];
+    assert_eq!(all(&own_page["area"]["routes"], "name"), expected);
 }
 
 #[sqlx::test(migrator = "beta_ingest::MIGRATOR")]

@@ -1,11 +1,12 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { BetaCore, BetaCoreState } from './core/beta-core';
 
 async function render(state: BetaCoreState) {
   TestBed.configureTestingModule({
-    providers: [{ provide: BetaCore, useValue: { state: signal(state) } }],
+    providers: [provideRouter([]), { provide: BetaCore, useValue: { state: signal(state) } }],
   });
   const fixture = TestBed.createComponent(App);
   await fixture.whenStable();
@@ -25,5 +26,12 @@ describe('App', () => {
     const text = await render({ status: 'failed', message: 'no network' });
     expect(text('core-error')).toBe('no network');
     expect(text('core-version')).toBeUndefined();
+  });
+
+  it('has a link to the start on every page', async () => {
+    await render({ status: 'failed', message: 'no network' });
+    const link = document.querySelector('header a');
+    expect(link?.textContent).toBe('Beta Bank');
+    expect(link?.getAttribute('href')).toBe('/');
   });
 });

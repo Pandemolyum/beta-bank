@@ -1,0 +1,85 @@
+{
+  "area": {
+    "areas": [
+      {
+        "climb_count": 5,
+        "first_climbs": [],
+        "has_hazards": true,
+        "id": "00000000-0000-0000-0000-000000000014",
+        "is_placed": true,
+        "kind": "crag",
+        "name": "Made-up Wall",
+        "other_names": [],
+        "place": {
+          "latitude": 37.7003,
+          "longitude": -83.7003,
+          "what": "centre"
+        }
+      }
+    ],
+    "id": "00000000-0000-0000-0000-000000000001",
+    "is_placed": true,
+    "name": "Long Wall",
+    "other_names": [],
+    "paths": [
+      [
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000003",
+          "is_placed": true,
+          "name": "USA"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000005",
+          "is_placed": true,
+          "name": "Kentucky"
+        },
+        {
+          "has_hazards": false,
+          "id": "00000000-0000-0000-0000-000000000004",
+          "is_placed": true,
+          "name": "Red River Gorge"
+        }
+      ]
+    ],
+    "records": [
+      {
+        "description": null,
+        "hazards": [],
+        "kind": "crag",
+        "license": "CC0-1.0",
+        "missing_since": null,
+        "names": {
+          "has_no_name": false,
+          "main": "Long Wall",
+          "others": []
+        },
+        "place": {
+          "latitude": 37.7004,
+          "longitude": -83.7004,
+          "what": "centre"
+        },
+        "source": "openbeta/area/00000000-0000-4000-8000-0000000000a1",
+        "source_url": "https://openbeta.io/area/00000000-0000-4000-8000-0000000000a1",
+        "synced_at": "2026-01-01T00:00:00Z",
+        "version": null
+      }
+    ],
+    "routes": []
+  },
+  "attribution": [
+    {
+      "text": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "text": "OpenBeta",
+      "url": "https://openbeta.io/"
+    }
+  ],
+  "license": {
+    "name": "ODbL-1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  }
+}
