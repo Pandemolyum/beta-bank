@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-24
-*   **Last updated:** 2026-12-24
+*   **Last updated:** 2026-12-25
 
 --------------------------------------------------------------------------------
 
@@ -40,7 +40,7 @@ A climb that both sources have is found under one ID, with a record from each so
 *   The import uses the API and not the export. Only the API has area IDs and the order of routes along the wall. This answers the [open question of Phase 0b](phase-0b-data-types-grades-topo.md#open-questions).
 *   Every OpenBeta climb and area has its own ID, also if it has a match.
 *   If it has a match, the ID of the OSM climb or area counts, and its own ID is another name for it.
-*   An OpenBeta crag that covers several OSM areas contains them. It is not the same area. This is reported and not stored, because step 7 can derive it.
+*   An OpenBeta crag that covers several OSM areas contains them. It is not the same area. This is reported and not stored, because step 7 can derive it. Since [Phase 1c](phase-1c-read-api.md#how-the-tree-is-made), it is stored as a part of the area tree, in the table [`tree_link`](phase-1c-read-api.md#the-table-tree_link).
 *   Unclear matches stay apart and are reported.
 
 ## The Problem

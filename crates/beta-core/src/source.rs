@@ -5,7 +5,7 @@ use std::fmt;
 
 /// One object of one source. Its text form is `osm/node/7123582791`,
 /// `openbeta/climb/<uuid>`, `commons/<file name>` or `user/<id>`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Source {
     Osm(OsmKind, u64),
     OpenBeta(OpenBetaKind, String),
@@ -22,7 +22,7 @@ pub enum OsmKind {
     Relation,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OpenBetaKind {
     Climb,
     Area,
@@ -42,6 +42,39 @@ pub struct SourceInfo {
     /// The data as the source wrote it. The fields of a record are read from
     /// it, and can be read again if a parser improves.
     pub original: BTreeMap<String, String>,
+}
+
+impl Source {
+    /// Reads the text form. `None` for any other text.
+    pub fn parse(text: &str) -> Option<Source> {
+        let (start, rest) = text.split_once('/')?;
+        let source = match start {
+            "osm" => {
+                let (kind, id) = rest.split_once('/')?;
+                let kind = match kind {
+                    "node" => OsmKind::Node,
+                    "way" => OsmKind::Way,
+                    "relation" => OsmKind::Relation,
+                    _ => return None,
+                };
+                Source::Osm(kind, id.parse().ok()?)
+            }
+            "openbeta" => {
+                let (kind, uuid) = rest.split_once('/')?;
+                let kind = match kind {
+                    "climb" => OpenBetaKind::Climb,
+                    "area" => OpenBetaKind::Area,
+                    _ => return None,
+                };
+                Source::OpenBeta(kind, uuid.to_string())
+            }
+            "commons" => Source::Commons(rest.to_string()),
+            "user" => Source::User(rest.to_string()),
+            _ => return None,
+        };
+        // Leaves out other ways to write a number, such as `+1`, and empty IDs.
+        (source.to_string() == text && !text.ends_with('/')).then_some(source)
+    }
 }
 
 impl fmt::Display for Source {
@@ -108,6 +141,25 @@ mod tests {
         ];
         for (source, text) in sources {
             assert_eq!(source.to_string(), text);
+            assert_eq!(Source::parse(text), Some(source));
+        }
+        for text in [
+            "",
+            "osm",
+            "osm/1",
+            "osm/node/",
+            "osm/node/x",
+            "osm/node/+1",
+            "osm/node/01",
+            "osm/node/1/2",
+            "osm/other/1",
+            "openbeta/climb/",
+            "openbeta/crag/a-b",
+            "commons/",
+            "user/",
+            "other/1",
+        ] {
+            assert_eq!(Source::parse(text), None, "{text:?}");
         }
     }
 }

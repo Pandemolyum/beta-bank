@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-14
-*   **Last updated:** 2026-12-24
+*   **Last updated:** 2026-12-25
 
 --------------------------------------------------------------------------------
 
@@ -185,7 +185,7 @@ Area         id, records[]
 ```
 
 *   **Linking:** adding a record to a route links it. If the route already has a record from that source, the new one replaces it. The route's ID and its other records do not change. Removing a record undoes a wrong link.
-*   **Reading:** a route has methods for the fields that climbers need most, such as `names()`, `grades()` and `lengths()`. Each returns all values with their sources. No method picks a winner.
+*   **Reading:** a route has methods for the fields that climbers need most, such as `names()`, `grades()` and `lengths()`. Each returns all values with their sources. No method picks a winner, with one exception since [Phase 1c](phase-1c-read-api.md#the-api): a list shows one main name, and for an area also one type and one position. The first record that has a value gives it.
 *   **IDs:** a route or area ID is text that the caller provides. `beta-core` cannot create IDs itself, because it must not use random numbers or the clock.
 *   **Original data:** `original` keeps the OSM tags unchanged and the OpenBeta fields as text. It is the authority, as the [spec](../FEATURES.md#5-core-data-model-sketch) requires: the fields that come from tags or text are read from it, and can be read again if a parser improves. The position, the parents and the pitches come from the source object itself.
 *   **Local edits:** a route has local edits if one of its records comes from a user. No separate flag can become outdated.

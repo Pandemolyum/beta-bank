@@ -1,6 +1,6 @@
 ---
 name: licensing-reviewer
-description: Reviews changes to data ingest, import, sync, publishing and attribution code for licensing problems (ODbL compliance, missing provenance or attribution, banned or unverified sources, tile-policy violations). Use proactively after changes under crates/beta-ingest, crates/beta-server, or any importer/publisher.
+description: Reviews changes to data ingest, import, sync, publishing and attribution code for licensing problems (ODbL compliance, missing provenance or attribution, banned or unverified sources, tile-policy violations). Use proactively after changes under crates/beta-ingest, crates/beta-db, crates/beta-server, or any importer/publisher.
 tools: Read, Grep, Glob, Bash
 hooks:
   PreToolUse:

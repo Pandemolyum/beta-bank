@@ -378,7 +378,7 @@ async fn passes(pool: &PgPool, answer: &OpenBetaAnswer) -> (OpenBetaReport, bool
 }
 
 async fn clear(pool: &PgPool) {
-    sqlx::query("TRUNCATE import_run, openbeta_object, climbing_id, source_link")
+    sqlx::query("TRUNCATE import_run, openbeta_object, climbing_id, source_link, tree_link")
         .execute(pool)
         .await
         .unwrap();

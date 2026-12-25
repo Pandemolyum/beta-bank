@@ -3,15 +3,22 @@
 
 mod common;
 
+use std::collections::BTreeSet;
+
 use beta_core::length::Covers;
 use beta_core::osm::{self, OsmRecord};
-use beta_core::osm_join::{Group, Joined, OsmElement, OsmId, What, Why, join, objects};
+use beta_core::osm_join::{
+    Group, Joined, OsmElement, OsmId, What, Why, group_from_links, join, objects,
+};
 use beta_core::route::RouteRecord;
 use beta_core::source::OsmKind::{Node, Relation, Way};
 use beta_core::source::Source;
-use common::{Elements, all, line, made_up, north, osm_elements, relation};
+use common::{Elements, all, all_osm_elements, line, made_up, north, osm_elements, relation};
 
-const FILES: [&str; 4] = [
+/// All files in `fixtures/osm/`.
+const FILES: [&str; 6] = [
+    include_str!("../../../fixtures/osm/matching.json"),
+    include_str!("../../../fixtures/osm/red-river-gorge.json"),
     include_str!("../../../fixtures/osm/quebec.json"),
     include_str!("../../../fixtures/osm/single-cases.json"),
     include_str!("../../../fixtures/osm/shawangunks.json"),
@@ -348,4 +355,126 @@ fn groups_have_a_fixed_order() {
     ]));
     let order = [(Relation, 3), (Relation, 4), (Way, 2), (Node, 1)];
     assert_eq!(mains(&joined), order);
+}
+
+// ---------- A group from its links ----------
+
+/// The group of an ID that has these links, from the objects that a server loads:
+/// those of the links, and the lines in their relations.
+fn from_links(group: &Group, elements: &Elements) -> (Group, Elements) {
+    let linked: BTreeSet<OsmId> = part_ids(group).into_iter().collect();
+    let mut loaded: Elements = elements.clone();
+    let lines: BTreeSet<OsmId> = linked
+        .iter()
+        .chain([&group.main])
+        .filter_map(|id| elements.get(id))
+        .flat_map(|element| element.members.iter().copied())
+        .filter(|(kind, _)| *kind == Way)
+        .collect();
+    loaded.retain(|id, _| *id == group.main || linked.contains(id) || lines.contains(id));
+    let group = group_from_links(group.what, group.main, &linked, &loaded);
+    (group, loaded)
+}
+
+#[test]
+fn links_give_the_same_objects_as_the_join() {
+    let mut with_pitches = 0;
+    for file in FILES {
+        let elements = all_osm_elements(file);
+        for mut group in join(&elements).groups {
+            // The tree has the areas.
+            group.areas.clear();
+            let (linked, loaded) = from_links(&group, &elements);
+            assert!(linked.areas.is_empty());
+            assert_eq!(part_ids(&linked), part_ids(&group));
+            assert_eq!(objects(&linked, &loaded), objects(&group, &elements));
+            let is_pitch = |(_, why): &(OsmId, Why)| *why == Why::Pitch;
+            assert_eq!(
+                linked.parts.iter().filter(|part| is_pitch(part)).count(),
+                group.parts.iter().filter(|part| is_pitch(part)).count()
+            );
+            with_pitches += usize::from(group.parts.iter().any(is_pitch));
+        }
+    }
+    assert_eq!(with_pitches, 2);
+}
+
+/// A relation with two pitches, one of them twice, and points on them.
+fn long_climb() -> Elements {
+    all([
+        relation(
+            1,
+            "route",
+            "Long",
+            &[(Way, 12), (Node, 5), (Way, 11), (Way, 12)],
+        ),
+        line(11, "route", "", &[1, 2]),
+        line(12, "route", "", &[2, 3]),
+        made_up((Node, 1), "route_bottom", ""),
+        made_up((Node, 3), "route_top", ""),
+    ])
+}
+
+#[test]
+fn links_give_pitches_in_the_order_of_the_relation() {
+    let elements = long_climb();
+    let mut group = only(&join(&elements)).clone();
+    let (linked, loaded) = from_links(&group, &elements);
+    let expected = [
+        ((Way, 12), Why::Pitch),
+        ((Way, 11), Why::Pitch),
+        ((Node, 1), Why::Linked),
+        ((Node, 3), Why::Linked),
+    ];
+    assert_eq!(linked.parts, expected);
+    assert_eq!(objects(&linked, &loaded), objects(&group, &elements));
+
+    // Another climb can have the same line as a pitch.
+    let mut elements = elements;
+    let other = relation(2, "route", "Other", &[(Way, 11)]);
+    elements.insert(other.id(), other);
+    for main in [(Relation, 1), (Relation, 2)] {
+        group = self::group(&join(&elements), main).clone();
+        let (linked, loaded) = from_links(&group, &elements);
+        assert_eq!(objects(&linked, &loaded), objects(&group, &elements));
+    }
+}
+
+#[test]
+fn a_linked_pitch_that_was_not_loaded_is_unread() {
+    let mut elements = long_climb();
+    elements.remove(&(Way, 11));
+    // The caller leaves out what is gone, also from the links.
+    let linked = BTreeSet::from([(Way, 12)]);
+    let group = group_from_links(What::Route, (Relation, 1), &linked, &elements);
+    let objects = objects(&group, &elements);
+    assert_eq!(objects.len(), 1);
+    assert!(objects[0].has_unread_lines);
+    let members: Vec<u64> = objects[0].members.iter().map(|m| m.id).collect();
+    assert_eq!(members, [12]);
+
+    // Also if the link is still there.
+    let linked = BTreeSet::from([(Way, 11), (Way, 12)]);
+    let group = group_from_links(What::Route, (Relation, 1), &linked, &elements);
+    let objects = self::objects(&group, &elements);
+    assert_eq!((objects.len(), objects[0].members.len()), (1, 1));
+    assert!(objects[0].has_unread_lines);
+}
+
+#[test]
+fn a_line_that_is_not_linked_is_not_a_pitch() {
+    let elements = long_climb();
+    let linked = BTreeSet::from([(Way, 12)]);
+    let group = group_from_links(What::Route, (Relation, 1), &linked, &elements);
+    assert_eq!(group.parts, [((Way, 12), Why::Pitch)]);
+    let objects = objects(&group, &elements);
+    assert_eq!((objects.len(), objects[0].members.len()), (1, 1));
+    assert!(!objects[0].has_unread_lines);
+
+    // A linked line that is no longer a climb is an object of its own.
+    let mut elements = elements;
+    let line = elements.get_mut(&(Way, 12)).unwrap();
+    line.tags.insert("climbing".into(), "crag".into());
+    let group = group_from_links(What::Route, (Relation, 1), &linked, &elements);
+    assert_eq!(group.parts, [((Way, 12), Why::Linked)]);
 }

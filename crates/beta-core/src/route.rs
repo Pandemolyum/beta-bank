@@ -9,8 +9,8 @@ use crate::topo::TopoPath;
 
 /// Our own ID, and the records that describe the route.
 ///
-/// If sources disagree, all their values are returned. No method picks a
-/// winner.
+/// If sources disagree, all their values are returned. Only lists choose one name,
+/// with [`Route::name`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Route {
     id: String,
@@ -187,9 +187,39 @@ impl Route {
         self.values(|r| (r.names != Names::default()).then_some(&r.names))
     }
 
+    /// The main name of the first record that has one. For lists.
+    pub fn name(&self) -> Option<&str> {
+        main_name(self.records.iter().map(|r| &r.names))
+    }
+
+    /// Every main or other name in any record, except the one that [`Route::name`]
+    /// returns. Each text once.
+    pub fn other_names(&self) -> Vec<&str> {
+        other_names(self.records.iter().map(|r| &r.names))
+    }
+
     /// Grades of the whole route. Those of single pitches are in the records.
     pub fn grades(&self) -> Vec<(&Source, &Grade)> {
         self.values(|r| &r.grades)
+    }
+
+    /// Grades of the whole route. The same text in the same system appears once,
+    /// with all its sources.
+    pub fn distinct_grades(&self) -> Vec<(Vec<&Source>, &Grade)> {
+        let mut distinct: Vec<(Vec<&Source>, &Grade)> = Vec::new();
+        for (source, grade) in self.grades() {
+            match distinct.iter_mut().find(|(_, other)| *other == grade) {
+                Some((sources, _)) if sources.contains(&source) => {}
+                Some((sources, _)) => sources.push(source),
+                None => distinct.push((vec![source], grade)),
+            }
+        }
+        distinct
+    }
+
+    /// The styles of all records together.
+    pub fn styles(&self) -> BTreeSet<&Style> {
+        self.records.iter().flat_map(|r| &r.styles).collect()
     }
 
     /// Lengths of the whole route. Those of single pitches are in the records.
@@ -256,6 +286,21 @@ impl RouteRecord {
     }
 }
 
+pub(crate) fn main_name<'a>(names: impl Iterator<Item = &'a Names>) -> Option<&'a str> {
+    names.filter_map(|names| names.main.as_deref()).next()
+}
+
+pub(crate) fn other_names<'a>(names: impl Iterator<Item = &'a Names> + Clone) -> Vec<&'a str> {
+    let main = main_name(names.clone());
+    let mut others: Vec<&str> = Vec::new();
+    for name in names.flat_map(|names| names.main.iter().chain(&names.others)) {
+        if main != Some(name) && !others.contains(&name.as_str()) {
+            others.push(name);
+        }
+    }
+    others
+}
+
 /// The length of every pitch in metres. `None` if one is unknown or could be
 /// missing. If the source states the number of pitches, only that number decides
 /// if one is missing.
@@ -296,6 +341,7 @@ impl Count {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::grade::System;
     use crate::length::Covers;
     use crate::source::OsmKind;
 
@@ -346,6 +392,91 @@ mod tests {
         assert_eq!(route.remove_record(&a), None);
         assert_eq!(route.records().len(), 1);
         assert_eq!(route.id(), "r1");
+    }
+
+    #[test]
+    fn a_list_has_one_name_and_all_others() {
+        let mut route = Route::new("r1".to_string());
+        assert_eq!((route.name(), route.other_names()), (None, vec![]));
+
+        let osm = |id| Source::Osm(OsmKind::Node, id);
+        let mut without_main = record(osm(1));
+        without_main.names.others = vec!["J. M.".into(), "Jac Mac".into()];
+        route.set_record(without_main);
+        assert_eq!(route.name(), None);
+        assert_eq!(route.other_names(), ["J. M.", "Jac Mac"]);
+
+        route.set_record(named(osm(2), "Jac Mac"));
+        route.set_record(named(osm(3), "Jac Mac (closed)"));
+        route.set_record(named(osm(4), "Jac Mac (closed)"));
+        assert_eq!(route.name(), Some("Jac Mac"));
+        assert_eq!(route.other_names(), ["J. M.", "Jac Mac (closed)"]);
+    }
+
+    #[test]
+    fn a_grade_is_listed_once_for_each_system_and_text() {
+        let graded = |id, grades: &[(System, &str)]| {
+            let mut record = record(Source::Osm(OsmKind::Node, id));
+            let grades = grades.iter();
+            record.grades = grades
+                .map(|(s, text)| Grade::read(s.clone(), text))
+                .collect();
+            record
+        };
+        let listed = |records: &[RouteRecord]| -> Vec<(System, String, Vec<String>)> {
+            let mut route = Route::new("r1".to_string());
+            for record in records {
+                route.set_record(record.clone());
+            }
+            let grades = route.distinct_grades().into_iter();
+            grades
+                .map(|(sources, grade)| {
+                    let sources = sources.iter().map(|s| s.to_string()).collect();
+                    (grade.system().clone(), grade.text().to_string(), sources)
+                })
+                .collect()
+        };
+        let one = || "osm/node/1".to_string();
+        let two = || "osm/node/2".to_string();
+
+        let same = [
+            graded(1, &[(System::Yds, "5.10a")]),
+            graded(2, &[(System::Yds, "5.10a")]),
+        ];
+        let expected = [(System::Yds, "5.10a".to_string(), vec![one(), two()])];
+        assert_eq!(listed(&same), expected);
+
+        let different = [
+            graded(1, &[(System::Yds, "5.12d")]),
+            graded(2, &[(System::Yds, "5.10c")]),
+        ];
+        let expected = [
+            (System::Yds, "5.12d".to_string(), vec![one()]),
+            (System::Yds, "5.10c".to_string(), vec![two()]),
+        ];
+        assert_eq!(listed(&different), expected);
+
+        // "6a" is another grade in the other system.
+        let systems = [graded(1, &[(System::French, "6a"), (System::Font, "6a")])];
+        let expected = [
+            (System::French, "6a".to_string(), vec![one()]),
+            (System::Font, "6a".to_string(), vec![one()]),
+        ];
+        assert_eq!(listed(&systems), expected);
+    }
+
+    #[test]
+    fn a_list_has_the_styles_of_all_records() {
+        let mut route = Route::new("r1".to_string());
+        for (id, styles) in [(1, vec![Style::Trad]), (2, vec![Style::Sport, Style::Trad])] {
+            let mut record = record(Source::Osm(OsmKind::Node, id));
+            record.styles = styles.into_iter().collect();
+            route.set_record(record);
+        }
+        assert_eq!(
+            route.styles(),
+            BTreeSet::from([&Style::Sport, &Style::Trad])
+        );
     }
 
     #[test]

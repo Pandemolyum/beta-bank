@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-23
-*   **Last updated:** 2026-12-24
+*   **Last updated:** 2026-12-25
 
 --------------------------------------------------------------------------------
 
@@ -188,7 +188,7 @@ An area contains a climb or another area in two cases:
 
 An area never contains itself, which rule 6 would otherwise cause in 20 cases. A climb without an area is stored and reported. The import does not guess the nearest crag: for the 21 climbs here it is 100 m to 1.4 km away, and it may be the wrong one.
 
-The links between areas and climbs are not stored. They follow from `osm_member` and `node_ids`, and in this phase only the report uses them. Step 7 decides [where they are kept](#notes-for-later-steps).
+In this phase, the links between areas and climbs are not stored. They follow from `osm_member` and `node_ids`, and only the report uses them. Since [Phase 1c](phase-1c-read-api.md#how-the-tree-is-made), both imports combine them with those of OpenBeta, and store the result in the table [`tree_link`](phase-1c-read-api.md#the-table-tree_link).
 
 ### How IDs stay the same
 

@@ -3,12 +3,11 @@ use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs, path};
 
-use beta_ingest::Error;
 use beta_ingest::http::{Body, DELAYS, fetch};
 use beta_ingest::region::{REGIONS, Region};
 use beta_ingest::report::MatchReport;
 use beta_ingest::store;
-use beta_ingest::{openbeta, openbeta_store, overpass};
+use beta_ingest::{Error, MIGRATOR, openbeta, openbeta_store, overpass};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
@@ -237,7 +236,7 @@ fn with_database<R>(
             .connect(address)
             .await
             .map_err(|error| format!("the database does not answer ({error}). {NO_DATABASE}"))?;
-        sqlx::migrate!().run(&pool).await?;
+        MIGRATOR.run(&pool).await?;
         let result = import(&pool).await;
         pool.close().await;
         result

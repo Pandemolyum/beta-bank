@@ -5,7 +5,7 @@ paths:
 
 # beta-core crate
 
-`beta-core` is compiled twice: to `wasm32-unknown-unknown` via wasm-pack for the app, and natively for `beta-server` / `beta-ingest`. Anything here must behave identically in both.
+`beta-core` is compiled twice: to `wasm32-unknown-unknown` via wasm-pack for the app, and natively for `beta-server`, `beta-ingest` and `beta-db`. Anything here must behave identically in both.
 
 - Must build for `wasm32-unknown-unknown`. No `std::fs`, `std::net`, threads, `tokio`, or system time calls in core logic; take time, randomness and I/O as inputs from the caller.
 - Select WASM glue by build target (`cfg(all(target_arch = "wasm32", target_os = "unknown"))`), never by a Cargo feature: a forgotten feature gives a package without exports and no error. This also keeps JS bindings out of the server build.

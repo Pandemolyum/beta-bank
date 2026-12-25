@@ -15,13 +15,14 @@ use beta_ingest::report::{OpenBetaReport, Report};
 use beta_ingest::store::{Outcome, import};
 use sqlx::PgPool;
 
-pub const TABLES: [&str; 6] = [
+pub const TABLES: [&str; 7] = [
     "import_run",
     "osm_object",
     "osm_member",
     "openbeta_object",
     "climbing_id",
     "source_link",
+    "tree_link",
 ];
 
 pub const FILE: &str = include_str!("../import.json");
@@ -178,4 +179,24 @@ pub fn main_id(links: &Links, source: &str) -> String {
     let mut mains = links.iter().filter(|(_, is_main)| **is_main);
     let ((_, id), _) = mains.find(|((s, _), _)| s == source).unwrap();
     id.clone()
+}
+
+/// Child, parent, order along the wall, and if it is placed.
+pub type TreeRow = (String, Option<String>, Option<i64>, bool);
+
+/// The tree, with the main objects in place of the IDs, sorted.
+pub async fn tree(pool: &PgPool) -> Vec<TreeRow> {
+    let rows: Vec<TreeRow> = sqlx::query_as(
+        "SELECT c.source, p.source, t.wall_order, t.is_placed
+         FROM tree_link t
+         JOIN source_link c ON c.id = t.child AND c.is_main
+         LEFT JOIN source_link p ON p.id = t.parent AND p.is_main",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len() as i64, count(pool, "tree_link").await);
+    let mut rows = rows;
+    rows.sort();
+    rows
 }

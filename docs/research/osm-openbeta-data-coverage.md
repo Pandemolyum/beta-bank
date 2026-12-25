@@ -1,7 +1,7 @@
 # What OSM and OpenBeta Contain
 
-*   **Last updated:** 2026-12-24
-*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), and steps 7 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
+*   **Last updated:** 2026-12-25
+*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
 
@@ -167,12 +167,15 @@ Anchor data is rare and spread over several tags: `climbing:anchor` (about 50 us
 *   Some tags are on the route, and others on a separate `route_top` point. 238 of 403 North American route ways include such a point.
 *   Worldwide, 1,793 topo lines end at an anchor marker. This shows that there is an anchor, but not its type.
 
+**Hazard tags:** no OSM object in Red River Gorge has one, such as `climbing:hazard:long_runout` (checked on 2026-12-25).
+
 ## Topo lines and photos
 
 *   Of the 8,290 values, 8,207 are lines. The other 83 are mostly file names in the wrong tag.
 *   1,265 values come from numbered tags such as `wikimedia_commons:2:path`, so one object can have lines on several photos.
 *   All 200 photos in the sample have an author and a license.
 *   The topo viewer (step 10) has almost nothing to show in North America at launch.
+*   No OSM object in Red River Gorge has a tag for a photo, checked on 2026-12-25 in the imported data of the day before.
 
 ## How OSM maps areas and tops
 
@@ -184,6 +187,21 @@ Measured on 2026-12-23 and 2026-12-24, for the [OSM import](../designs/phase-1a-
 | Red River Gorge | None of the 93 crag relations is in an area. 28 of 1,607 climbs are in no relation: 7 are a point on the line of a crag, and 21 have no area. |
 | Shawangunks | 10 route lines contain 8 bottom points and 9 tops as vertices. 14 more tops are on no line. |
 | Quebec | A relation groups the lines of the pitches. |
+
+## The area tree of both sources
+
+Red River Gorge, measured on 2026-12-25 with the finished [tree](../designs/phase-1c-read-api.md#how-the-tree-is-made), on the data of 2026-12-24. All counts are those that a throwaway program had given for the design.
+
+| What | Count |
+|---|---|
+| Areas in the tree, with Kentucky and USA | 304. No source says where 36 of them are. |
+| Climbs in the tree | 3,318. No source says where 12 of them are. |
+| Climbs in an OSM area inside their OpenBeta crag, or in another more exact place | 417 |
+| Climbs or areas in several areas | None |
+| Links left out because of a loop | None |
+| Levels of areas | 6 |
+| Areas that contain areas and also climbs | 9: 8 crags, and the region because of the 12 climbs |
+| Most climbs directly in one area | 61, in "Long Wall" |
 
 ## Memory and storage
 
@@ -214,6 +232,23 @@ Red River Gorge on 2026-12-24, on the same computer and also with a debug build:
 | The whole database | 25 MB |
 | The container of the database | 125 MB after imports and tests |
 | Importing | 10 s with the download, and about 2 s from a saved answer. Both include the matching. |
+
+### The server
+
+Measured on 2026-12-25 with all data of Red River Gorge, on the same computer. 20 requests one after the other, over one connection.
+
+| Request | Debug build, median | Slowest |
+|---|---|---|
+| The area with 61 climbs | 29 ms | 36 ms |
+| Red River Gorge, with 44 areas and 12 climbs | 48 ms | 58 ms |
+| One climb | 34 ms | 46 ms |
+| The top of the tree | 7 ms | 18 ms |
+
+*   **The times depend on what else the computer does.** In a second run, the area with 61 climbs took 60 ms in the median and 158 ms at most, and Red River Gorge 36 ms and 93 ms.
+*   **A new connection to the database is slower.** The server opens one when several requests arrive at once, and keeps at most 5. A request that has to wait for this took 164 ms in the median of 28 tries, and 250 ms at most. While the computer was busy, it was up to 541 ms. This misses the goal of 200 ms. The author accepted it on 2026-12-25: the two requests of the [Verification Plan](../designs/phase-1c-read-api.md#verification-plan) meet the goal one after the other. In one run of a release build, the slowest request was 75 ms, and the median without a new connection was 8 ms.
+*   **The cause is only partly known.** With the hash functions of the password check optimized, the median fell from 164 to 125 ms.
+*   **Memory of the server** (debug build): 9.0 to 9.3 MB after the start, 9.5 to 10.0 MB after 100 requests for the area with 61 climbs, and 10.4 MB after a request for each of the 4,678 IDs.
+*   **Storage:** `tree_link` has 3,622 rows and takes 1.0 MB after two imports, with its indexes. The whole database still takes 25 MB.
 
 ## What other apps do
 

@@ -1,7 +1,10 @@
 //! Imports open climbing data into the database.
 //!
 //! The designs are in `docs/designs/phase-1a-osm-import.md` and
-//! `docs/designs/phase-1b-openbeta-import.md`.
+//! `docs/designs/phase-1b-openbeta-import.md`. That of the area tree is in
+//! `docs/designs/phase-1c-read-api.md`.
+
+use sqlx::migrate::Migrator;
 
 pub mod http;
 pub mod ids;
@@ -12,5 +15,9 @@ pub mod overpass;
 pub mod region;
 pub mod report;
 pub mod store;
+mod tree_store;
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
+
+/// The tables. Only the imports apply it.
+pub static MIGRATOR: Migrator = sqlx::migrate!();
