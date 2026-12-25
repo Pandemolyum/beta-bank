@@ -24,6 +24,8 @@
 
 .grade {
   display: inline-flex;
+  // A grade from OSM can be any text. The name and the warnings next to it need their space.
+  max-width: 50%;
   align-items: center;
   gap: 0.375rem;
   font-weight: 600;

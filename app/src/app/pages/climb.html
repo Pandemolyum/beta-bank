@@ -79,10 +79,10 @@
                     object.name
                   }}</a>
                 } @else {
-                  {{ object.name }}
+                  <span>{{ object.name }}</span>
                 }
                 @if (pitch.syncedAt) {
-                  <span>last sync {{ pitch.syncedAt | date: 'medium' }}</span>
+                  <span>, last sync {{ pitch.syncedAt | date: 'medium' }}</span>
                 }
               </p>
             }

@@ -108,6 +108,22 @@ test('going back leads to the old position in a long list', async ({ page }) => 
   expect(asked.filter((other) => other === path)).toHaveLength(1);
 });
 
+test('a long grade leaves space for the name and the warnings', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  const [first] = crag.area.routes;
+  const text = '6b+ (7a if you avoid the big hold on the left at the start)';
+  const grade = { system: 'french', text, is_readable: false, uncertain: false };
+  const area = { ...crag.area, routes: [{ ...first, grade }] };
+  const path = `/v1/areas/${crag.area.id}`;
+  await serve(page, new Map(ANSWERS).set(path, { ...crag, area }));
+  await page.goto('/');
+  await rowLink(page, 'Long Wall').click();
+  await rowLink(page, 'Made-up Wall').click();
+  const row = rowLink(page, String(first.name));
+  const nameBox = await row.locator('.row-text').boundingBox();
+  expect(nameBox?.width).toBeGreaterThan(100);
+});
+
 test('trying again works after the server has started', async ({ page }) => {
   await page.route('http://127.0.0.1:3000/**', (route) => route.abort());
   await page.goto('/');
