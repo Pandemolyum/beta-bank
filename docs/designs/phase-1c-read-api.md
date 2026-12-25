@@ -163,6 +163,8 @@ The rules work on merged areas and climbs, so a matched pair counts as one.
 *   The region area and those above it are never marked. The country has no area above it.
 *   If the link would close a loop, for example for an OSM area around the region area, the area has no area above it. It is still marked as not placed.
 
+Areas go through this rule before rule 3. So an area or climb that is directly in the region area, and also in an area that is not placed, stays only in the second one.
+
 The import does not guess the nearest crag, for the [reason of Phase 1a](phase-1a-osm-import.md#which-area-contains-a-climb).
 
 **The order along the wall:** a tree link keeps it if its area is the climb's OpenBeta crag, or is inside that crag. So the climbs of "Right Side" have the order that they have in "Chica Bonita Wall".
@@ -206,7 +208,7 @@ After the migration the table is empty. The next import of either source fills i
 1.  **Follow the ID.** If the main object of the ID is a part of another ID, continue with that one, until there is none. If it is a part of several, take the lowest. The walk ends at an ID that was already visited.
 2.  **Load the objects** that are linked to the ID. If at least one is current, leave out all that are gone. If all are gone, keep all, each with its `missing_since`.
 3.  **Load the current lines** in the relations among them. They only answer whether a relation has a line that we don't know.
-4.  **Build the group from the links.** A pitch is a linked line with `climbing=route` that is a member of the main relation. All other linked objects are other parts. Nothing is joined again, so the server can't disagree with the import.
+4.  **Build the group from the links.** A pitch is a linked line with `climbing=route` that is a member of the main relation. All other linked objects are other parts, except a [former pitch](#a-group-from-its-links). Nothing is joined again, so the server can't disagree with the import.
 5.  **Read** each object into a record. The main object comes first, then the other OSM objects, and then OpenBeta.
 
 **A pitch that was deleted** is left out in step 2, and is not a current line in step 3. So the record says that [a pitch may be missing](phase-0b-data-types-grades-topo.md#fields), and gives no longest pitch, as in the import.
@@ -494,7 +496,8 @@ pub fn parse(text: &str) -> Option<Source>
 ```
 
 *   Pitches are found with the existing `is_pitch`, and are in the order of the relation. The other parts are relations, ways and nodes, and then by number. `areas` is empty.
-*   `objects` then works as in the import. A line of the relation that is not in `elements` counts as unread.
+*   `objects` then works as in the import. A line of the relation that is not in `elements` counts as unread. So does a line with `climbing=route` that is not linked, for example if the climb is gone and the line is now only a pitch of another one.
+*   A **former pitch** is left out: a linked line with `climbing=route` in a climb with a relation, if it is not one of the pitches. It stays linked if a mapper deletes the pitch first and the climb later. Read on its own, it would give [its length as the length of the whole climb](phase-1a-osm-import.md#store-what-osm-says-not-what-we-read-from-it).
 *   The reason of a part that is not a pitch is not stored, and `objects` does not use it. `Why` gets the value `Linked` for these.
 
 #### Lists
@@ -812,6 +815,7 @@ Ctrl+C ends the server.
 | Made up: an OSM area around the region area | It has no parent and is not placed. The link of rule 4 is in `loops`. |
 | Made up: a climb in two OSM areas that are not above each other | Two links. Only the one inside the OpenBeta crag has the order. |
 | Made up: an area in its parent and in the parent of that one | Only in the parent |
+| Made up: an area and a climb in the region area, and also in an OSM area that is not placed | Only in the OSM area |
 | Made up: an area whose parent is not among the objects | Below the region area, and not placed |
 | The same input in another order | The same result |
 
@@ -821,7 +825,8 @@ Ctrl+C ends the server.
 |---|---|
 | Every group of every file in `fixtures/osm/` | `objects` gives the same as for the group that `join` made |
 | Made up: a relation with a pitch that is not in `elements` | `has_unread_lines` is true, and the pitch is not in `members` |
-| Made up: a relation with a current line that is not linked | Not a pitch, and `has_unread_lines` is false |
+| Made up: a relation with a current line that is not linked | Not a pitch. `has_unread_lines` is true if the line has `climbing=route`, and otherwise false. |
+| Made up: a linked line that the relation no longer has; a relation that is gone, and a pitch that took its ID | The former pitches are not in the group |
 
 **Names, grades and sources** (step 1, in `route.rs`, `area.rs` and `source.rs`):
 
@@ -856,6 +861,8 @@ Ctrl+C ends the server.
 | A current OSM climb with an OpenBeta climb that is gone | Only the OSM record. The grade and the name of OpenBeta are also not in the list. |
 | A climb whose objects are all gone, among them pitches | All records and pitches, with `missing_since` |
 | A pitch that is gone before its climb; a pitch without a position | It has its own times |
+| A pitch that is gone, and is taken out of the relation, before its climb is gone | It is not a record of the climb |
+| A climb that is gone, with a pitch that is still in another climb | No pitch, and `pitches_may_be_missing` is true |
 | A point becomes a top that is on no line; an object comes without a position | An answer without a path |
 | An ID of an area given to `resolve` as a climb; an unknown ID | `None` |
 | Two IDs in one call, and the same in the other order | The order of the call |

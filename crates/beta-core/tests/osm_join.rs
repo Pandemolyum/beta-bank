@@ -467,14 +467,51 @@ fn a_line_that_is_not_linked_is_not_a_pitch() {
     let linked = BTreeSet::from([(Way, 12)]);
     let group = group_from_links(What::Route, (Relation, 1), &linked, &elements);
     assert_eq!(group.parts, [((Way, 12), Why::Pitch)]);
-    let objects = objects(&group, &elements);
-    assert_eq!((objects.len(), objects[0].members.len()), (1, 1));
-    assert!(!objects[0].has_unread_lines);
+    let read = objects(&group, &elements);
+    assert_eq!((read.len(), read[0].members.len()), (1, 1));
+    // It could be the longest pitch.
+    assert!(read[0].has_unread_lines);
+
+    // A line that is not a climb can't be a pitch.
+    let mut elements = elements;
+    let line = elements.get_mut(&(Way, 11)).unwrap();
+    line.tags.insert("climbing".into(), "crag".into());
+    assert!(!objects(&group, &elements)[0].has_unread_lines);
 
     // A linked line that is no longer a climb is an object of its own.
-    let mut elements = elements;
     let line = elements.get_mut(&(Way, 12)).unwrap();
     line.tags.insert("climbing".into(), "crag".into());
     let group = group_from_links(What::Route, (Relation, 1), &linked, &elements);
     assert_eq!(group.parts, [((Way, 12), Why::Linked)]);
+}
+
+/// Its length would look like that of the whole climb.
+#[test]
+fn a_former_pitch_is_not_read_as_the_whole_climb() {
+    let mut elements = long_climb();
+    let long = elements.get_mut(&(Relation, 1)).unwrap();
+    long.members.retain(|member| *member != (Way, 11));
+    let linked = BTreeSet::from([(Way, 11), (Way, 12), (Node, 1)]);
+    let group = group_from_links(What::Route, (Relation, 1), &linked, &elements);
+    let expected = [((Way, 12), Why::Pitch), ((Node, 1), Why::Linked)];
+    assert_eq!(group.parts, expected);
+    // The relation no longer has it, so nothing is missing.
+    assert!(!objects(&group, &elements)[0].has_unread_lines);
+
+    // Also if the relation was deleted first, and a pitch took its ID.
+    let elements = long_climb();
+    let linked = BTreeSet::from([(Relation, 1), (Way, 12)]);
+    let group = group_from_links(What::Route, (Way, 11), &linked, &elements);
+    assert_eq!(group.parts, [((Relation, 1), Why::Linked)]);
+    let read = objects(&group, &elements);
+    assert!(read[1].members.is_empty());
+    assert!(read[1].has_unread_lines);
+}
+
+#[test]
+fn a_line_that_replaced_another_one_keeps_its_record() {
+    let elements = all([line(1, "route", "Old", &[]), line(2, "route", "New", &[])]);
+    let linked = BTreeSet::from([(Way, 1)]);
+    let group = group_from_links(What::Route, (Way, 2), &linked, &elements);
+    assert_eq!(group.parts, [((Way, 1), Why::Linked)]);
 }
