@@ -140,7 +140,10 @@
         "other_names": [
           "The Long (closed)"
         ],
-        "safety": "R",
+        "safety": {
+          "is_dangerous": true,
+          "text": "R"
+        },
         "styles": [
           "sport"
         ],

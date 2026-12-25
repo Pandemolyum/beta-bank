@@ -101,7 +101,8 @@ describe('Area', () => {
   });
 
   it('shows an unknown style and a harmless rating with their own text', async () => {
-    const climb = { ...crag.area.routes[0], styles: ['via_ferrata'], safety: 'PG', name: null };
+    const safety = { text: 'PG', is_dangerous: false };
+    const climb = { ...crag.area.routes[0], styles: ['via_ferrata'], safety, name: null };
     const page = await render(change(crag, { routes: [climb] }));
     const details = row(page, 'Unnamed climb')?.querySelector('.row-details');
     expect(texts(details?.children ?? [])).toEqual(['PG', 'via ferrata', 'May be closed']);

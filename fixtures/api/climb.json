@@ -210,7 +210,10 @@
           "longitude": -83.7004,
           "what": "its_area"
         },
-        "safety": "R",
+        "safety": {
+          "is_dangerous": true,
+          "text": "R"
+        },
         "source": "openbeta/climb/00000000-0000-4000-8000-0000000000c4",
         "source_url": "https://openbeta.io/climb/00000000-0000-4000-8000-0000000000c4",
         "styles": [

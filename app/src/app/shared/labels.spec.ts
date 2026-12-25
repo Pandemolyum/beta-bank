@@ -8,7 +8,6 @@ import {
   climbCount,
   countText,
   hazardText,
-  isDangerous,
   label,
   lengthText,
   objectName,
@@ -52,17 +51,6 @@ describe('labels', () => {
     expect(hazardText({ kind: 'missing_anchor', text: 'yes' })).toBe('Missing anchor');
     expect(hazardText({ kind: 'falling_ice', text: 'yes' })).toBe('falling ice');
     expect(hazardText({ kind: 'falling_ice', text: 'in_spring' })).toBe('falling ice (in_spring)');
-  });
-
-  it('warns only of R and X', () => {
-    expect(['PG', 'PG13', 'R', 'X', 'r', null].map(isDangerous)).toEqual([
-      false,
-      false,
-      true,
-      true,
-      false,
-      false,
-    ]);
   });
 
   it('names each source once', () => {

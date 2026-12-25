@@ -90,7 +90,7 @@ export interface ClimbEntry {
   readonly other_names: readonly string[];
   readonly grade: Grade | null;
   readonly has_other_grades: boolean;
-  readonly safety: string | null;
+  readonly safety: Safety | null;
   readonly styles: readonly string[];
   readonly wall_order: number | null;
   readonly is_placed: boolean;
@@ -130,7 +130,7 @@ export interface ClimbRecord extends SourceRecord {
   readonly longest_pitch: number | null;
   readonly anchor: Anchor | null;
   readonly first_ascent: string | null;
-  readonly safety: string | null;
+  readonly safety: Safety | null;
   readonly description: string | null;
   readonly place: Place | null;
   readonly hazards: readonly Hazard[];
@@ -192,6 +192,13 @@ export interface Place {
   readonly latitude: number;
   readonly longitude: number;
   readonly what: string;
+}
+
+export interface Safety {
+  /** Such as `PG13`. */
+  readonly text: string;
+  /** A fall can cause injuries or death. `false` is no promise that the climb is safe. */
+  readonly is_dangerous: boolean;
 }
 
 export interface Hazard {

@@ -355,6 +355,12 @@ impl Names {
     }
 }
 
+/// The safety ratings `R` and `X`: a fall can cause injuries or death. `false` for any
+/// other text is no promise that the climb is safe.
+pub fn is_dangerous(safety: &str) -> bool {
+    matches!(safety, "R" | "X")
+}
+
 pub(crate) fn main_name<'a>(names: impl Iterator<Item = &'a Names>) -> Option<&'a str> {
     names.filter_map(|names| names.main.as_deref()).next()
 }
@@ -647,6 +653,20 @@ mod tests {
             assert_eq!(route.may_be_closed(), is_closed, "{name}");
         }
         assert!(!Route::new("r1".to_string()).may_be_closed());
+    }
+
+    #[test]
+    fn only_r_and_x_are_dangerous() {
+        for (safety, expected) in [
+            ("PG", false),
+            ("PG13", false),
+            ("R", true),
+            ("X", true),
+            ("r", false),
+            ("", false),
+        ] {
+            assert_eq!(is_dangerous(safety), expected, "{safety:?}");
+        }
     }
 
     #[test]

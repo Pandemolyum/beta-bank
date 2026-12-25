@@ -247,6 +247,7 @@ A missing or unstable anchor is also a hazard tag, so it is in the warnings at t
 | Grade for lists | The first grade of the first record from OpenBeta that has one. Otherwise the first grade of any record. |
 | Grades in conflict | Two records have grades that can be compared, and no grade of the one overlaps a grade of the other. A grade covers one or more [rows of a table](phase-0b-data-types-grades-topo.md#reading-grades), and two grades overlap if they share a row. "5.9" covers the rows of 5.9+ too, but "5.10c" none of 5.11. Grades can be compared if both are readable, and both or neither are for boulders. |
 | May be closed | A main or other name contains "closed" as a whole word, without regard to case. "Close Encounters" does not. |
+| Dangerous rating | The safety ratings `R` and `X`. **Added on 2026-12-25:** the app decided this at first. An installed app would then miss a changed rule until its next update. |
 | Hazards | Every tag `climbing:hazard:<kind>`, unless its value is `no`. They are read for climbs, their pitches and tops, and areas. The two tags about anchors are also hazards, and still describe the [anchor](phase-0b-data-types-grades-topo.md#fields). |
 
 **A hazard whose kind is unknown** is shown with its own name, such as "falling ice" for `climbing:hazard:falling_ice`. If the value is not `yes`, it follows in brackets, as the source wrote it: "Long runout (8)".
@@ -581,11 +582,12 @@ Only what changes. Everything else is as in [Phase 1c](phase-1c-read-api.md#the-
 | Area in a path | `has_hazards` | The same |
 | Climb in a list | `grade` | As a grade of a record, or `null`. **Replaces `grades`.** |
 | | `has_other_grades` | `true` or `false` |
-| | `safety` | Text or `null` |
+| | `safety` | `text` and `is_dangerous`, or `null`. **Changed on 2026-12-25:** it was only the text. |
 | | `may_be_closed`, `has_hazards` | `true` or `false` |
 | Climb | `grades` | The list with `sources` that lists had until now |
 | | `grades_conflict`, `may_be_closed` | `true` or `false` |
 | Record of a climb, record of an area, pitch | `hazards` | A list of `kind` and `text` |
+| Record of a climb | `safety` | As for a climb in a list |
 
 #### The types
 
@@ -647,7 +649,7 @@ export const SERVER_URL = new InjectionToken('SERVER_URL', {
 
 A hazard of a pitch starts with its number: "Pitch 2: Missing anchor".
 
-| Safety rating ([source](https://en.wikipedia.org/wiki/Yosemite_Decimal_System)) | Label | Warning |
+| Safety rating ([source](https://en.wikipedia.org/wiki/Yosemite_Decimal_System)) | Label | Warning (by the [rule](#the-rules-in-beta-core)) |
 |---|---|---|
 | `PG` | PG: adequate protection, falls are not long | No |
 | `PG13` | PG13: between PG and R | No |
