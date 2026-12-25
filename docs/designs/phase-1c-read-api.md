@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-24
-*   **Last updated:** 2026-12-24
+*   **Last updated:** 2026-12-25
 
 --------------------------------------------------------------------------------
 
@@ -274,7 +274,7 @@ On 2026-12-24:
 | Turning the text of `source_link.source` into columns in SQL | Fails: PostgreSQL tried to read a UUID as a number. The text is therefore read in Rust. |
 | Opening `https://openbeta.io/area/<uuid>` and `https://openbeta.io/climb/<uuid>` | Each opens the page of that area or climb |
 
-**Not tried yet:** the web framework [Axum](https://docs.rs/axum/0.8.9/axum/), and the time that a whole request takes.
+**Tried on 2026-12-25 with the finished server:** [Axum](https://docs.rs/axum/0.8.9/axum/), the read-only connections, and the time of whole requests. All counts are those of [the tree above](#the-tree-in-red-river-gorge), and each of the 4,678 IDs has an answer. The [measurements](../research/osm-openbeta-data-coverage.md#the-server) are with the other data. A request that has to open a new connection to the database can miss the goal of 200 ms, which the author accepted.
 
 ### How it is tested
 
@@ -746,7 +746,7 @@ A record of a climb has the first seven fields of the area record (`source` to `
 | `styles` | A list of texts |
 | `length` | `text`, `metres`, `unit_stated`, `covers` |
 | `bolts`, `pitch_count` | `text`, `kind`, `value` |
-| `pitches` | A list of `number`, `grades`, `length` and `source` |
+| `pitches` | A list of `number`, `grades`, `length`, `source`, `source_url`, `version`, `synced_at` and `missing_since` |
 | `pitches_may_be_missing` | `true` or `false` |
 | `longest_pitch` | Metres |
 | `anchor` | `tags`, `kind`, `bolt_count` (as `bolts`), `unstable` |
@@ -767,7 +767,7 @@ A record of a climb has the first seven fields of the area record (`source` to `
 
 *   **Every field is always sent.** `null` means that the source says nothing. A value that can't be read is an object with its `text`, and `metres` or `value` is `null`. `is_readable` is `Grade::rows().is_some()`.
 *   **`paths` and `is_placed`:** USA has `[]` and `true`. An ID without a tree link has `[]` and `null`.
-*   **`source` of a pitch** is `null` if the pitch has no object of its own. The license and the time are those of the record, because both come from the same import.
+*   **`source` of a pitch** and the four fields after it are `null` if the pitch has no object of its own. The license is that of the record. **Corrected on 2026-12-25:** the pitch has its own times, because it can be older than the climb. This happens if it was gone in an earlier import, or if OSM sent it without a position.
 *   The Rust types of this format are in `beta-server` and not in `beta-core`, so that the `.wasm` file does not get a JSON library.
 *   Topo lines are not sent. No climb in the region has one, and a client could not credit the photo.
 
@@ -855,6 +855,7 @@ Ctrl+C ends the server.
 | A pitch loses its climbing tag, and stays in the relation | The pitch is not in the record, `pitches_may_be_missing` is true, and the longest pitch is unknown |
 | A current OSM climb with an OpenBeta climb that is gone | Only the OSM record. The grade and the name of OpenBeta are also not in the list. |
 | A climb whose objects are all gone, among them pitches | All records and pitches, with `missing_since` |
+| A pitch that is gone before its climb; a pitch without a position | It has its own times |
 | A point becomes a top that is on no line; an object comes without a position | An answer without a path |
 | An ID of an area given to `resolve` as a climb; an unknown ID | `None` |
 | Two IDs in one call, and the same in the other order | The order of the call |

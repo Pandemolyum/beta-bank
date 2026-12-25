@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, the rules that join OSM objects, and the rules that match OSM with OpenBeta. `beta-ingest` imports Red River Gorge from OSM and OpenBeta into PostGIS. The app still shows one placeholder page.
+Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, and the rules that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports Red River Gorge from OSM and OpenBeta into PostGIS. `beta-server` answers read-only requests for areas and climbs. The app still shows one placeholder page and does not use the server.
 
 - [`README.md`](README.md): tools to install, all commands, and the manual Android check.
 - [`docs/FEATURES.md`](docs/FEATURES.md): the spec (vision, data sources and licensing, features by tier, architecture, data model, open questions). Read it before design decisions.
@@ -22,11 +22,12 @@ Run from `app/`. `build`, `start` and `test` rebuild the WASM package first; `np
 | `npm run wasm` | WASM package only |
 | `npm run lint` | ESLint and Prettier for `app/` |
 | `npm run check:rust` | rustfmt, clippy (native and WASM) and native tests |
-| `npm run coverage:rust` | Test coverage of the parsers and of the joining and matching rules in `beta-core` (at least 90%); needs `cargo-llvm-cov` |
+| `npm run coverage:rust` | Test coverage of the parsers and of the rules for joining, matching and the area tree in `beta-core` (at least 90%); needs `cargo-llvm-cov` |
 | `npm run db:start`, `npm run db:stop` | Starts and stops the development database (PostGIS in Docker) |
 | `npm run import:osm -- red-river-gorge` | Imports the region from Overpass into the database; `--file <answer>` imports a saved answer |
 | `npm run import:openbeta -- red-river-gorge` | The same from the OpenBeta API. Both imports then match the two sources. |
-| `npm run test:db` | Tests of `beta-ingest` that need the database; run `npm run db:start` first |
+| `npm run server` | Read API on `http://127.0.0.1:3000`; needs `npm run db:start` and data from both imports |
+| `npm run test:db` | Tests of `beta-ingest`, `beta-db` and `beta-server` that need the database; run `npm run db:start` first |
 | `npm test` | Angular unit tests |
 | `npm run test:wasm` | Calls the WASM package from Node |
 | `npm run test:e2e` | Checks the last production build in Chromium; run `npm run build` first |
@@ -53,7 +54,8 @@ beta-bank/
 ├── .github/workflows/      # CI
 ├── crates/
 │   ├── beta-core/          # shared domain logic: built to WASM for the app and natively for the server
-│   ├── beta-server/        # Axum API, region packs, OSM/Commons publishing proxy (stub until step 7)
+│   ├── beta-db/            # loads climbs, areas and the area tree from the database; used by the server and the imports
+│   ├── beta-server/        # Axum read API; later also region packs and the OSM/Commons publishing proxy
 │   └── beta-ingest/        # OSM (Overpass/Geofabrik) and OpenBeta (API) ingest workers
 ├── app/                    # Angular + Capacitor app; wasm-pack output goes to app/src/wasm/beta-core (generated, not in git)
 ├── fixtures/               # test data: expected parser results and real records, with their own licenses (README.md)

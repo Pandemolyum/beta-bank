@@ -1,6 +1,6 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2026-12-24
+> Status: draft · Last updated: 2026-12-25
 >
 > Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
@@ -163,7 +163,7 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 │   └── Local storage: SQLite (Capacitor plugin) + filesystem       │
 │        for images and PMTiles                                     │
 └───────────────────────────────┬───────────────────────────────────┘
-                                │ HTTPS (REST/GraphQL), delta sync
+                                │ HTTPS (REST), delta sync
 ┌───────────────────────────────┴───────────────────────────────────┐
 │ Backend (Rust, e.g. Axum) + PostgreSQL/PostGIS + object storage   │
 │   • shares the `beta-core` crate (same validation & grade logic)  │
@@ -174,7 +174,7 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 └───────────────────────────────────────────────────────────────────┘
 ```
 
-Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The ingest crate imports OSM ([design](designs/phase-1a-osm-import.md)) and OpenBeta ([design](designs/phase-1b-openbeta-import.md)). It uses the API of OpenBeta and not the Parquet export, because only the API has area IDs and the order of routes along the wall (decided 2026-12-24). The server crate is a stub for now.
+Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-db` (loads climbs and areas from the database), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The ingest crate imports OSM ([design](designs/phase-1a-osm-import.md)) and OpenBeta ([design](designs/phase-1b-openbeta-import.md)). It uses the API of OpenBeta and not the Parquet export, because only the API has area IDs and the order of routes along the wall (decided 2026-12-24). The server crate has the [read API](designs/phase-1c-read-api.md#the-api). It is REST and not GraphQL, because three kinds of request don't need a query language (decided 2026-12-24). Region packs and the publishing proxy come later.
 
 Splitting the work between Angular and WASM: Angular handles all UI and drawing interaction. Rust/WASM holds the logic that must be identical on the phone and on the server, plus the CPU-heavy work (images, search, sync).
 
@@ -216,6 +216,8 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **Our own IDs.** `Route.id` is separate from the OSM ID, so ticks and notes survive when a mapper replaces an OSM object.
 - **IDs follow the main object** (decided 2026-12-24). Several OSM objects can describe one climb, such as a line with a bottom and a top point. One of them is the main object, and only it says which climb an ID stands for ([rules](designs/phase-1a-osm-import.md#how-ids-stay-the-same)). An ID whose main object became a part of another climb is another name for that climb.
 - **Every OpenBeta climb and area has its own ID** (decided 2026-12-24). If OSM has the same climb or area, the ID of the OSM one counts, and the ID of the OpenBeta one is another name for it ([rules](designs/phase-1b-openbeta-import.md#how-ids-stay-the-same)). Unclear matches stay apart.
+- **One area tree from both sources** (decided 2026-12-24). A climb is listed at its most exact place, and not again in the areas above it. If a link would put an area below itself, it is left out: links of OpenBeta count before those of OSM. What no source places is listed directly below the region and marked ([rules](designs/phase-1c-read-api.md#how-the-tree-is-made)).
+- **Values of deleted objects are not shown** if the climb or area still has a current object in any source (decided 2026-12-24). They stay in the database. If all objects are gone, the values are shown with the time since when they are missing ([rules](designs/phase-1c-read-api.md#how-a-climb-or-an-area-is-loaded)).
 - **One record per source.** A record holds what one source says, so every value has a source. A route can have several, for example one from OSM and one from OpenBeta. If they disagree, both values stay available.
 - **Local edits are records from a user.** There is no separate flag. Importing a source again never changes them.
 - **Original data is the authority.** The other fields are read from it, and can be read again if a parser improves. `Grade` and `Length` are never written back to OSM.
@@ -235,7 +237,10 @@ openbeta_object  { kind, uuid, parent?, region?, fields, place?,
                    synced_at, missing_since? }
 climbing_id      { id, what: route|area, created_at }
 source_link      { source, id, is_main }
+tree_link        { child, parent?, wall_order?, is_placed }
 ```
+
+The table [`tree_link`](designs/phase-1c-read-api.md#the-table-tree_link) is calculated from the others: which area contains which areas and climbs. Every import replaces it.
 
 An object that is gone from its source is marked with `missing_since` and never deleted.
 
