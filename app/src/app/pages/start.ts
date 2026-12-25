@@ -2,13 +2,15 @@ import { Component, computed, effect, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Server } from '../core/server';
 import { Attribution } from '../shared/attribution';
+import { Icon } from '../shared/icon';
+import { climbCount } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
 import { PageHeading } from '../shared/page-heading';
 
 /** Opens the start area in place of itself. Lists the areas at the top if there is none. */
 @Component({
   selector: 'app-start',
-  imports: [Attribution, LoadState, PageHeading, RouterLink],
+  imports: [Attribution, Icon, LoadState, PageHeading, RouterLink],
   template: `
     @if (answer(); as answer) {
       @if (answer.start) {
@@ -19,7 +21,15 @@ import { PageHeading } from '../shared/page-heading';
           @for (area of answer.areas; track area.id) {
             <li>
               <a class="row" [routerLink]="['/areas', area.id]">
-                <span class="row-name">{{ area.name ?? 'Unnamed area' }}</span>
+                <span class="row-text">
+                  <span class="row-name">{{ area.name ?? 'Unnamed area' }}</span>
+                  <span class="row-details">
+                    <span>{{ climbCount(area.climb_count) }}</span>
+                    @if (area.has_hazards) {
+                      <span class="mark warning"><app-icon name="warning" />Hazard</span>
+                    }
+                  </span>
+                </span>
               </a>
             </li>
           }
@@ -43,6 +53,8 @@ export class Start {
   protected readonly answer = computed(() =>
     this.areas.hasValue() ? this.areas.value() : undefined,
   );
+
+  protected readonly climbCount = climbCount;
 
   constructor() {
     const router = inject(Router);

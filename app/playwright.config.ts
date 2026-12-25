@@ -12,7 +12,16 @@ export default defineConfig({
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: { baseURL },
-  projects: [{ name: 'chromium', use: devices['Desktop Chrome'] }],
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // Another Chromium, such as the oldest version that the app supports. See README.md.
+        launchOptions: { executablePath: process.env['E2E_CHROMIUM'] || undefined },
+      },
+    },
+  ],
   webServer: {
     // Don't add --single: it answers with index.html instead of 404, which hides a missing .wasm file.
     command: `sirv dist/app/browser --host ${host} --port ${port}`,

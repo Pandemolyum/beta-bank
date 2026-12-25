@@ -87,6 +87,12 @@ a {
   outline-offset: 2px;
 }
 
+// A page moves the focus to its heading for screen readers. Nobody can operate it, so it needs no
+// outline.
+h1:focus-visible {
+  outline: none;
+}
+
 button {
   min-height: var(--touch-height);
   padding: 0 var(--space);
@@ -170,4 +176,31 @@ button {
   gap: 0 0.75rem;
   color: var(--color-muted);
   font-size: var(--font-small);
+}
+
+// An icon with its text. The color is never the only sign.
+.mark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-size: var(--font-small);
+  font-weight: 600;
+
+  > app-icon {
+    position: relative;
+    top: 0.125em;
+  }
+
+  &.danger {
+    color: var(--color-danger);
+  }
+
+  &.warning {
+    color: var(--color-warning);
+  }
+}
+
+// Text from a source, with its line breaks.
+.source-text {
+  white-space: pre-line;
 }
