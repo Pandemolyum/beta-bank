@@ -4,6 +4,7 @@
 //! Every OpenBeta object is the main object of its own ID, and that link is never
 //! changed. One with a match is also a part of the ID of the OSM climb or area.
 //! The part links are made again by every import, so they depend only on the data.
+//! The area tree follows from the matches, so it is made here too.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,17 +18,29 @@ use sqlx::types::Json;
 
 use crate::Error;
 use crate::region::Region;
-use crate::report::{MatchCounts, MatchLine, MatchReport, Named};
+use crate::report::{MatchCounts, MatchLine, MatchReport, Named, TreeReport};
 use crate::store::{Tx, read_id, source};
+use crate::tree_store;
 
 /// The ID that each OpenBeta object is a part of, by the text form of its source.
 type PartLinks = BTreeMap<String, String>;
 
-struct Data {
-    groups: Vec<Group>,
-    elements: BTreeMap<OsmId, OsmElement>,
-    areas: Vec<OpenBetaObject>,
-    climbs: Vec<OpenBetaObject>,
+/// The columns of `openbeta_object` that [`openbeta_object`] reads: UUID, parent,
+/// latitude, longitude and fields.
+pub(crate) type OpenBetaColumns = (
+    String,
+    Option<String>,
+    Option<f64>,
+    Option<f64>,
+    Json<BTreeMap<String, String>>,
+);
+
+/// The current objects of a region, from both sources.
+pub(crate) struct Data {
+    pub groups: Vec<Group>,
+    pub elements: BTreeMap<OsmId, OsmElement>,
+    pub areas: Vec<OpenBetaObject>,
+    pub climbs: Vec<OpenBetaObject>,
 }
 
 /// Returns `None` if the region has no OpenBeta data. The `import_run` of this
@@ -51,7 +64,11 @@ pub async fn link(tx: &mut Tx<'_>, region: &Region) -> Result<Option<MatchReport
     let before = load_part_links(tx, &data).await?;
     let after = wanted_part_links(tx, &matches).await?;
     replace_part_links(tx, &before, &after).await?;
-    Ok(Some(report(&data, &matches, &before, &after)))
+    let tree = tree_store::store(tx, region, &data, &matches).await?;
+    Ok(Some(MatchReport {
+        tree,
+        ..report(&data, &matches, &before, &after)
+    }))
 }
 
 async fn load_openbeta(
@@ -59,14 +76,7 @@ async fn load_openbeta(
     region: &Region,
     kind: &str,
 ) -> Result<Vec<OpenBetaObject>, Error> {
-    type Columns = (
-        String,
-        Option<String>,
-        Option<f64>,
-        Option<f64>,
-        Json<BTreeMap<String, String>>,
-    );
-    let rows: Vec<Columns> = sqlx::query_as(
+    let rows: Vec<OpenBetaColumns> = sqlx::query_as(
         "SELECT uuid::text, parent::text, ST_Y(place), ST_X(place), fields
          FROM openbeta_object
          WHERE region = $1 AND kind = $2 AND missing_since IS NULL ORDER BY uuid",
@@ -75,17 +85,19 @@ async fn load_openbeta(
     .bind(kind)
     .fetch_all(&mut **tx)
     .await?;
-    let objects =
-        rows.into_iter().map(
-            |(uuid, parent, latitude, longitude, Json(fields))| OpenBetaObject {
-                uuid,
-                parent,
-                latitude,
-                longitude,
-                fields,
-            },
-        );
-    Ok(objects.collect())
+    Ok(rows.into_iter().map(openbeta_object).collect())
+}
+
+pub(crate) fn openbeta_object(
+    (uuid, parent, latitude, longitude, Json(fields)): OpenBetaColumns,
+) -> OpenBetaObject {
+    OpenBetaObject {
+        uuid,
+        parent,
+        latitude,
+        longitude,
+        fields,
+    }
 }
 
 /// Loads the objects of the last answer from OSM. These are the objects that the
@@ -317,6 +329,7 @@ fn report(data: &Data, matches: &Matches, before: &PartLinks, after: &PartLinks)
             .collect(),
         matches: found,
         list: None,
+        tree: TreeReport::default(),
     }
 }
 
@@ -346,7 +359,7 @@ fn counts(
     }
 }
 
-fn by_uuid(objects: &[OpenBetaObject]) -> BTreeMap<&str, &OpenBetaObject> {
+pub(crate) fn by_uuid(objects: &[OpenBetaObject]) -> BTreeMap<&str, &OpenBetaObject> {
     objects.iter().map(|o| (o.uuid.as_str(), o)).collect()
 }
 

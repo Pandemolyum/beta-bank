@@ -104,6 +104,20 @@ pub struct MatchReport {
     pub matches: Vec<MatchLine>,
     /// The path of the list of matches.
     pub list: Option<String>,
+    pub tree: TreeReport,
+}
+
+/// The area tree. A climb or an area is the text form of its source, and its name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TreeReport {
+    pub areas: usize,
+    pub climbs: usize,
+    /// Listed directly below the region, because no source says where they are.
+    pub areas_not_placed: usize,
+    pub climbs_not_placed: usize,
+    pub in_several_areas: Vec<(String, Option<String>)>,
+    /// Links left out because of a loop: child and parent.
+    pub loops: Vec<[(String, Option<String>); 2]>,
 }
 
 /// Counts the objects of the last answers, without the areas above the region.
@@ -465,7 +479,32 @@ impl fmt::Display for MatchReport {
         list(f, title, split_areas)?;
         list(f, "  OSM areas inside an OpenBeta crag", self.inside.iter())?;
         let title = "  OSM areas without a link";
-        list(f, title, self.areas_without_link.iter())
+        list(f, title, self.areas_without_link.iter())?;
+        self.tree.fmt(f)
+    }
+}
+
+impl fmt::Display for TreeReport {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let named = |(source, name): &(String, Option<String>)| match name {
+            Some(name) => format!("{} \"{}\"", escape(source), escape(name)),
+            None => format!("{} (no name)", escape(source)),
+        };
+        writeln!(f, "\nArea tree")?;
+        for (title, count, not_placed) in [
+            ("areas", self.areas, self.areas_not_placed),
+            ("climbs", self.climbs, self.climbs_not_placed),
+        ] {
+            writeln!(
+                f,
+                "  {title}: {count}, of which {not_placed} are not placed"
+            )?;
+        }
+        let several = self.in_several_areas.iter().map(named);
+        list(f, "  in several areas", several)?;
+        let loops = self.loops.iter();
+        let loops = loops.map(|[child, parent]| format!("{} in {}", named(child), named(parent)));
+        list(f, "  links left out because of a loop", loops)
     }
 }
 

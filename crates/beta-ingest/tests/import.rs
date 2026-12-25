@@ -348,7 +348,7 @@ async fn older_data_stops(pool: PgPool) {
 
 /// Imports `total` objects, and then all but `gone`. Returns if it passed.
 async fn passes(pool: &PgPool, total: u64, gone: u64) -> bool {
-    sqlx::query("TRUNCATE import_run, osm_object, osm_member, climbing_id, source_link")
+    sqlx::query("TRUNCATE import_run, osm_object, osm_member, climbing_id, source_link, tree_link")
         .execute(pool)
         .await
         .unwrap();
