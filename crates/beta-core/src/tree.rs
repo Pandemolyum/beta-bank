@@ -115,8 +115,30 @@ pub fn build(input: &Input) -> Tree {
         climb.order = record.parents.first().and_then(|parent| parent.order);
     }
 
-    // Rule 3.
+    // Rule 4 for areas. It comes before rule 3, which has to know that the region area
+    // is also above the areas that are not placed.
+    let region = merged.area(input.region_area);
+    let region_and_above = region_and_above(input, &merged);
+    let has_region = areas.contains(&region);
     let mut links = Vec::new();
+    let mut areas_not_placed: BTreeSet<&Source> = BTreeSet::new();
+    for area in &areas {
+        if parents.contains_key(area) {
+            continue;
+        }
+        let is_placed = region_and_above.contains(area);
+        if !is_placed && has_region {
+            if !is_above(area, &region, &parents) {
+                parents.insert(area.clone(), BTreeSet::from([region.clone()]));
+                areas_not_placed.insert(area);
+                continue;
+            }
+            loops.push((area.clone(), region.clone()));
+        }
+        links.push(area_link(area, None, is_placed));
+    }
+
+    // Rule 3, and rule 4 for climbs.
     for (child, climb) in climbs {
         for area in most_exact(&climb.areas, &parents) {
             let is_in_crag = |crag: &Source| *crag == area || is_above(crag, &area, &parents);
@@ -131,40 +153,19 @@ pub fn build(input: &Input) -> Tree {
             });
         }
         if climb.areas.is_empty() {
-            links.push(not_placed(What::Route, child));
+            links.push(TreeLink {
+                what: What::Route,
+                child,
+                parent: has_region.then(|| region.clone()),
+                wall_order: None,
+                is_placed: false,
+            });
         }
     }
-    let area_link = |child: &Source, parent: Option<Source>| TreeLink {
-        what: What::Area,
-        child: child.clone(),
-        parent,
-        wall_order: None,
-        is_placed: true,
-    };
     for (child, areas_above) in &parents {
         for parent in most_exact(areas_above, &parents) {
-            links.push(area_link(child, Some(parent)));
-        }
-    }
-
-    // Rule 4.
-    let region = merged.area(input.region_area);
-    let region_and_above = region_and_above(input, &merged);
-    for area in areas.iter().filter(|area| !parents.contains_key(*area)) {
-        if region_and_above.contains(area) {
-            links.push(area_link(area, None));
-        } else {
-            links.push(not_placed(What::Area, area.clone()));
-        }
-    }
-    for link in links.iter_mut().filter(|link| !link.is_placed) {
-        if !areas.contains(&region) {
-            continue;
-        }
-        if link.what == What::Area && is_above(&link.child, &region, &parents) {
-            loops.push((link.child.clone(), region.clone()));
-        } else {
-            link.parent = Some(region.clone());
+            let is_placed = !areas_not_placed.contains(child);
+            links.push(area_link(child, Some(parent), is_placed));
         }
     }
     links.sort_by(|a, b| (&a.child, &a.parent).cmp(&(&b.child, &b.parent)));
@@ -227,14 +228,13 @@ fn most_exact(areas: &BTreeSet<Source>, parents: &Parents) -> Vec<Source> {
     areas.iter().filter(is_exact).cloned().collect()
 }
 
-/// The parent is set later.
-fn not_placed(what: What, child: Source) -> TreeLink {
+fn area_link(child: &Source, parent: Option<Source>, is_placed: bool) -> TreeLink {
     TreeLink {
-        what,
-        child,
-        parent: None,
+        what: What::Area,
+        child: child.clone(),
+        parent,
         wall_order: None,
-        is_placed: false,
+        is_placed,
     }
 }
 

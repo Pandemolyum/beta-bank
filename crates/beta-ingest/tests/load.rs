@@ -479,6 +479,53 @@ async fn a_shared_pitch_is_only_in_the_climb_that_is_gone(pool: PgPool) {
     assert_eq!(left.source, Source::Osm(Way, 11));
 }
 
+/// A mapper deletes a pitch, which also takes it out of the relation, and later the
+/// whole climb.
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn a_former_pitch_is_not_a_record_of_the_climb(pool: PgPool) {
+    imported(&pool, &at(1, file())).await;
+    let mut answer = without(at(2, file()), &[(Way, 11)]);
+    let long = answer.elements.get_mut(&(Relation, 101)).unwrap();
+    let index = long.members.iter().position(|id| *id == (Way, 11)).unwrap();
+    long.members.remove(index);
+    let details = answer.details.get_mut(&(Relation, 101)).unwrap();
+    details.roles.remove(index);
+    imported(&pool, &answer).await;
+    let gone = [(Relation, 101), (Way, 12)];
+    imported(&pool, &without(at(3, answer), &gone)).await;
+
+    let long = route(&pool, LONG).await;
+    assert!(!long.missing_since.is_empty());
+    assert_eq!(sources(&long.item), [LONG]);
+    let record = &long.item.records()[0];
+    assert_eq!(record.pitches.len(), 1);
+    assert!(!record.pitches_may_be_missing);
+}
+
+/// The pitch of a climb that is gone is still a pitch of another climb.
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn a_climb_that_is_gone_can_miss_a_current_pitch(pool: PgPool) {
+    let mut answer = at(1, file());
+    add(&mut answer, (Relation, 110), "route", &[]);
+    let other = answer.elements.get_mut(&(Relation, 110)).unwrap();
+    other.members = vec![(Way, 12)];
+    let details = answer.details.get_mut(&(Relation, 110)).unwrap();
+    details.roles = vec![String::new()];
+    imported(&pool, &answer).await;
+    imported(&pool, &without(at(2, answer), &[(Relation, 110)])).await;
+
+    let other = route(&pool, "osm/relation/110").await;
+    assert_eq!(other.missing_since.len(), 1);
+    let record = &other.item.records()[0];
+    assert!(record.pitches.is_empty());
+    assert!(record.pitches_may_be_missing);
+    let long = route(&pool, LONG).await.item;
+    assert_eq!(long.records()[0].pitches.len(), 2);
+    assert!(!long.records()[0].pitches_may_be_missing);
+}
+
 #[sqlx::test]
 #[ignore = "needs a database"]
 async fn an_object_that_is_not_joined_has_no_path(pool: PgPool) {

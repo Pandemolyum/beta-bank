@@ -306,6 +306,30 @@ fn an_area_is_not_also_in_the_area_above_its_parent() {
     assert_eq!(places(&tree, &osm(middle)), [placed(osm(top))]);
 }
 
+/// The region area is above an area that is not placed, as above any other.
+#[test]
+fn nothing_is_also_in_the_region_above_an_area_that_is_not_placed() {
+    let (around, wall) = ((Relation, 1), (Relation, 2));
+    let elements = [
+        // Its climbs are in several OpenBeta areas, so it belongs to none.
+        relation(1, "area", "Around", &[wall, (Node, 1), (Node, 2)]),
+        relation(2, "crag", "Wall", &[]),
+        point(1, "One"),
+        point(2, "Two"),
+    ];
+    let areas = [crag("w", "Wall"), crag("d", "Other")];
+    let climbs = [
+        ordered(climb("1", "One", "region"), 4),
+        climb("2", "Two", "d"),
+    ];
+    let tree = made_up_tree(elements, &areas, &climbs);
+    assert_eq!(places(&tree, &osm(around)), [not_placed("region")]);
+    assert_eq!(places(&tree, &osm(wall)), [placed(osm(around))]);
+    let expected = [(Some(osm(around)), Some(4), true)];
+    assert_eq!(places(&tree, &osm((Node, 1))), expected);
+    assert!(tree.loops.is_empty());
+}
+
 // ---------- Order ----------
 
 #[test]

@@ -135,6 +135,13 @@ pub fn objects(group: &Group, elements: &BTreeMap<OsmId, OsmElement>) -> Vec<Osm
         .iter()
         .map(|(kind, id)| Source::Osm(*kind, *id))
         .collect();
+    // A pitch that the group does not have, such as one that is linked only to
+    // another climb.
+    let is_left_out = |member: &OsmId, pitches: &[OsmObject]| {
+        group.what == What::Route
+            && elements.get(member).is_some_and(OsmElement::is_pitch)
+            && !pitches.iter().any(|p| (p.kind, p.id) == *member)
+    };
     let object = |id: &OsmId, members: Vec<OsmObject>| {
         elements.get(id).map(|element| OsmObject {
             kind: element.kind,
@@ -144,11 +151,11 @@ pub fn objects(group: &Group, elements: &BTreeMap<OsmId, OsmElement>) -> Vec<Osm
             longitude: element.longitude,
             tags: element.tags.clone(),
             parents: parents.clone(),
+            has_unread_lines: element.members.iter().any(|member| {
+                let is_unknown = member.0 == OsmKind::Way && !elements.contains_key(member);
+                is_unknown || is_left_out(member, &members)
+            }),
             members,
-            has_unread_lines: element
-                .members
-                .iter()
-                .any(|member| member.0 == OsmKind::Way && !elements.contains_key(member)),
         })
     };
     let (pitches, others): (Vec<_>, Vec<_>) =
@@ -167,6 +174,10 @@ pub fn objects(group: &Group, elements: &BTreeMap<OsmId, OsmElement>) -> Vec<Osm
 /// The group of an ID, as [`join`] made it. `linked` are the other OSM objects of
 /// the ID. `elements` has all of them, and the current lines of their relations.
 /// `areas` is empty.
+///
+/// Leaves out a former pitch: a linked line of a climb with a relation that is not
+/// one of its pitches now. Read on its own, its length would be that of the whole
+/// climb, and a length that is too short is dangerous.
 pub fn group_from_links(
     what: What,
     main: OsmId,
@@ -185,7 +196,17 @@ pub fn group_from_links(
             parts.push((*member, Why::Pitch));
         }
     }
-    let is_other = |id: &&OsmId| **id != main && !parts.iter().any(|(pitch, _)| pitch == *id);
+    let has_relation = linked
+        .iter()
+        .chain([&main])
+        .any(|(kind, _)| *kind == OsmKind::Relation);
+    let is_former_pitch = |id: &OsmId| {
+        what == What::Route && has_relation && elements.get(id).is_some_and(OsmElement::is_pitch)
+    };
+    let is_other = |id: &&OsmId| {
+        let is_pitch = parts.iter().any(|(pitch, _)| pitch == *id);
+        **id != main && !is_pitch && !is_former_pitch(id)
+    };
     let mut others: Vec<OsmId> = linked.iter().filter(is_other).copied().collect();
     others.sort_by_key(|id| key(*id));
     parts.extend(others.into_iter().map(|id| (id, Why::Linked)));
