@@ -29,6 +29,7 @@ pub mod route;
 pub mod source;
 pub mod source_match;
 pub mod topo;
+pub mod tree;
 
 /// The version of this crate.
 pub fn version() -> &'static str {

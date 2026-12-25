@@ -16,18 +16,15 @@ pub type Elements = BTreeMap<OsmId, OsmElement>;
 
 /// Loads only these objects, because the files also contain others.
 pub fn osm_elements(files: &[&str], ids: &[OsmId]) -> Elements {
-    let elements: Elements = files
-        .iter()
-        .flat_map(|file| {
-            let answer: Value = serde_json::from_str(file).unwrap();
-            answer["elements"].as_array().unwrap().clone()
-        })
-        .map(|json| element(&json))
-        .filter(|element| ids.contains(&element.id()))
-        .map(|element| (element.id(), element))
-        .collect();
+    let elements = files.iter().flat_map(|file| all_osm_elements(file));
+    let elements: Elements = elements.filter(|(id, _)| ids.contains(id)).collect();
     assert_eq!(elements.len(), ids.len(), "an object is not in the files");
     elements
+}
+
+pub fn all_osm_elements(file: &str) -> Elements {
+    let answer: Value = serde_json::from_str(file).unwrap();
+    all(answer["elements"].as_array().unwrap().iter().map(element))
 }
 
 fn element(json: &Value) -> OsmElement {
@@ -78,6 +75,10 @@ pub fn made_up(id: OsmId, climbing: &str, name: &str) -> OsmElement {
         nodes: Vec::new(),
         members: Vec::new(),
     }
+}
+
+pub fn point(id: u64, name: &str) -> OsmElement {
+    made_up((Node, id), "route_bottom", name)
 }
 
 pub fn line(id: u64, climbing: &str, name: &str, nodes: &[u64]) -> OsmElement {
@@ -142,6 +143,25 @@ fn openbeta_object(json: &Value, parent: Option<&Value>) -> OpenBetaObject {
         longitude: json["metadata"]["lng"].as_f64(),
         fields,
     }
+}
+
+/// At the position of [`made_up`].
+pub fn object(uuid: &str, key: &str, name: &str, parent: &str) -> OpenBetaObject {
+    OpenBetaObject {
+        uuid: uuid.to_string(),
+        parent: Some(parent.to_string()),
+        latitude: Some(37.7),
+        longitude: Some(-83.7),
+        fields: BTreeMap::from([(key.to_string(), name.to_string())]),
+    }
+}
+
+pub fn crag(uuid: &str, name: &str) -> OpenBetaObject {
+    object(uuid, "areaName", name, "region")
+}
+
+pub fn climb(uuid: &str, name: &str, crag: &str) -> OpenBetaObject {
+    object(uuid, "name", name, crag)
 }
 
 /// A text as it is, and any other value as JSON.

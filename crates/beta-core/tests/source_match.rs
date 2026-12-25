@@ -4,14 +4,13 @@
 
 mod common;
 
-use std::collections::BTreeMap;
-
 use beta_core::openbeta::OpenBetaObject;
-use beta_core::osm_join::{OsmElement, OsmId, join};
+use beta_core::osm_join::{OsmId, join};
 use beta_core::source::OsmKind::{Node, Relation};
 use beta_core::source_match::{Matches, distance, match_sources};
 use common::{
-    Elements, all, line, made_up, north, openbeta_areas, openbeta_climbs, osm_elements, relation,
+    Elements, all, climb, crag, line, made_up, north, object, openbeta_areas, openbeta_climbs,
+    osm_elements, point, relation,
 };
 
 const OSM: [&str; 3] = [
@@ -74,29 +73,6 @@ fn uuid(name: &str) -> String {
     let uuid = objects.next().unwrap().uuid.clone();
     assert!(objects.next().is_none(), "{name} is not unique");
     uuid
-}
-
-/// At the position of [`made_up`].
-fn object(uuid: &str, key: &str, name: &str, parent: &str) -> OpenBetaObject {
-    OpenBetaObject {
-        uuid: uuid.to_string(),
-        parent: Some(parent.to_string()),
-        latitude: Some(37.7),
-        longitude: Some(-83.7),
-        fields: BTreeMap::from([(key.to_string(), name.to_string())]),
-    }
-}
-
-fn crag(uuid: &str, name: &str) -> OpenBetaObject {
-    object(uuid, "areaName", name, "region")
-}
-
-fn climb(uuid: &str, name: &str, crag: &str) -> OpenBetaObject {
-    object(uuid, "name", name, crag)
-}
-
-fn point(id: u64, name: &str) -> OsmElement {
-    made_up((Node, id), "route_bottom", name)
 }
 
 fn pair(id: OsmId, uuid: &str) -> (OsmId, String) {

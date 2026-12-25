@@ -46,7 +46,11 @@ pub enum Why {
     PointOnLine,
     Top,
     AreaInRelation,
-    AreaNearby { metres: f64 },
+    AreaNearby {
+        metres: f64,
+    },
+    /// The database links it to the ID, but does not store why.
+    Linked,
 }
 
 /// All objects that describe one climb or one area.
@@ -158,6 +162,39 @@ pub fn objects(group: &Group, elements: &BTreeMap<OsmId, OsmElement>) -> Vec<Osm
         .into_iter()
         .chain(others)
         .collect()
+}
+
+/// The group of an ID, as [`join`] made it. `linked` are the other OSM objects of
+/// the ID. `elements` has all of them, and the current lines of their relations.
+/// `areas` is empty.
+pub fn group_from_links(
+    what: What,
+    main: OsmId,
+    linked: &BTreeSet<OsmId>,
+    elements: &BTreeMap<OsmId, OsmElement>,
+) -> Group {
+    let members = elements.get(&main).map(|main| main.members.as_slice());
+    let mut parts: Vec<(OsmId, Why)> = Vec::new();
+    for member in members.unwrap_or_default() {
+        let is_new = !parts.iter().any(|(id, _)| id == member);
+        if is_new
+            && what == What::Route
+            && linked.contains(member)
+            && elements.get(member).is_some_and(OsmElement::is_pitch)
+        {
+            parts.push((*member, Why::Pitch));
+        }
+    }
+    let is_other = |id: &&OsmId| **id != main && !parts.iter().any(|(pitch, _)| pitch == *id);
+    let mut others: Vec<OsmId> = linked.iter().filter(is_other).copied().collect();
+    others.sort_by_key(|id| key(*id));
+    parts.extend(others.into_iter().map(|id| (id, Why::Linked)));
+    Group {
+        what,
+        main,
+        parts,
+        areas: Vec::new(),
+    }
 }
 
 /// Rules 1 to 5.
