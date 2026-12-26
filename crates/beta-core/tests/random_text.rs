@@ -1,7 +1,7 @@
 //! Feeds random texts to every parser. None may crash.
 
-use beta_core::grade::{Grade, System};
-use beta_core::length::{Covers, Length};
+use beta_core::grade::{Grade, ShownGrade, System};
+use beta_core::length::{Covers, Length, Unit};
 use beta_core::topo::TopoPath;
 
 const TEXTS: usize = 100_000;
@@ -36,6 +36,7 @@ impl Random {
 fn no_parser_crashes() {
     let mut random = Random(20_261_214);
     let (mut grades, mut lengths, mut lines) = (0, 0, 0);
+    let (mut shown_grades, mut shown_lengths) = (0, 0);
     for _ in 0..TEXTS {
         let text = random.text();
 
@@ -47,9 +48,31 @@ fn no_parser_crashes() {
                 assert!(grade.convert(&system).is_some(), "{name} {text:?}");
                 grades += 1;
             }
+            for (routes, boulders) in [
+                (System::Yds, System::Hueco),
+                (System::French, System::Font),
+                (System::Uiaa, System::Font),
+            ] {
+                let shown = grade.show_in(Some(&routes), Some(&boulders));
+                if let ShownGrade::Converted { system, low, high } = shown {
+                    let rows = |entry: &str| Grade::read(system.clone(), entry).rows().unwrap();
+                    assert!(
+                        rows(&low) <= rows(&high),
+                        "{name} {text:?}: {low} to {high}"
+                    );
+                    shown_grades += 1;
+                }
+            }
         }
 
-        if let Some(metres) = Length::read(&text, Covers::NotStated).metres {
+        let length = Length::read(&text, Covers::NotStated);
+        for unit in [Unit::Metres, Unit::Feet] {
+            if let Some(value) = length.convert(unit) {
+                assert!(value > 0.0 && value.is_finite(), "{text:?}: {value}");
+                shown_lengths += 1;
+            }
+        }
+        if let Some(metres) = length.metres {
             assert!(metres > 0.0 && metres.is_finite(), "{text:?}: {metres}");
             lengths += 1;
         }
@@ -67,5 +90,9 @@ fn no_parser_crashes() {
     assert!(
         grades > 100 && lengths > 100 && lines > 100,
         "{grades} {lengths} {lines}"
+    );
+    assert!(
+        shown_grades > 100 && shown_lengths > 100,
+        "{shown_grades} {shown_lengths}"
     );
 }

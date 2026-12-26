@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use beta_core::area::{Area, AreaKind, AreaRecord};
-use beta_core::grade::{Grade, System};
+use beta_core::grade::Grade;
 use beta_core::length::{Covers, Length};
 use beta_core::route::{
     Anchor, AnchorKind, Count, CountValue, Hazard, Names, Pitch, Place, PlaceKind, Route,
@@ -383,14 +383,7 @@ fn record_start<'a>(
 
 fn grade(grade: &Grade) -> GradeJson<'_> {
     GradeJson {
-        system: match grade.system() {
-            System::Yds => "yds",
-            System::Hueco => "hueco",
-            System::French => "french",
-            System::Font => "font",
-            System::Uiaa => "uiaa",
-            System::Other(name) => name,
-        },
+        system: grade.system().name(),
         text: grade.text(),
         is_readable: grade.rows().is_some(),
         uncertain: grade.uncertain(),
@@ -401,7 +394,7 @@ fn length(length: &Length) -> LengthJson<'_> {
     LengthJson {
         text: &length.text,
         metres: length.metres,
-        unit_stated: length.unit_stated,
+        unit_stated: length.unit.is_some(),
         covers: match length.covers {
             Covers::WholeRoute => "whole_route",
             Covers::NotStated => "not_stated",

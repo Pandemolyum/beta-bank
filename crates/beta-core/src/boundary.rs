@@ -9,8 +9,8 @@
 
 use wasm_bindgen::prelude::*;
 
-use crate::grade::{Grade, System};
-use crate::length::{Covers, Length};
+use crate::grade::{Grade, ShownGrade, System};
+use crate::length::{Covers, Length, Unit};
 use crate::topo::{Marker, Point, TopoPath};
 
 /// Runs when the module loads. Writes panic messages to the browser console.
@@ -56,11 +56,58 @@ impl GradeReading {
     }
 }
 
+/// What to show for a grade: a converted grade, the recorded text with the name of
+/// its system, or otherwise only the recorded text.
+#[wasm_bindgen]
+pub struct GradeDisplay(ShownGrade);
+
+/// `routes` and `boulders` are the chosen systems, or `undefined` if nothing was
+/// chosen. Never fails: an unreadable grade is named.
+// `Option<&str>` can't cross the boundary.
+#[wasm_bindgen(js_name=showGrade)]
+pub fn show_grade(
+    system: &str,
+    text: &str,
+    routes: Option<String>,
+    boulders: Option<String>,
+) -> GradeDisplay {
+    let routes = routes.map(|name| System::from_name(&name));
+    let boulders = boulders.map(|name| System::from_name(&name));
+    let grade = Grade::read(System::from_name(system), text);
+    GradeDisplay(grade.show_in(routes.as_ref(), boulders.as_ref()))
+}
+
+#[wasm_bindgen]
+impl GradeDisplay {
+    /// The system of a converted grade, otherwise `undefined`.
+    #[wasm_bindgen(getter)]
+    pub fn system(&self) -> Option<String> {
+        match &self.0 {
+            ShownGrade::Converted { system, .. } => Some(system.name().to_string()),
+            _ => None,
+        }
+    }
+
+    /// The lowest and the highest matching grade, otherwise `undefined`.
+    #[wasm_bindgen(getter)]
+    pub fn converted(&self) -> Option<Vec<String>> {
+        match &self.0 {
+            ShownGrade::Converted { low, high, .. } => Some(vec![low.clone(), high.clone()]),
+            _ => None,
+        }
+    }
+
+    #[wasm_bindgen(getter, js_name=isNamed)]
+    pub fn is_named(&self) -> bool {
+        self.0 == ShownGrade::Named
+    }
+}
+
 /// A length that could be read.
 #[wasm_bindgen]
 pub struct LengthReading {
+    length: Length,
     metres: f64,
-    unit_stated: bool,
 }
 
 #[wasm_bindgen]
@@ -68,10 +115,8 @@ impl LengthReading {
     /// Returns `undefined` for an unreadable text.
     pub fn read(text: &str) -> Option<LengthReading> {
         let length = Length::read(text, Covers::NotStated);
-        Some(LengthReading {
-            metres: length.metres?,
-            unit_stated: length.unit_stated,
-        })
+        let metres = length.metres?;
+        Some(LengthReading { length, metres })
     }
 
     #[wasm_bindgen(getter)]
@@ -82,7 +127,14 @@ impl LengthReading {
     /// False if metres were assumed because the text has no unit.
     #[wasm_bindgen(getter, js_name=unitStated)]
     pub fn unit_stated(&self) -> bool {
-        self.unit_stated
+        self.length.unit.is_some()
+    }
+
+    /// Rounded for display. `undefined` if the length stays as recorded, or if
+    /// `unit` is not `m` or `ft`.
+    #[wasm_bindgen(js_name=convertTo)]
+    pub fn convert_to(&self, unit: &str) -> Option<f64> {
+        self.length.convert(Unit::from_name(unit)?)
     }
 }
 

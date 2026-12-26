@@ -33,6 +33,21 @@ pub struct Grade {
     uncertain: bool,
 }
 
+/// What to show for a grade, if someone prefers other systems.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShownGrade {
+    /// No system was chosen, or the grade is already in a chosen one.
+    AsRecorded,
+    /// The lowest and the highest matching grade in the chosen system.
+    Converted {
+        system: System,
+        low: String,
+        high: String,
+    },
+    /// The text of the source, with the name of its system.
+    Named,
+}
+
 impl System {
     /// Any unknown name gives `Other`.
     pub fn from_name(name: &str) -> System {
@@ -43,6 +58,18 @@ impl System {
             "font" => System::Font,
             "uiaa" => System::Uiaa,
             other => System::Other(other.to_string()),
+        }
+    }
+
+    /// The opposite of `from_name`.
+    pub fn name(&self) -> &str {
+        match self {
+            System::Yds => "yds",
+            System::Hueco => "hueco",
+            System::French => "french",
+            System::Font => "font",
+            System::Uiaa => "uiaa",
+            System::Other(name) => name,
         }
     }
 
@@ -58,10 +85,13 @@ impl System {
         }
     }
 
+    fn is_boulder(&self) -> bool {
+        matches!(self, System::Hueco | System::Font)
+    }
+
     /// Route grades and boulder grades are in different tables.
     fn shares_table(&self, other: &System) -> bool {
-        let is_boulder = |system: &System| matches!(system, System::Hueco | System::Font);
-        is_boulder(self) == is_boulder(other)
+        self.is_boulder() == other.is_boulder()
     }
 }
 
@@ -133,6 +163,28 @@ impl Grade {
             })
         };
         Some((entry(first)?, entry(last)?))
+    }
+
+    /// What to show if someone prefers these systems for routes and for boulders.
+    /// `None` means that nothing was chosen. The system of the grade decides which
+    /// choice counts, and not the type of the climb.
+    pub fn show_in(&self, routes: Option<&System>, boulders: Option<&System>) -> ShownGrade {
+        let chosen = [routes, boulders];
+        if chosen == [None, None] || chosen.contains(&Some(&self.system)) {
+            return ShownGrade::AsRecorded;
+        }
+        let target = if self.system.is_boulder() {
+            boulders
+        } else {
+            routes
+        };
+        target
+            .and_then(|system| {
+                let (low, high) = self.convert(system)?;
+                let system = system.clone();
+                Some(ShownGrade::Converted { system, low, high })
+            })
+            .unwrap_or(ShownGrade::Named)
     }
 }
 
@@ -377,6 +429,84 @@ mod tests {
             assert_eq!(a.overlaps(&b), expected, "{one:?} {other:?}");
             assert_eq!(b.overlaps(&a), expected, "{other:?} {one:?}");
         }
+    }
+
+    #[test]
+    fn shows_a_grade_in_the_chosen_systems() {
+        use System::{Font, French, Hueco, Uiaa, Yds};
+        let converted = |system: System, low: &str, high: &str| ShownGrade::Converted {
+            system,
+            low: low.to_string(),
+            high: high.to_string(),
+        };
+        let saxon = System::from_name("saxon");
+        let british = System::from_name("uk_tech");
+        for (system, text, routes, boulders, expected) in [
+            (
+                Yds,
+                "5.9",
+                Some(French),
+                None,
+                converted(French, "5b", "5c"),
+            ),
+            (
+                Yds,
+                "5.9?",
+                Some(French),
+                None,
+                converted(French, "5b", "5c"),
+            ),
+            (
+                Yds,
+                "5.12a",
+                Some(French),
+                None,
+                converted(French, "7a+", "7a+"),
+            ),
+            (
+                Hueco,
+                "V3",
+                Some(French),
+                Some(Font),
+                converted(Font, "5C+", "6A+"),
+            ),
+            (Uiaa, "5", Some(Yds), None, converted(Yds, "5.8", "5.8")),
+            // Already in the chosen system, so the text does not change.
+            (Yds, "5.9+", Some(Yds), None, ShownGrade::AsRecorded),
+            (Yds, "3rd", Some(Yds), None, ShownGrade::AsRecorded),
+            (
+                French,
+                "7a+",
+                Some(French),
+                Some(Font),
+                ShownGrade::AsRecorded,
+            ),
+            // Nothing was chosen.
+            (Yds, "5.9", None, None, ShownGrade::AsRecorded),
+            (Hueco, "V3", None, None, ShownGrade::AsRecorded),
+            (Yds, "3rd", None, None, ShownGrade::AsRecorded),
+            (saxon.clone(), "VI", None, None, ShownGrade::AsRecorded),
+            // Only the other kind was chosen.
+            (Yds, "5.9", None, Some(Font), ShownGrade::Named),
+            (Hueco, "V3", Some(French), None, ShownGrade::Named),
+            (saxon.clone(), "VI", None, Some(Font), ShownGrade::Named),
+            // Can't be converted.
+            (Yds, "3rd", Some(French), None, ShownGrade::Named),
+            (saxon, "VI", Some(French), None, ShownGrade::Named),
+            (british, "6a", Some(French), None, ShownGrade::Named),
+        ] {
+            let shown =
+                Grade::read(system.clone(), text).show_in(routes.as_ref(), boulders.as_ref());
+            assert_eq!(shown, expected, "{system:?} {text} {routes:?} {boulders:?}");
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_system_reads_as_the_same_system() {
+        for system in SYSTEMS {
+            assert_eq!(System::from_name(system.name()), system);
+        }
+        assert_eq!(System::from_name("saxon").name(), "saxon");
     }
 
     #[test]

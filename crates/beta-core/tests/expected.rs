@@ -2,7 +2,7 @@
 //! `app/wasm-tests/` checks the same lists in the WASM build.
 
 use beta_core::grade::{Grade, System};
-use beta_core::length::{Covers, Length};
+use beta_core::length::{Covers, Length, Unit};
 use beta_core::topo::{Marker, TopoPath};
 use serde_json::Value;
 
@@ -51,10 +51,16 @@ fn lengths() {
             let expected = entry["metres"].as_f64().unwrap();
             assert!((metres - expected).abs() < 0.000_001, "{metres}: {entry}");
             assert_eq!(
-                length.unit_stated,
+                length.unit.is_some(),
                 entry["unit_stated"].as_bool().unwrap(),
                 "{entry}"
             );
+            for name in ["m", "ft"] {
+                let expected = &entry["convert"][name];
+                assert!(expected.is_number() || expected.is_null(), "{entry}");
+                let converted = length.convert(Unit::from_name(name).unwrap());
+                assert_eq!(converted, expected.as_f64(), "to {name}: {entry}");
+            }
         }
     }
 }

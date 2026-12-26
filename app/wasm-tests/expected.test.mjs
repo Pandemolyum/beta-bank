@@ -3,7 +3,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
-import init, { GradeReading, LengthReading, TopoLine } from '../src/wasm/beta-core/beta_core.js';
+import init, {
+  GradeReading,
+  LengthReading,
+  showGrade,
+  TopoLine,
+} from '../src/wasm/beta-core/beta_core.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url));
 
@@ -56,6 +61,22 @@ test('lengths give the expected results', () => {
     withObject(length, message, () => {
       assert.ok(Math.abs(length.metres - entry.metres) < 0.000001, `${length.metres}: ${message}`);
       assert.equal(length.unitStated, entry.unit_stated, message);
+      for (const [unit, value] of Object.entries(entry.convert)) {
+        assert.equal(length.convertTo(unit), value ?? undefined, `to ${unit}: ${message}`);
+      }
+    });
+  }
+});
+
+test('showGrade gives a converted, a named and a recorded grade', () => {
+  for (const [system, text, expected] of [
+    ['yds', '5.9', { system: 'french', converted: ['5b', '5c'], isNamed: false }],
+    ['yds', '3rd', { system: undefined, converted: undefined, isNamed: true }],
+    ['french', '7a+', { system: undefined, converted: undefined, isNamed: false }],
+  ]) {
+    withObject(showGrade(system, text, 'french'), text, (shown) => {
+      const { system, converted, isNamed } = shown;
+      assert.deepEqual({ system, converted, isNamed }, expected, text);
     });
   }
 });
@@ -86,6 +107,12 @@ test('unknown systems return undefined', () => {
   assert.equal(GradeReading.read('british', '5.9'), undefined);
   withObject(GradeReading.read('yds', '5.9'), '5.9', (grade) => {
     assert.equal(grade.convertTo('british'), undefined);
+  });
+});
+
+test('an unknown unit returns undefined', () => {
+  withObject(LengthReading.read('30'), '30', (length) => {
+    assert.equal(length.convertTo('yd'), undefined);
   });
 });
 
