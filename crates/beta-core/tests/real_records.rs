@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use beta_core::area::{Area, AreaKind, AreaRecord};
 use beta_core::grade::{Grade, System};
-use beta_core::length::{Covers, Length};
+use beta_core::length::{Covers, Length, Unit};
 use beta_core::openbeta::{self, OpenBetaObject};
 use beta_core::osm::{self, OsmObject, OsmRecord};
 use beta_core::photo::{self, CommonsFile, PhotoError};
@@ -424,7 +424,7 @@ fn red_river_gorge_details() {
 fn a_length_that_could_mislead_says_so() {
     let length = OsmFile::quebec().route(6506335143).length.unwrap();
     assert_eq!(length.metres, Some(50.0));
-    assert!(!length.unit_stated);
+    assert_eq!(length.unit, None);
     assert_eq!(length.covers, Covers::NotStated);
 }
 
@@ -487,7 +487,7 @@ fn zero_is_not_a_length_and_feet_are_converted() {
 
     let feet = OsmFile::single_cases().route(14453950784).length.unwrap();
     assert!((feet.metres.unwrap() - 15.24).abs() < 0.000_001);
-    assert!(feet.unit_stated);
+    assert_eq!(feet.unit, Some(Unit::Feet));
 }
 
 // ---------- Names ----------

@@ -34,4 +34,11 @@ describe('App', () => {
     expect(link?.textContent).toBe('Beta Bank');
     expect(link?.getAttribute('href')).toBe('/');
   });
+
+  it('has a link to the settings on every page', async () => {
+    await render({ status: 'failed', message: 'no network' });
+    const link = document.querySelector('header a:last-child');
+    expect(link?.textContent).toBe('Settings');
+    expect(link?.getAttribute('href')).toBe('/settings');
+  });
 });

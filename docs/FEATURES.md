@@ -1,6 +1,6 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2026-12-25
+> Status: draft · Last updated: 2026-12-26
 >
 > Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
@@ -86,7 +86,7 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 | B7 | Crag info: rock type, aspect, sun/shade, season, access notes, seasonal closures (for example bird nesting) | v1 |
 | B8 | Weather forecast per crag (when online) | Later |
 
-B1 and B3 have worked **online only** since 2026-12-25, without the preferred grade ([design](designs/phase-1d-area-and-climb-screens.md)). Until B6, the app starts at the first area that offers a choice.
+B1 and B3 have worked **online only** since 2026-12-25 ([design](designs/phase-1d-area-and-climb-screens.md)). Since 2026-12-26 they show the preferred grade ([design](designs/phase-1e-grade-system-and-units.md)), with the conversion of B5 between YDS, French and UIAA, and between the V scale and Font. Until B6, the app starts at the first area that offers a choice.
 
 ### 3.2 Offline
 
@@ -144,6 +144,8 @@ B1 and B3 have worked **online only** since 2026-12-25, without the preferred gr
 | S1 | Preferred grade system per discipline; metric or imperial units | MVP |
 | S2 | Dark mode and a high-contrast "crag mode" for bright sunlight | MVP |
 | S3 | Languages (i18n), starting with English | v1 |
+
+S1 has worked since 2026-12-26 ([design](designs/phase-1e-grade-system-and-units.md)): one grade system for routes, one for boulders, and metres or feet. The choice is stored only on the phone.
 
 ---
 
@@ -204,7 +206,7 @@ Hazard      { kind, text }
 Anchor      { tags, kind?, bolt_count?: Count, unstable }
 Place       { latitude, longitude, what: start|top|centre|its area }
 Grade       { system, original text, first and last table row, uncertain } or unreadable
-Length      { original text, metres, unit_stated, covers: whole route|not stated }
+Length      { original text, metres, unit?: metres|feet, covers: whole route|not stated }
             or unreadable
 Count       { original text, number | some } or unreadable
 Photo       { info: SourceInfo, author, width, height }
@@ -235,7 +237,8 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **"May be closed"** is a warning if a name contains the word "closed" (decided 2026-12-25). It is no proof: such a name can also mean that a climb is reserved.
 - **What no source places has its own section** in lists, with the names of the first climbs, because the names of these areas repeat (decided 2026-12-25). Areas in it without climbs are only counted. Climbs with and without an order along the wall are separate lists.
 - **A length without a unit is shown in metres,** with a sentence that says so (decided 2026-12-25). Red is only for "Not confirmed". Real dangers have another color and form.
-- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. Step 11 of the [plan](designs/PLAN-OVERVIEW.md#phase-2-offline-the-core-promise) decides who applies them offline.
+- **Converted values are marked** (decided 2026-12-26). Once a climber chose a grade system, lists show only the converted grade, with `≈`, and the page of a climb shows the recorded one next to it. A grade that is in no chosen system and can't be converted has the name of its system. A converted length quotes the text of the source and stays "Not confirmed". Without a choice, everything is shown as recorded ([rules](designs/phase-1e-grade-system-and-units.md#which-grade-is-shown)).
+- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. The one exception is the conversion of grades and lengths for display: the app does it itself, with the WASM package (decided 2026-12-26). Step 11 of the [plan](designs/PLAN-OVERVIEW.md#phase-2-offline-the-core-promise) decides who applies them offline.
 - Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
 
 The database stores the original data and not the records, because they can be read from it at any time (tables for [OSM](designs/phase-1a-osm-import.md#tables) and [OpenBeta](designs/phase-1b-openbeta-import.md#tables), decided 2026-12-24):

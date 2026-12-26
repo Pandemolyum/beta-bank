@@ -1,50 +1,9 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { Page, expect, test } from '@playwright/test';
-import type { AreaAnswer, AreasAnswer, ClimbAnswer } from '../src/app/core/api-types';
-
-function load<T>(name: string): T {
-  return JSON.parse(readFileSync(join(__dirname, `../../fixtures/api/${name}.json`), 'utf8'));
-}
-
-const areas = load<AreasAnswer>('areas');
-const [region, longWall, crag] = ['region', 'long-wall', 'crag'].map((n) => load<AreaAnswer>(n));
-const climb = load<ClimbAnswer>('climb');
-
-/** The answers of the made-up server by their path. */
-const ANSWERS = new Map<string, unknown>([
-  ['/v1/areas', areas],
-  ...[region, longWall, crag].map((a): [string, unknown] => [`/v1/areas/${a.area.id}`, a]),
-  [`/v1/routes/${climb.route.id}`, climb],
-]);
-
-/** Returns the paths that the page asked for. */
-async function serve(page: Page, answers = ANSWERS): Promise<string[]> {
-  const asked: string[] = [];
-  await page.unrouteAll();
-  await page.route('http://127.0.0.1:3000/**', async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    asked.push(path);
-    const answer = answers.get(path);
-    await route.fulfill({
-      status: answer ? 200 : 404,
-      json: answer ?? { error: 'not found' },
-      headers: { 'access-control-allow-origin': '*' },
-    });
-  });
-  return asked;
-}
-
-const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-const rowLink = (page: Page, name: string) =>
-  page.locator('a.row').filter({ has: page.getByText(name, { exact: true }) });
-
-const WAY = ['Long Wall', 'Made-up Wall', 'Long'];
+import { expect, test } from '@playwright/test';
+import { ANSWERS, WAY, climb, crag, heading, rowLink, serve, start, tooLow, walk } from './server';
 
 test('a climber walks from the start to a climb', async ({ page }) => {
   await serve(page);
-  await page.goto('/');
-  await expect(heading(page)).toHaveText('Red River Gorge');
+  await start(page);
   const above = ['USA', 'Kentucky'];
   let last = 'Red River Gorge';
   for (const name of WAY) {
@@ -84,10 +43,8 @@ test('going back leads to the old position in a long list', async ({ page }) => 
   const path = `/v1/areas/${crag.area.id}`;
   const answers = new Map(ANSWERS).set(path, { ...crag, area: { ...crag.area, routes } });
   const asked = await serve(page, answers);
-  await page.goto('/');
-  await rowLink(page, 'Long Wall').click();
-  await rowLink(page, 'Made-up Wall').click();
-  await expect(heading(page)).toHaveText('Made-up Wall');
+  await start(page);
+  await walk(page, WAY.slice(0, 2));
   const position = () => page.evaluate(() => Math.round(window.scrollY));
   // A new page starts at the top.
   expect(await position()).toBe(0);
@@ -116,9 +73,8 @@ test('a long grade leaves space for the name and the warnings', async ({ page })
   const area = { ...crag.area, routes: [{ ...first, grade }] };
   const path = `/v1/areas/${crag.area.id}`;
   await serve(page, new Map(ANSWERS).set(path, { ...crag, area }));
-  await page.goto('/');
-  await rowLink(page, 'Long Wall').click();
-  await rowLink(page, 'Made-up Wall').click();
+  await start(page);
+  await walk(page, WAY.slice(0, 2));
   const row = rowLink(page, String(first.name));
   const nameBox = await row.locator('.row-text').boundingBox();
   expect(nameBox?.width).toBeGreaterThan(100);
@@ -135,8 +91,7 @@ test('trying again works after the server has started', async ({ page }) => {
 
 test('the keyboard is enough to reach a climb', async ({ page }) => {
   await serve(page);
-  await page.goto('/');
-  await expect(heading(page)).toHaveText('Red River Gorge');
+  await start(page);
   for (const name of WAY) {
     await expect(heading(page)).toBeFocused();
     const link = rowLink(page, name);
@@ -162,14 +117,10 @@ test('the pages work without beta-core', async ({ page }) => {
 
 test('every link and button is at least 44 pixels high', async ({ page }) => {
   await serve(page);
-  await page.goto('/');
-  for (const name of ['', ...WAY]) {
-    if (name) await rowLink(page, name).click();
-    await expect(heading(page)).toHaveText(name || 'Red River Gorge');
-    const targets = page.locator('a, button');
-    const heights = await targets.evaluateAll((all) =>
-      all.map((element) => [element.textContent, element.getBoundingClientRect().height] as const),
-    );
-    expect(heights.filter(([, height]) => height < 44)).toEqual([]);
+  await start(page);
+  expect(await tooLow(page)).toEqual([]);
+  for (const name of WAY) {
+    await walk(page, [name]);
+    expect(await tooLow(page)).toEqual([]);
   }
 });

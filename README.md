@@ -2,7 +2,7 @@
 
 A mobile-first, offline-capable app for outdoor climbers: areas, routes and topos (photos with route lines drawn on them), built on open data from OpenStreetMap and Wikimedia Commons. Android comes first. The same build also runs as a web app.
 
-The project is at an early stage: two commands import the climbs of Red River Gorge from OpenStreetMap and OpenBeta into a database, a server answers questions about them, and the app shows them. A climber can walk from the region down to a climb. This works online only, with the server on the development computer. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
+The project is at an early stage: two commands import the climbs of Red River Gorge from OpenStreetMap and OpenBeta into a database, a server answers questions about them, and the app shows them. A climber can walk from the region down to a climb, and choose the grade systems and the unit of length in the settings. This works online only, with the server on the development computer. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
 
 ## Set up
 
@@ -107,7 +107,8 @@ CI builds the APK but doesn't run it. Check it by hand at the end of each phase 
 4. The app must open Red River Gorge. The bottom of the page must show the `beta-core` version and the current commit. `-dirty` after the commit means that tracked files had uncommitted changes.
 5. Walk down to "Long Wall", scroll, and open a climb. Go back with the gesture or button of the system: the list must be at its old position.
 6. Go back to the first page, and then once more: the app must go into the background.
-7. Stop the server and start the app again: it must say "Can't reach the server". After the server has started, "Try again" must work.
+7. Open "Settings" and choose French and feet. Go back: the grades must have `≈`. Swipe the app away and start it again: the choice must still be there. Choose "As recorded" again at the end.
+8. Stop the server and start the app again: it must say "Can't reach the server". After the server has started, "Try again" must work.
 
 - **Memory:** the emulator needs about 3 GB of free memory. On a computer with 8 GB, use a phone.
 - **APKs from CI:** they are signed with a different key than local builds. Run `adb uninstall dev.local.betabank` before switching between the two. This deletes the app's data.

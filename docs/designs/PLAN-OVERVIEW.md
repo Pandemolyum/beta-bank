@@ -1,6 +1,6 @@
 # Beta Bank — Plan Overview
 
-> Status: draft · Last updated: 2026-12-25
+> Status: draft · Last updated: 2026-12-26
 
 This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
@@ -20,7 +20,7 @@ Each step builds on the ones before it, and every step leaves you with something
 > - Before the first web deployment, stop browsers from keeping an old `.wasm` file. The web server must also answer every unknown address with `index.html`, or reloading the page of a climb fails.
 > - Before anyone keeps real data in a test install, choose the final Android application ID.
 > - The [trust rule](../FEATURES.md#5-core-data-model-sketch) for lengths and anchors needs confirmations from users. Which step collects them is [open question 7](../FEATURES.md#6-open-questions).
-> - Before the first web deployment or release, ship the license notices of everything that the app contains: npm packages, Rust crates, Android libraries and the grade tables. Show them on a "Licenses" screen that works offline. Today only the notice of the [grade tables](../../crates/beta-core/data/sandbag/README.md) is in the build, and no screen links to it.
+> - Before the first web deployment or release, ship the license notices of everything that the app contains: npm packages, Rust crates, Android libraries and the grade tables. Show them on a "Licenses" screen that works offline. Today only the notice of the [grade tables](../../crates/beta-core/data/sandbag/README.md) is in the build, and no screen links to it. On Android, a normal link to such a file probably replaces the whole app: load the text and show it inside a page ([why](../research/licenses-screen-on-android.md)).
 
 ## Phase 1: Read-only data path
 
@@ -34,19 +34,19 @@ Each step builds on the ones before it, and every step leaves you with something
 > **Before a user record can be the main object of an ID:** teach the OSM import about main objects from users, and test it. It sees only those of OSM. Both imports also make the links between the sources again each time, and would remove one that a person made: they must keep it. For OpenBeta objects the first point is [not necessary](phase-1b-openbeta-import.md#how-ids-stay-the-same).
 
 8. **B1 Area hierarchy + B3 Route detail** ([design](phase-1d-area-and-climb-screens.md)). These are the first screens in the app, and they work online only. The server applies the [rules](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) of `beta-core` and also sends hazards, warnings and counts. The app reaches it on the development computer, on a phone with `adb reverse`. The app was tested on Chromium 119, the minimum, and on WebView 159. Repeat the [check on Chromium 119](../../README.md#check-the-app-on-an-old-browser) after changes to the styles, after an update of Angular, and before a release.
-9. **S1 Preferred grade system and units.** This is the first time B5 shows up in the UI. `Route::list_grade` gives the grade to convert in lists. Lengths without a unit are shown in metres.
+9. **S1 Preferred grade system and units** ([design](phase-1e-grade-system-and-units.md)). This is the first time B5 shows up in the UI. A settings page has one grade system for routes, one for boulders, and metres or feet. The app converts the values itself, with the WASM package. A length without a unit counts as metres and is converted to feet too, and the page then quotes the source. Without a choice, grades are shown as recorded, and lengths without a unit in metres.
 10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route. Show the full photo credit. The author is HTML: convert it to plain text, and don't show the photo if nothing is left. Import the photo credits from Commons first, and add photos and topo lines to the [API](phase-1c-read-api.md#notes-for-later-steps). Responses and region packs must carry the full photo credit. **Red River Gorge has no photo in OSM,** so choose another area for testing, or add photos first.
 
-> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box. `osm_object` needs a [column for the region](phase-1a-osm-import.md#when-an-object-is-gone) first, and names with [separate accents](phase-1a-osm-import.md#notes-for-later-steps) don't match yet. [`tree_link`](phase-1c-read-api.md#notes-for-later-steps) needs the region of each child, because each import replaces the whole table today. Areas above several regions belong to all of them. A region without OpenBeta data has no tree. Counting the climbs from the top goes through the whole tree with each start of the app: measure it, and store the counts if it is too slow.
+> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box. `osm_object` needs a [column for the region](phase-1a-osm-import.md#when-an-object-is-gone) first, and names with [separate accents](phase-1a-osm-import.md#notes-for-later-steps) don't match yet. [`tree_link`](phase-1c-read-api.md#notes-for-later-steps) needs the region of each child, because each import replaces the whole table today. Areas above several regions belong to all of them. A region without OpenBeta data has no tree. Counting the climbs from the top goes through the whole tree with each start of the app: measure it, and store the counts if it is too slow. If the region has recorded French, UIAA or Font grades, count how often a list [converts a grade](phase-1e-grade-system-and-units.md#risks--mitigations) although one in the chosen system is recorded. If that is common, let lists prefer the recorded one.
 
 ## Phase 2: Offline (the core promise)
 
 > **Decision needed before step 13:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
 
-11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on. If phones keep our IDs from here on, first settle what step 16 says about climbs that are deleted and created again. Decide whether a pack has the [values that the server read](phase-1c-read-api.md#alternative-c-the-api-sends-the-untouched-source-data), or the untouched source data. With values, a better parser only helps after a new download. Also decide who applies the [rules for lists and warnings](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM.
+11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on. If phones keep our IDs from here on, first settle what step 16 says about climbs that are deleted and created again. Decide whether a pack has the [values that the server read](phase-1c-read-api.md#alternative-c-the-api-sends-the-untouched-source-data), or the untouched source data. With values, a better parser only helps after a new download. Also decide who applies the [rules for lists and warnings](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM. The app already [converts grades and lengths](phase-1e-grade-system-and-units.md) itself. If the rules for lists move to the app too, a list can prefer a grade that was recorded in the chosen system.
 12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem. The answers that the app [keeps for 5 minutes](phase-1d-area-and-climb-screens.md#loading-errors-and-going-back) are no offline storage: replace them.
 13. **B2 Map view** with offline vector tiles.
-14. **B4 Offline search and filters.** The search index lives in `beta-core`.
+14. **B4 Offline search and filters.** The search index lives in `beta-core`. The climber chooses the filter in their [own grade system](phase-1e-grade-system-and-units.md). The filter must compare rows of the table and not converted texts.
 15. **O4 Full offline audit.** Go through every screen above in airplane mode and make sure it all works.
 
 ## Phase 3: Personal logbook (local-first, no account yet)
@@ -71,9 +71,9 @@ Each step builds on the ones before it, and every step leaves you with something
 ## Phase 5: Accounts and sync (completes the MVP)
 
 25. **C1 Accounts** (email or OAuth). Linking OSM and Wikimedia accounts can come later, in step 31. Before the server is open to others, it needs TLS, limits for requests, and a database user that can only read. The released app needs the address of the server, over HTTPS. `Access-Control-Allow-Origin: *` is only right as long as no answer depends on a login.
-26. **Server-side storage for user data.** Ticks, beta notes and drafted topos move from local-only to synced.
+26. **Server-side storage for user data.** Ticks, beta notes and drafted topos move from local-only to synced. The three choices of the [settings](phase-1e-grade-system-and-units.md#where-the-choice-is-stored) are only on the phone, or in its Android backup: decide whether they are synced.
 27. **O5 Outbox and sync engine** in `beta-core`, with conflict resolution. Add the Edit type here.
-28. **S2 Dark mode and crag mode**
+28. **S2 Dark mode and crag mode.** Add the choice to the [settings page](phase-1e-grade-system-and-units.md#the-settings-page), and store it with the service `Settings`.
 
 **➡️ MVP: first Android release.**
 

@@ -1,12 +1,15 @@
 import { DatePipe } from '@angular/common';
 import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import { Anchor, ClimbRecord, Length } from '../core/api-types';
+import { Conversion, ConvertedLength } from '../core/conversion';
 import { Server, answerOf } from '../core/server';
 import { Attribution } from '../shared/attribution';
+import { GradeText } from '../shared/grade-text';
 import {
   ANCHOR_KINDS,
   PLACES,
   SAFETY,
+  convertedText,
   countText,
   hazardText,
   label,
@@ -33,6 +36,9 @@ interface Value {
   readonly sources: string;
 }
 
+/** `null` if a length stays as recorded. */
+type Convert = (text: string) => ConvertedLength | null;
+
 const UNKNOWN: Value = { text: 'Unknown', isUnconfirmed: false, notes: [], sources: '' };
 
 @Component({
@@ -40,6 +46,7 @@ const UNKNOWN: Value = { text: 'Unknown', isUnconfirmed: false, notes: [], sourc
   imports: [
     Attribution,
     DatePipe,
+    GradeText,
     LoadState,
     Mark,
     PageHeading,
@@ -55,10 +62,12 @@ export class Climb {
   /** From the address of the page. */
   readonly id = input.required<string>();
 
+  private readonly conversion = inject(Conversion);
   private readonly locale = inject(LOCALE_ID);
   protected readonly resource = inject(Server).climb(this.id);
   protected readonly answer = answerOf(this.resource);
   private readonly records = computed(() => this.answer()?.route.records ?? []);
+  private readonly convert: Convert = (text) => this.conversion.length(text);
 
   protected readonly warnings = computed(() => {
     const records = this.records();
@@ -82,7 +91,7 @@ export class Climb {
     const records = this.records();
     const facts: { label: string; values: Value[] }[] = [
       { label: 'Type', values: sameTexts(records, (record) => styleNames(record.styles)) },
-      { label: 'Length', values: lengths(records) },
+      { label: 'Length', values: lengths(records, this.convert) },
       {
         label: 'Bolts',
         values: orUnknown(sameTexts(records, ({ bolts }) => bolts && countText(bolts))),
@@ -113,8 +122,8 @@ export class Climb {
       mayBeMissing: record.pitches_may_be_missing,
       pitches: record.pitches.map((pitch) => ({
         number: pitch.number,
-        grades: pitch.grades.map((grade) => grade.text).join(', '),
-        length: pitch.length ? length(pitch.length, record.source, true) : UNKNOWN,
+        grades: pitch.grades,
+        length: pitch.length ? length(pitch.length, record.source, true, this.convert) : UNKNOWN,
         hazards: pitch.hazards.map(hazardText),
         // Its own object, so that a reader can check a hazard there.
         source: pitch.source,
@@ -146,31 +155,35 @@ function sameTexts(
   });
 }
 
-function lengths(records: readonly ClimbRecord[]): Value[] {
+function lengths(records: readonly ClimbRecord[], convert: Convert): Value[] {
   const whole = records.flatMap((record) =>
-    record.length ? [length(record.length, record.source, false)] : [],
+    record.length ? [length(record.length, record.source, false, convert)] : [],
   );
   const longest = records.flatMap((record): Value[] => {
     if (record.longest_pitch === null) return [];
+    const converted = convert(`${record.longest_pitch} m`);
     // It can come from feet.
     const metres = Math.round(record.longest_pitch * 10) / 10;
-    const text = `Longest pitch: ${metres} m`;
-    return [{ text, isUnconfirmed: true, notes: [], sources: sourceNames([record.source]) }];
+    const text = `Longest pitch: ${convertedText(converted ?? { value: metres, unit: 'm' })}`;
+    // The server calculated it, so there is no text of a source to quote.
+    const notes = converted ? ['Calculated from the pitches below.'] : [];
+    return [{ text, isUnconfirmed: true, notes, sources: sourceNames([record.source]) }];
   });
   return [...orUnknown(whole), ...longest];
 }
 
-function length(length: Length, source: string, isPitch: boolean): Value {
+function length(length: Length, source: string, isPitch: boolean, convert: Convert): Value {
   const isKnown = length.metres !== null;
+  const converted = isKnown ? convert(length.text) : null;
   const notes: string[] = [];
-  if (!isKnown) notes.push(`The source says "${length.text}".`);
+  if (!isKnown || converted) notes.push(`The source says "${length.text}".`);
   if (isKnown && !length.unit_stated) {
     notes.push('The source gives no unit. Metres are assumed.');
   }
   if (isKnown && !isPitch && length.covers !== 'whole_route') {
     notes.push('It may be the length of one pitch, and not of the whole climb.');
   }
-  const text = lengthText(length);
+  const text = lengthText(length, converted);
   return { text, isUnconfirmed: isKnown, notes, sources: sourceNames([source]) };
 }
 

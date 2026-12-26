@@ -1,5 +1,6 @@
 import {
   ANCHOR_KINDS,
+  GRADE_SYSTEMS,
   HAZARDS,
   PLACES,
   SAFETY,
@@ -19,6 +20,7 @@ describe('labels', () => {
   // misspelled text would compile.
   it.each([
     ['styles', STYLES, 'sport trad boulder top_rope alpine ice mixed aid deep_water snow'],
+    ['grade systems', GRADE_SYSTEMS, 'yds hueco french font uiaa'],
     ['anchors', ANCHOR_KINDS, 'bolted sling tree trad_gear missing other'],
     ['places', PLACES, 'start top centre its_area'],
     ['sources', SOURCES, 'osm openbeta'],
@@ -80,6 +82,14 @@ describe('labels', () => {
       '50 ft',
     );
     expect(lengthText({ ...length, text: '0', metres: null, unit_stated: false })).toBe('Unknown');
+  });
+
+  it('shows a converted length, but never for an unknown one', () => {
+    const length = { covers: 'not_stated', unit_stated: false };
+    const converted = { value: 98, unit: 'ft' } as const;
+    expect(lengthText({ ...length, text: '30', metres: 30 }, converted)).toBe('98 ft');
+    // The server decides what is unknown, also if the app has another version of the rules.
+    expect(lengthText({ ...length, text: 'zero', metres: null }, converted)).toBe('Unknown');
   });
 
   it('counts climbs', () => {

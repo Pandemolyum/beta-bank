@@ -10,6 +10,7 @@ import { routes } from './app.routes';
 import { handleBackButton } from './core/back-button';
 import { BetaCore } from './core/beta-core';
 import { keepAnswers } from './core/server';
+import { Settings } from './core/settings';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -22,7 +23,8 @@ export const appConfig: ApplicationConfig = {
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
     ),
     provideAppInitializer(handleBackButton),
-    // Nothing renders or routes until beta-core has loaded or failed.
+    // Nothing renders or routes until beta-core has loaded or failed, and the choices are known.
     provideAppInitializer(() => inject(BetaCore).load()),
+    provideAppInitializer(() => inject(Settings).load()),
   ],
 };

@@ -1,4 +1,5 @@
 import { Count, Hazard, Length, Place } from '../core/api-types';
+import { ConvertedLength } from '../core/conversion';
 
 /** English texts for the fixed texts of the API. */
 type Labels = ReadonlyMap<string, string>;
@@ -14,6 +15,15 @@ export const STYLES: Labels = new Map([
   ['aid', 'Aid'],
   ['deep_water', 'Deep water solo'],
   ['snow', 'Snow'],
+]);
+
+/** The systems that `beta-core` can read. A grade in any other one has its own name. */
+export const GRADE_SYSTEMS: Labels = new Map([
+  ['yds', 'YDS'],
+  ['hueco', 'V scale'],
+  ['french', 'French'],
+  ['font', 'Font'],
+  ['uiaa', 'UIAA'],
 ]);
 
 export const ANCHOR_KINDS: Labels = new Map([
@@ -107,9 +117,15 @@ export function countText(count: Count): string {
 }
 
 /** Never "0 m": a length of 0 can't be read. */
-export function lengthText(length: Length): string {
+export function lengthText(length: Length, converted: ConvertedLength | null = null): string {
   if (length.metres === null) return 'Unknown';
+  if (converted) return convertedText(converted);
   return length.unit_stated ? length.text : `${length.text} m`;
+}
+
+/** Such as "98 ft". */
+export function convertedText({ value, unit }: ConvertedLength): string {
+  return `${value} ${unit}`;
 }
 
 export function styleNames(styles: readonly string[]): string {

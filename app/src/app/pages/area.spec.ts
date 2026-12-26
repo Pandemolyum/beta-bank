@@ -7,7 +7,15 @@ import cragFile from '../../../../fixtures/api/crag.json';
 import longWallFile from '../../../../fixtures/api/long-wall.json';
 import regionFile from '../../../../fixtures/api/region.json';
 import { AreaAnswer, AreaDetails } from '../core/api-types';
-import { SERVER_PROVIDERS, texts } from '../testing';
+import {
+  CONVERSION_PROVIDERS,
+  SERVER_PROVIDERS,
+  choose,
+  loadBetaCore,
+  spokenText,
+  texts,
+  visibleText,
+} from '../testing';
 import { Area } from './area';
 
 const crag: AreaAnswer = cragFile;
@@ -23,8 +31,10 @@ async function open() {
     providers: [
       provideRouter([{ path: 'areas/:id', component: Area }], withComponentInputBinding()),
       ...SERVER_PROVIDERS,
+      ...CONVERSION_PROVIDERS,
     ],
   });
+  await loadBetaCore();
   const harness = await RouterTestingHarness.create();
   document.body.append(harness.fixture.nativeElement);
   const http = TestBed.inject(HttpTestingController);
@@ -191,6 +201,56 @@ describe('Area', () => {
     expect(lists(page)).toEqual({ Areas: ['Made-up Wall'] });
     expect(document.activeElement).toBe(page.querySelector('h1'));
     expect(TestBed.inject(Title).getTitle()).toBe('Long Wall · Beta Bank');
+  });
+
+  const grades = (page: HTMLElement) => [...page.querySelectorAll('.grade')].map(visibleText);
+
+  it('has no converted grade and no line about them without a choice', async () => {
+    const page = await render(crag);
+    expect(grades(page)).toEqual(['5.9', '5.10a', '5.6 +', '5.7 +']);
+    expect(page.querySelector('.converted')).toBeNull();
+  });
+
+  it('shows converted grades, and says to which systems', async () => {
+    const { go } = await open();
+    await choose({ routeGrades: 'french' });
+    const page = await go(crag);
+    // The made-up beta-core can't convert 5.10a.
+    expect(grades(page)).toEqual(['≈ 5b – 5c', '5.10a YDS', '≈ 4a – 4b +', '≈ 4b – 4c +']);
+    expect(spokenText(row(page, 'Long')?.querySelector('.grade'))).toBe(
+      'about 4b to 4c French and other grades',
+    );
+    const line = page.querySelector('.converted');
+    expect(visibleText(line)).toBe(
+      '≈ Converted to French (routes). The page of each climb shows the recorded grade. ' +
+        'Change the settings',
+    );
+    expect(line?.querySelector('a')?.getAttribute('href')).toBe('/settings');
+    // Above the first section.
+    expect(line?.nextElementSibling?.tagName).toBe('H2');
+  });
+
+  it('changes with a new choice, without a request', async () => {
+    const { go, harness, http } = await open();
+    const page = await go(crag);
+    await choose({ routeGrades: 'french', boulderGrades: 'font' });
+    await harness.fixture.whenStable();
+    expect(grades(page)[0]).toBe('≈ 5b – 5c');
+    expect(visibleText(page.querySelector('.converted'))).toMatch(
+      /^≈ Converted to French \(routes\) and Font \(boulders\)\. /,
+    );
+    await choose({ routeGrades: 'uiaa', boulderGrades: null });
+    await harness.fixture.whenStable();
+    expect(grades(page)[0]).toBe('≈ 5+ – 6');
+    http.verify();
+  });
+
+  it('has no line if no grade is converted', async () => {
+    const { go } = await open();
+    await choose({ routeGrades: 'yds', boulderGrades: 'font' });
+    const page = await go(crag);
+    expect(grades(page)[0]).toBe('5.9');
+    expect(page.querySelector('.converted')).toBeNull();
   });
 
   it('says if there is no such area', async () => {

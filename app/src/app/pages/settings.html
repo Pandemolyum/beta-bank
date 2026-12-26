@@ -1,0 +1,42 @@
+<app-page-heading text="Settings" />
+@if (!canConvert()) {
+  <p class="notice">
+    Values can't be converted now, because a part of the app did not load. Your choice is still
+    saved.
+  </p>
+}
+
+@for (group of groups; track group.name) {
+  <fieldset>
+    <legend>{{ group.title }}</legend>
+    <div class="rows">
+      @for (option of group.options; track option.text) {
+        <label class="row">
+          <input
+            type="radio"
+            [name]="group.name"
+            [checked]="option.isChosen()"
+            (change)="option.choose()"
+          />
+          <span>
+            {{ option.text }}
+            @if (option.hint) {
+              <span class="hint small muted">{{ option.hint }}</span>
+            }
+          </span>
+        </label>
+      }
+    </div>
+  </fieldset>
+}
+
+<p class="about small muted">
+  ≈ marks a grade that Beta Bank converted. One grade can match several in another system.
+</p>
+<p class="about small muted">Grades are converted with the tables of OpenBeta's sandbag.</p>
+
+@if (!isSaved()) {
+  <p class="notice not-saved" role="alert">
+    Your choice could not be saved. It applies until you close the app.
+  </p>
+}
