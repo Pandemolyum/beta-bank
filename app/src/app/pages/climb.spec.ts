@@ -3,7 +3,15 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import climbFile from '../../../../fixtures/api/climb.json';
 import { Anchor, ClimbAnswer, ClimbDetails, ClimbRecord, Length } from '../core/api-types';
-import { SERVER_PROVIDERS, clean } from '../testing';
+import {
+  CONVERSION_PROVIDERS,
+  SERVER_PROVIDERS,
+  choose,
+  clean,
+  loadBetaCore,
+  visibleText,
+} from '../testing';
+import { Choices } from '../core/settings';
 import { Climb } from './climb';
 
 const long: ClimbAnswer = climbFile;
@@ -20,10 +28,12 @@ const EMPTY: ClimbRecord = {
   place: null,
 };
 
-async function open(answer: ClimbAnswer) {
+async function open(answer: ClimbAnswer, choices: Partial<Choices> = {}) {
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), ...SERVER_PROVIDERS],
+    providers: [provideRouter([]), ...SERVER_PROVIDERS, ...CONVERSION_PROVIDERS],
   });
+  await loadBetaCore();
+  await choose(choices);
   const fixture = TestBed.createComponent(Climb);
   fixture.componentRef.setInput('id', answer.route.id);
   TestBed.tick();
@@ -33,23 +43,33 @@ async function open(answer: ClimbAnswer) {
 }
 
 /** "Long" with these fields. */
-async function render(route: Partial<ClimbDetails> = {}) {
+async function render(route: Partial<ClimbDetails> = {}, choices: Partial<Choices> = {}) {
   const answer = { ...long, route: { ...long.route, ...route } };
-  const { fixture, request, page } = await open(answer);
+  const { fixture, request, page } = await open(answer, choices);
   request.flush(answer);
   await fixture.whenStable();
   return page;
 }
 
 /** One record, which is empty except for these fields. */
-const renderRecord = (record: Partial<ClimbRecord>) =>
-  render({ records: [{ ...EMPTY, ...record }], paths: [], grades: [], grades_conflict: false });
+const renderRecord = (record: Partial<ClimbRecord>, choices: Partial<Choices> = {}) =>
+  render(
+    { records: [{ ...EMPTY, ...record }], paths: [], grades: [], grades_conflict: false },
+    choices,
+  );
 
 function fact(page: HTMLElement, label: string) {
   const facts = [...page.querySelectorAll('.fact')];
   const found = facts.find((fact) => clean(fact.querySelector('dt')) === label);
   return found && [...found.querySelectorAll('dd')].map(clean);
 }
+
+/** The visible text of each grade with its sources. */
+const grades = (page: HTMLElement) =>
+  [...page.querySelectorAll('li > .value')].map((grade) => visibleText(grade.parentElement));
+
+/** The same text for all three units. */
+const same = (text: string): [string, string, string] => [text, text, text];
 
 const warnings = (page: HTMLElement) => [...page.querySelectorAll('app-warnings li')].map(clean);
 
@@ -145,6 +165,106 @@ describe('Climb', () => {
       'Unknown',
       'Longest pitch: 30.5 m Not confirmed OpenBeta',
     ]);
+  });
+
+  const METRES = { unit_stated: false, covers: 'whole_route' };
+  const STATED = { unit_stated: true, covers: 'whole_route' };
+
+  // The table of docs/designs/phase-1e-grade-system-and-units.md.
+  it.each<[string, Partial<Length>, string, string, string]>([
+    [
+      '30',
+      { metres: 30, ...METRES },
+      `30 m Not confirmed ${NO_UNIT} OpenBeta`,
+      `30 m Not confirmed ${NO_UNIT} OpenBeta`,
+      `98 ft Not confirmed The source says "30". ${NO_UNIT} OpenBeta`,
+    ],
+    [
+      '18.29',
+      { metres: 18.29, ...METRES },
+      `18.29 m Not confirmed ${NO_UNIT} OpenBeta`,
+      `18.29 m Not confirmed ${NO_UNIT} OpenBeta`,
+      `60 ft Not confirmed The source says "18.29". ${NO_UNIT} OpenBeta`,
+    ],
+    [
+      '30 m',
+      { metres: 30, ...STATED },
+      '30 m Not confirmed OpenBeta',
+      '30 m Not confirmed OpenBeta',
+      '98 ft Not confirmed The source says "30 m". OpenBeta',
+    ],
+    [
+      '50 ft',
+      { metres: 15.24, ...STATED },
+      '50 ft Not confirmed OpenBeta',
+      '15.2 m Not confirmed The source says "50 ft". OpenBeta',
+      '50 ft Not confirmed OpenBeta',
+    ],
+    ['0', {}, ...same('Unknown The source says "0". OpenBeta')],
+    ['zero', {}, ...same('Unknown The source says "zero". OpenBeta')],
+  ])('shows the length %s in each unit', async (text, more, recorded, metres, feet) => {
+    const length = { text, metres: null, unit_stated: false, covers: 'not_stated', ...more };
+    for (const [lengthUnit, expected] of [
+      [null, recorded],
+      ['m', metres],
+      ['ft', feet],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const page = await renderRecord({ length }, { lengthUnit });
+      expect(fact(page, 'Length'), String(lengthUnit)).toEqual([expected]);
+    }
+  });
+
+  it('has all notes of a length in their order', async () => {
+    const length = { text: '30', metres: 30, unit_stated: false, covers: 'not_stated' };
+    const page = await renderRecord({ length }, { lengthUnit: 'ft' });
+    expect(fact(page, 'Length')).toEqual([
+      `98 ft Not confirmed The source says "30". ${NO_UNIT} ${ONE_PITCH} OpenBeta`,
+    ]);
+  });
+
+  it.each<[Choices['lengthUnit'], string]>([
+    ['ft', 'Longest pitch: 100 ft Not confirmed Calculated from the pitches below. OpenBeta'],
+    ['m', 'Longest pitch: 30.5 m Not confirmed OpenBeta'],
+    [null, 'Longest pitch: 30.5 m Not confirmed OpenBeta'],
+  ])('shows the longest pitch with %s', async (lengthUnit, expected) => {
+    const page = await renderRecord({ longest_pitch: 30.48 }, { lengthUnit });
+    expect(fact(page, 'Length')).toEqual(['Unknown', expected]);
+  });
+
+  it('shows the recorded and the converted grades, also of pitches', async () => {
+    const records = [
+      { ...osm, pitches: [{ ...osm.pitches[0], grades: [...osm.grades, openbeta.grades[0]] }] },
+    ];
+    const page = await render({ records }, { routeGrades: 'french', lengthUnit: 'ft' });
+    expect(grades(page)).toEqual([
+      '5.9 YDS ≈ 5b – 5c French, OpenStreetMap',
+      '5.7 YDS ≈ 4b – 4c French, OpenBeta',
+    ]);
+    expect(visibleText(page.querySelector('.pitch p'))).toBe(
+      '5.9 YDS ≈ 5b – 5c French, 5.7 YDS ≈ 4b – 4c French',
+    );
+    // The server decides this from the recorded grades.
+    expect(clean(page)).toContain('The recorded grades disagree.');
+  });
+
+  it('has no space between a grade and the comma after it without a choice', async () => {
+    const page = await render();
+    expect(grades(page)).toEqual(['5.9, OpenStreetMap', '5.7, OpenBeta']);
+  });
+
+  it('changes with a new choice, without a request', async () => {
+    const { fixture, http, request, page } = await open(long);
+    request.flush(long);
+    await fixture.whenStable();
+    expect(clean(page.querySelectorAll('.pitch')[1])).toContain('Length: 30 m Not confirmed');
+    await choose({ lengthUnit: 'ft', routeGrades: 'uiaa' });
+    await fixture.whenStable();
+    expect(clean(page.querySelectorAll('.pitch')[1])).toContain(
+      `Length: 98 ft Not confirmed The source says "30". ${NO_UNIT}`,
+    );
+    expect(grades(page)[0]).toContain('5.9 YDS ≈ 5+ – 6 UIAA');
+    http.verify();
   });
 
   it.each<[Partial<Anchor>, string]>([

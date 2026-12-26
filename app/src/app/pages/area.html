@@ -10,6 +10,12 @@
     <p class="muted">Also called: {{ area.other_names.join(', ') }}</p>
   }
   <app-warnings [texts]="warnings()" />
+  @if (convertedTo(); as systems) {
+    <p class="converted small">
+      <span aria-hidden="true">≈</span> Converted to {{ systems }}. The page of each climb shows the
+      recorded grade. <a class="touch-link" routerLink="/settings">Change the settings</a>
+    </p>
+  }
 
   @for (section of sections(); track section.title) {
     <h2>{{ section.title }}</h2>
@@ -53,7 +59,7 @@
               </span>
               @if (climb.grade; as grade) {
                 <span class="grade">
-                  {{ grade.text }}
+                  <app-grade-text [grade]="grade" [isShort]="true" />&ngsp;
                   @if (climb.has_other_grades) {
                     <!-- Apart from the grade, because "5.9+" is a grade of its own. -->
                     <span class="more" aria-hidden="true">+</span>

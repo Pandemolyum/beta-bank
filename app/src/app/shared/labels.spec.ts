@@ -84,6 +84,14 @@ describe('labels', () => {
     expect(lengthText({ ...length, text: '0', metres: null, unit_stated: false })).toBe('Unknown');
   });
 
+  it('shows a converted length, but never for an unknown one', () => {
+    const length = { covers: 'not_stated', unit_stated: false };
+    const converted = { value: 98, unit: 'ft' } as const;
+    expect(lengthText({ ...length, text: '30', metres: 30 }, converted)).toBe('98 ft');
+    // The server decides what is unknown, also if the app has another version of the rules.
+    expect(lengthText({ ...length, text: 'zero', metres: null }, converted)).toBe('Unknown');
+  });
+
   it('counts climbs', () => {
     expect([0, 1, 2].map(climbCount)).toEqual(['No climbs recorded', '1 climb', '2 climbs']);
   });

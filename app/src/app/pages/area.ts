@@ -1,11 +1,22 @@
 import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AreaEntry, ClimbEntry } from '../core/api-types';
+import { Conversion } from '../core/conversion';
 import { Server, answerOf } from '../core/server';
+import { Settings } from '../core/settings';
 import { AreaRow } from '../shared/area-row';
 import { Attribution } from '../shared/attribution';
+import { GradeText } from '../shared/grade-text';
 import { Icon } from '../shared/icon';
-import { PLACES, hazardText, label, positionText, sourceNames, styleNames } from '../shared/labels';
+import {
+  GRADE_SYSTEMS,
+  PLACES,
+  hazardText,
+  label,
+  positionText,
+  sourceNames,
+  styleNames,
+} from '../shared/labels';
 import { LoadState } from '../shared/load-state';
 import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
@@ -26,6 +37,7 @@ interface Section {
   imports: [
     AreaRow,
     Attribution,
+    GradeText,
     Icon,
     LoadState,
     Mark,
@@ -42,6 +54,8 @@ export class Area {
   /** From the address of the page. */
   readonly id = input.required<string>();
 
+  private readonly conversion = inject(Conversion);
+  private readonly choices = inject(Settings).choices;
   private readonly locale = inject(LOCALE_ID);
   protected readonly resource = inject(Server).area(this.id);
   protected readonly answer = answerOf(this.resource);
@@ -79,6 +93,20 @@ export class Area {
     return sections.filter(
       ({ areas, climbs, leftOut }) => areas.length || climbs.length || leftOut,
     );
+  });
+
+  /** Such as "French (routes) and Font (boulders)". Empty if no grade in the lists is converted. */
+  protected readonly convertedTo = computed(() => {
+    const climbs = this.answer()?.area.routes ?? [];
+    const isConverted = ({ grade }: ClimbEntry) =>
+      grade !== null && this.conversion.grade(grade).kind === 'converted';
+    if (!climbs.some(isConverted)) return '';
+    const { routeGrades, boulderGrades } = this.choices();
+    const systems = [
+      ...(routeGrades ? [`${label(GRADE_SYSTEMS, routeGrades)} (routes)`] : []),
+      ...(boulderGrades ? [`${label(GRADE_SYSTEMS, boulderGrades)} (boulders)`] : []),
+    ];
+    return systems.join(' and ');
   });
 
   protected readonly descriptions = computed(() =>

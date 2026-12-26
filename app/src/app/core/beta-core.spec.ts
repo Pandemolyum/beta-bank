@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { fakeBetaCore } from '../testing';
 import { BETA_CORE_LOADER, BetaCore, BetaCoreApi } from './beta-core';
 
-const fakeApi: BetaCoreApi = { coreVersion: () => '1.2.3', buildCommit: () => 'abc123' };
+const fakeApi = fakeBetaCore();
 
 function createService(loader: (url: URL) => Promise<BetaCoreApi>): BetaCore {
   TestBed.configureTestingModule({
@@ -66,5 +67,55 @@ describe('BetaCore', () => {
     }));
     await expect(service.load()).resolves.toBeUndefined();
     expect(service.state()).toEqual({ status: 'failed', message: 'unreachable' });
+  });
+
+  const FRENCH = { kind: 'converted', system: 'french', low: '5b', high: '5c' };
+
+  it('copies each result and frees the object', async () => {
+    const free = vi.fn();
+    const service = createService(async () => fakeBetaCore(free));
+    await service.load();
+    expect(service.showGrade('yds', '5.9', 'french', null)).toEqual(FRENCH);
+    expect(service.showGrade('yds', '3rd', 'french', null)).toEqual({ kind: 'named' });
+    expect(service.showGrade('yds', '5.9', null, null)).toEqual({ kind: 'recorded' });
+    expect(free).toHaveBeenCalledTimes(3);
+    expect(service.convertLength('30', 'ft')).toBe(98);
+    expect(service.convertLength('30', 'm')).toBeNull();
+    expect(free).toHaveBeenCalledTimes(5);
+  });
+
+  it('does not convert a length that beta-core can not read', async () => {
+    const service = createService(async () => ({ ...fakeApi, readLength: () => undefined }));
+    await service.load();
+    expect(service.convertLength('zero', 'ft')).toBeNull();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('names the system of a grade if the package is not loaded', () => {
+    const service = createService(async () => fakeApi);
+    expect(service.showGrade('yds', '5.9', 'french', null)).toEqual({ kind: 'named' });
+    expect(service.showGrade('yds', '5.9', null, 'font')).toEqual({ kind: 'named' });
+    expect(service.showGrade('yds', '5.9', null, null)).toEqual({ kind: 'recorded' });
+    expect(service.convertLength('30', 'ft')).toBeNull();
+  });
+
+  it('does the same if a call throws, and frees what it can', async () => {
+    const free = vi.fn();
+    const fail = () => {
+      throw new Error('unreachable');
+    };
+    const showGrade = vi.fn<BetaCoreApi['showGrade']>().mockImplementation(fail);
+    const service = createService(async () => ({
+      ...fakeApi,
+      showGrade,
+      readLength: () => ({ convertTo: fail, free }),
+    }));
+    await service.load();
+    expect(service.showGrade('yds', '5.9', 'french', null)).toEqual({ kind: 'named' });
+    expect(service.showGrade('yds', '5.9', null, null)).toEqual({ kind: 'recorded' });
+    expect(free).not.toHaveBeenCalled();
+    expect(service.convertLength('30', 'ft')).toBeNull();
+    expect(free).toHaveBeenCalledOnce();
+    expect(console.error).toHaveBeenCalledTimes(3);
   });
 });

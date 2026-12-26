@@ -15,7 +15,7 @@
   <ul>
     @for (grade of climb.grades; track $index) {
       <li>
-        <span class="value">{{ grade.text }}</span>,
+        <span class="value"><app-grade-text [grade]="grade" /></span>,
         <span class="small muted">{{ sourceNames(grade.sources) }}</span>
       </li>
     } @empty {
@@ -61,7 +61,16 @@
         @for (pitch of list.pitches; track pitch.number) {
           <li class="pitch">
             <h3>Pitch {{ pitch.number }}</h3>
-            <p>{{ pitch.grades || 'No grade' }}</p>
+            <p>
+              @for (grade of pitch.grades; track $index) {
+                <app-grade-text [grade]="grade" />
+                @if (!$last) {
+                  <span>, </span>
+                }
+              } @empty {
+                No grade
+              }
+            </p>
             <p>
               Length: <span class="value">{{ pitch.length.text }}</span>
               @if (pitch.length.isUnconfirmed) {
