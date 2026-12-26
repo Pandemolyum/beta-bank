@@ -16,9 +16,9 @@ import { GRADE_SYSTEMS, label } from './labels';
     @let shown = this.shown();
     @if (shown.kind !== 'converted' || !isShort()) {
       <span>{{ grade.text }}</span>
-    }
-    @if (shown.kind === 'named' || (shown.kind === 'converted' && !isShort())) {
-      &ngsp;<span class="system">{{ systemName(grade.system) }}</span>
+      @if (shown.kind !== 'recorded') {
+        &ngsp;<span class="system small muted">{{ systemName(grade.system) }}</span>
+      }
     }
     @if (shown.kind === 'converted') {
       @if (!isShort()) {
@@ -30,7 +30,7 @@ import { GRADE_SYSTEMS, label } from './labels';
         ><span class="visually-hidden">to</span>&ngsp;
       }
       <span>{{ shown.high }}{{ grade.uncertain ? '?' : '' }}</span
-      >&ngsp;<span [class]="isShort() ? 'visually-hidden' : 'system'">{{
+      >&ngsp;<span [class]="isShort() ? 'visually-hidden' : 'system small muted'">{{
         systemName(shown.system)
       }}</span>
     }
@@ -38,8 +38,6 @@ import { GRADE_SYSTEMS, label } from './labels';
   styles: `
     /* So that "V3 V scale" does not read as one text. */
     .system {
-      color: var(--color-muted);
-      font-size: var(--font-small);
       font-weight: 400;
     }
   `,

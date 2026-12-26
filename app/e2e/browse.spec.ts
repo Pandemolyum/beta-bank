@@ -1,12 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { ANSWERS, climb, crag, heading, rowLink, serve } from './server';
-
-const WAY = ['Long Wall', 'Made-up Wall', 'Long'];
+import { ANSWERS, WAY, climb, crag, heading, rowLink, serve, start, tooLow, walk } from './server';
 
 test('a climber walks from the start to a climb', async ({ page }) => {
   await serve(page);
-  await page.goto('/');
-  await expect(heading(page)).toHaveText('Red River Gorge');
+  await start(page);
   const above = ['USA', 'Kentucky'];
   let last = 'Red River Gorge';
   for (const name of WAY) {
@@ -46,10 +43,8 @@ test('going back leads to the old position in a long list', async ({ page }) => 
   const path = `/v1/areas/${crag.area.id}`;
   const answers = new Map(ANSWERS).set(path, { ...crag, area: { ...crag.area, routes } });
   const asked = await serve(page, answers);
-  await page.goto('/');
-  await rowLink(page, 'Long Wall').click();
-  await rowLink(page, 'Made-up Wall').click();
-  await expect(heading(page)).toHaveText('Made-up Wall');
+  await start(page);
+  await walk(page, WAY.slice(0, 2));
   const position = () => page.evaluate(() => Math.round(window.scrollY));
   // A new page starts at the top.
   expect(await position()).toBe(0);
@@ -78,9 +73,8 @@ test('a long grade leaves space for the name and the warnings', async ({ page })
   const area = { ...crag.area, routes: [{ ...first, grade }] };
   const path = `/v1/areas/${crag.area.id}`;
   await serve(page, new Map(ANSWERS).set(path, { ...crag, area }));
-  await page.goto('/');
-  await rowLink(page, 'Long Wall').click();
-  await rowLink(page, 'Made-up Wall').click();
+  await start(page);
+  await walk(page, WAY.slice(0, 2));
   const row = rowLink(page, String(first.name));
   const nameBox = await row.locator('.row-text').boundingBox();
   expect(nameBox?.width).toBeGreaterThan(100);
@@ -97,8 +91,7 @@ test('trying again works after the server has started', async ({ page }) => {
 
 test('the keyboard is enough to reach a climb', async ({ page }) => {
   await serve(page);
-  await page.goto('/');
-  await expect(heading(page)).toHaveText('Red River Gorge');
+  await start(page);
   for (const name of WAY) {
     await expect(heading(page)).toBeFocused();
     const link = rowLink(page, name);
@@ -124,14 +117,10 @@ test('the pages work without beta-core', async ({ page }) => {
 
 test('every link and button is at least 44 pixels high', async ({ page }) => {
   await serve(page);
-  await page.goto('/');
-  for (const name of ['', ...WAY]) {
-    if (name) await rowLink(page, name).click();
-    await expect(heading(page)).toHaveText(name || 'Red River Gorge');
-    const targets = page.locator('a, button');
-    const heights = await targets.evaluateAll((all) =>
-      all.map((element) => [element.textContent, element.getBoundingClientRect().height] as const),
-    );
-    expect(heights.filter(([, height]) => height < 44)).toEqual([]);
+  await start(page);
+  expect(await tooLow(page)).toEqual([]);
+  for (const name of WAY) {
+    await walk(page, [name]);
+    expect(await tooLow(page)).toEqual([]);
   }
 });

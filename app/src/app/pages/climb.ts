@@ -164,7 +164,7 @@ function lengths(records: readonly ClimbRecord[], convert: Convert): Value[] {
     const converted = convert(`${record.longest_pitch} m`);
     // It can come from feet.
     const metres = Math.round(record.longest_pitch * 10) / 10;
-    const text = `Longest pitch: ${converted ? convertedText(converted) : `${metres} m`}`;
+    const text = `Longest pitch: ${convertedText(converted ?? { value: metres, unit: 'm' })}`;
     // The server calculated it, so there is no text of a source to quote.
     const notes = converted ? ['Calculated from the pitches below.'] : [];
     return [{ text, isUnconfirmed: true, notes, sources: sourceNames([record.source]) }];

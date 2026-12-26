@@ -22,37 +22,43 @@ async function render(grade: Grade, isShort: boolean, choices: Partial<Choices>)
 }
 
 describe('GradeText', () => {
-  // The table of docs/designs/phase-1e-grade-system-and-units.md.
+  // The table of docs/designs/phase-1e-grade-system-and-units.md, each text also in words.
   it.each([
-    ['yds', '5.9', '≈ 5b – 5c', '5.9 YDS ≈ 5b – 5c French'],
-    ['yds', '5.12a', '≈ 7a+', '5.12a YDS ≈ 7a+ French'],
-    ['yds', '5.9?', '≈ 5b – 5c?', '5.9? YDS ≈ 5b – 5c? French'],
-    ['hueco', 'V3', '≈ 5C+ – 6A+', 'V3 V scale ≈ 5C+ – 6A+ Font'],
-    ['french', '7a+', '7a+', '7a+'],
-    ['yds', '3rd', '3rd YDS', '3rd YDS'],
-    ['saxon', 'VI', 'VI saxon', 'VI saxon'],
-  ])('shows %s %s with French and Font', async (system, text, short, complete) => {
+    {
+      recorded: ['yds', '5.9'],
+      short: ['≈ 5b – 5c', 'about 5b to 5c French'],
+      complete: ['5.9 YDS ≈ 5b – 5c French', '5.9 YDS about 5b to 5c French'],
+    },
+    {
+      recorded: ['yds', '5.12a'],
+      short: ['≈ 7a+', 'about 7a+ French'],
+      complete: ['5.12a YDS ≈ 7a+ French', '5.12a YDS about 7a+ French'],
+    },
+    {
+      recorded: ['yds', '5.9?'],
+      short: ['≈ 5b – 5c?', 'about 5b to 5c? French'],
+      complete: ['5.9? YDS ≈ 5b – 5c? French', '5.9? YDS about 5b to 5c? French'],
+    },
+    {
+      recorded: ['hueco', 'V3'],
+      short: ['≈ 5C+ – 6A+', 'about 5C+ to 6A+ Font'],
+      complete: ['V3 V scale ≈ 5C+ – 6A+ Font', 'V3 V scale about 5C+ to 6A+ Font'],
+    },
+    { recorded: ['french', '7a+'], short: ['7a+', '7a+'], complete: ['7a+', '7a+'] },
+    { recorded: ['yds', '3rd'], short: ['3rd YDS', '3rd YDS'], complete: ['3rd YDS', '3rd YDS'] },
+    {
+      recorded: ['saxon', 'VI'],
+      short: ['VI saxon', 'VI saxon'],
+      complete: ['VI saxon', 'VI saxon'],
+    },
+  ])('shows $recorded with French and Font', async ({ recorded, short, complete }) => {
+    const [system, text] = recorded;
     const fixture = await render(grade(system, text), true, FRENCH_AND_FONT);
-    expect(visibleText(fixture.nativeElement)).toBe(short);
+    const texts = () => [visibleText(fixture.nativeElement), spokenText(fixture.nativeElement)];
+    expect(texts()).toEqual(short);
     fixture.componentRef.setInput('isShort', false);
     await fixture.whenStable();
-    expect(visibleText(fixture.nativeElement)).toBe(complete);
-  });
-
-  it.each([
-    ['yds', '5.9', 'about 5b to 5c French', '5.9 YDS about 5b to 5c French'],
-    ['yds', '5.12a', 'about 7a+ French', '5.12a YDS about 7a+ French'],
-    ['yds', '5.9?', 'about 5b to 5c? French', '5.9? YDS about 5b to 5c? French'],
-    ['hueco', 'V3', 'about 5C+ to 6A+ Font', 'V3 V scale about 5C+ to 6A+ Font'],
-    ['french', '7a+', '7a+', '7a+'],
-    ['yds', '3rd', '3rd YDS', '3rd YDS'],
-    ['saxon', 'VI', 'VI saxon', 'VI saxon'],
-  ])('has words for %s %s for a screen reader', async (system, text, short, complete) => {
-    const fixture = await render(grade(system, text), true, FRENCH_AND_FONT);
-    expect(spokenText(fixture.nativeElement)).toBe(short);
-    fixture.componentRef.setInput('isShort', false);
-    await fixture.whenStable();
-    expect(spokenText(fixture.nativeElement)).toBe(complete);
+    expect(texts()).toEqual(complete);
   });
 
   it.each([true, false])('names the system if only the other kind was chosen', async (isShort) => {

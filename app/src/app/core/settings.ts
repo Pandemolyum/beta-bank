@@ -1,11 +1,18 @@
 import { InjectionToken, Service, Signal, computed, inject, signal } from '@angular/core';
 import { Preferences, PreferencesPlugin } from '@capacitor/preferences';
 
-/** What a climber wants to see. `null` means as recorded. The names are those of `beta-core`. */
+/** What a climber can choose, in the order of the settings page. The names are those of `beta-core`. */
+export const VALUES = {
+  routeGrades: ['yds', 'french', 'uiaa'],
+  boulderGrades: ['hueco', 'font'],
+  lengthUnit: ['m', 'ft'],
+} as const;
+
+/** What a climber wants to see. `null` means as recorded. */
 export interface Choices {
-  readonly routeGrades: 'yds' | 'french' | 'uiaa' | null;
-  readonly boulderGrades: 'hueco' | 'font' | null;
-  readonly lengthUnit: 'm' | 'ft' | null;
+  readonly routeGrades: (typeof VALUES.routeGrades)[number] | null;
+  readonly boulderGrades: (typeof VALUES.boulderGrades)[number] | null;
+  readonly lengthUnit: (typeof VALUES.lengthUnit)[number] | null;
 }
 
 const DEFAULTS: Choices = { routeGrades: null, boulderGrades: null, lengthUnit: null };
@@ -78,9 +85,9 @@ export class Settings {
 
   private async readAll(): Promise<Choices> {
     const [routeGrades, boulderGrades, lengthUnit] = await Promise.all([
-      this.read('routeGrades', ['yds', 'french', 'uiaa']),
-      this.read('boulderGrades', ['hueco', 'font']),
-      this.read('lengthUnit', ['m', 'ft']),
+      this.read('routeGrades', VALUES.routeGrades),
+      this.read('boulderGrades', VALUES.boulderGrades),
+      this.read('lengthUnit', VALUES.lengthUnit),
     ]);
     return { routeGrades, boulderGrades, lengthUnit };
   }

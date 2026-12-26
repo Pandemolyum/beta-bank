@@ -9,9 +9,9 @@
 @for (group of groups; track group.name) {
   <fieldset>
     <legend>{{ group.title }}</legend>
-    <div class="options">
+    <div class="rows">
       @for (option of group.options; track option.text) {
-        <label>
+        <label class="row">
           <input
             type="radio"
             [name]="group.name"

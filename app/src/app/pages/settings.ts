@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { BetaCore } from '../core/beta-core';
-import { Choices, Settings } from '../core/settings';
+import { Choices, Settings, VALUES } from '../core/settings';
 import { GRADE_SYSTEMS, label } from '../shared/labels';
 import { PageHeading } from '../shared/page-heading';
 
@@ -8,16 +8,6 @@ interface Option<Value> {
   readonly value: Value;
   readonly text: string;
   readonly hint?: string;
-}
-
-/** Radio buttons for one choice. The first option is the default. */
-interface Group {
-  readonly name: string;
-  readonly title: string;
-  readonly options: readonly (Omit<Option<unknown>, 'value'> & {
-    readonly isChosen: () => boolean;
-    readonly choose: () => void;
-  })[];
 }
 
 @Component({
@@ -33,14 +23,14 @@ export class SettingsPage {
   protected readonly isSaved = this.settings.isSaved;
   protected readonly canConvert = computed(() => this.core.state().status === 'ready');
 
-  protected readonly groups: readonly Group[] = [
+  protected readonly groups = [
     this.group('routeGrades', 'Grades of routes', [
       { value: null, text: 'As recorded' },
-      ...(['yds', 'french', 'uiaa'] as const).map(gradeSystem),
+      ...VALUES.routeGrades.map(gradeSystem),
     ]),
     this.group('boulderGrades', 'Grades of boulders', [
       { value: null, text: 'As recorded' },
-      ...(['hueco', 'font'] as const).map(gradeSystem),
+      ...VALUES.boulderGrades.map(gradeSystem),
     ]),
     this.group('lengthUnit', 'Lengths', [
       { value: null, text: 'As recorded', hint: 'In metres if the source gives no unit' },
@@ -49,11 +39,12 @@ export class SettingsPage {
     ]),
   ];
 
+  /** Radio buttons for one choice. The first option is the default. */
   private group<Name extends keyof Choices>(
     name: Name,
     title: string,
     options: readonly Option<Choices[Name]>[],
-  ): Group {
+  ) {
     return {
       name,
       title,

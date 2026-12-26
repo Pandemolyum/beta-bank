@@ -1,6 +1,6 @@
 import { Locator, Page, expect, test } from '@playwright/test';
 import type { AreaAnswer } from '../src/app/core/api-types';
-import { ANSWERS, climb, crag, heading, rowLink, serve } from './server';
+import { ANSWERS, WAY, climb, crag, heading, rowLink, serve, start, tooLow, walk } from './server';
 
 /** Each test starts at "/", because the test server has no page at "/settings". */
 async function openSettings(page: Page): Promise<void> {
@@ -11,18 +11,6 @@ async function openSettings(page: Page): Promise<void> {
 /** The name of a radio button can go on with a hint. */
 const option = (page: Page, group: string, name: string) =>
   page.getByRole('group', { name: group }).getByRole('radio', { name: new RegExp(`^${name}`) });
-
-async function start(page: Page): Promise<void> {
-  await page.goto('/');
-  await expect(heading(page)).toHaveText('Red River Gorge');
-}
-
-async function walk(page: Page, names: string[]): Promise<void> {
-  for (const name of names) {
-    await rowLink(page, name).click();
-    await expect(heading(page)).toHaveText(name);
-  }
-}
 
 /** The text on the screen, without the words for screen readers. */
 function visible(locator: Locator): Promise<string[]> {
@@ -66,7 +54,7 @@ test('chosen systems apply to the lists and the climbs, also after the app start
   await page.goBack();
   await expect(heading(page)).toHaveText('Red River Gorge');
 
-  await walk(page, ['Long Wall', 'Made-up Wall']);
+  await walk(page, WAY.slice(0, 2));
   expect(await grade(page, 'Left')).toEqual(['≈ 5b – 5c']);
   expect(await grade(page, 'Right')).toEqual(['≈ 5c – 6a']);
   expect(await grade(page, 'With a Point')).toEqual(['≈ 4a – 4b +']);
@@ -77,14 +65,14 @@ test('chosen systems apply to the lists and the climbs, also after the app start
   await expectConvertedClimb(page);
 
   await start(page);
-  await walk(page, ['Long Wall', 'Made-up Wall', 'Long']);
+  await walk(page, WAY);
   await expectConvertedClimb(page);
 });
 
 test('going back from the settings shows the same climb with the new choice', async ({ page }) => {
   const asked = await serve(page);
   await start(page);
-  await walk(page, ['Long Wall', 'Made-up Wall', 'Long']);
+  await walk(page, WAY);
   expect(await grades(page)).toEqual(['5.9, OpenStreetMap', '5.7, OpenBeta']);
   await openSettings(page);
   await option(page, 'Grades of routes', 'UIAA').check();
@@ -101,7 +89,7 @@ test('without beta-core, each grade has the name of its system', async ({ page }
   await option(page, 'Grades of routes', 'French').check();
   await page.route('**/*.wasm', (route) => route.abort());
   await start(page);
-  await walk(page, ['Long Wall', 'Made-up Wall']);
+  await walk(page, WAY.slice(0, 2));
   expect(await grade(page, 'Left')).toEqual(['5.9 YDS']);
   await expect(page.locator('.converted')).toHaveCount(0);
   await openSettings(page);
@@ -120,7 +108,7 @@ test('a long range fits next to the name on a narrow screen', async ({ page }) =
   await openSettings(page);
   await option(page, 'Grades of routes', 'UIAA').check();
   await page.goBack();
-  await walk(page, ['Long Wall', 'Made-up Wall']);
+  await walk(page, WAY.slice(0, 2));
 
   const row = rowLink(page, String(first.name));
   expect(await visible(row.locator('.grade'))).toEqual(['≈ 7+/8- – 8-']);
@@ -166,19 +154,11 @@ test('the keyboard is enough to change the settings', async ({ page }) => {
 test('every link, button and label is at least 44 pixels high', async ({ page }) => {
   await serve(page);
   await start(page);
-  const tooLow = () =>
-    page
-      .locator('a, button, label')
-      .evaluateAll((all) =>
-        all
-          .map((element) => [element.textContent, element.getBoundingClientRect().height] as const)
-          .filter(([, height]) => height < 44),
-      );
   await openSettings(page);
-  expect(await tooLow()).toEqual([]);
+  expect(await tooLow(page)).toEqual([]);
   await option(page, 'Grades of routes', 'French').check();
   await page.goBack();
-  await walk(page, ['Long Wall', 'Made-up Wall']);
+  await walk(page, WAY.slice(0, 2));
   await expect(page.locator('.converted')).toBeVisible();
-  expect(await tooLow()).toEqual([]);
+  expect(await tooLow(page)).toEqual([]);
 });

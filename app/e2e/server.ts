@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 import type { AreaAnswer, AreasAnswer, ClimbAnswer } from '../src/app/core/api-types';
 
 function load<T>(name: string): T {
@@ -39,3 +39,30 @@ export async function serve(page: Page, answers = ANSWERS): Promise<string[]> {
 export const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 export const rowLink = (page: Page, name: string) =>
   page.locator('a.row').filter({ has: page.getByText(name, { exact: true }) });
+
+/** From the start area down to a climb. */
+export const WAY = ['Long Wall', 'Made-up Wall', 'Long'];
+
+export async function start(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(heading(page)).toHaveText('Red River Gorge');
+}
+
+/** Taps these entries, one after the other. */
+export async function walk(page: Page, names: string[]): Promise<void> {
+  for (const name of names) {
+    await rowLink(page, name).click();
+    await expect(heading(page)).toHaveText(name);
+  }
+}
+
+/** Everything to tap that is less than 44 pixels high, with its height. */
+export function tooLow(page: Page) {
+  return page
+    .locator('a, button, label')
+    .evaluateAll((all) =>
+      all
+        .map((element) => [element.textContent, element.getBoundingClientRect().height] as const)
+        .filter(([, height]) => height < 44),
+    );
+}
