@@ -1,0 +1,67 @@
+.notice {
+  margin-top: var(--space);
+  padding: 0.75rem var(--space);
+  border: 1px solid var(--color-text);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+// Always in view, also if the choice that failed is at the top of a small screen.
+.not-saved {
+  position: sticky;
+  bottom: var(--space-small);
+}
+
+fieldset {
+  min-width: 0;
+  margin: var(--space-large) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+// Looks like an h2.
+legend {
+  margin-bottom: var(--space-small);
+  padding: 0;
+  font-size: var(--font-large);
+  font-weight: 700;
+}
+
+.options {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--touch-height);
+  padding: var(--space-small) var(--space);
+  cursor: pointer;
+
+  & + & {
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--color-link);
+}
+
+.hint {
+  display: block;
+}
+
+.about {
+  margin-top: var(--space);
+
+  & + & {
+    margin-top: var(--space-small);
+  }
+}

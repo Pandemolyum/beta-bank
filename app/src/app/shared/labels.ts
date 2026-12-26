@@ -16,6 +16,15 @@ export const STYLES: Labels = new Map([
   ['snow', 'Snow'],
 ]);
 
+/** The systems that `beta-core` can read. A grade in any other one has its own name. */
+export const GRADE_SYSTEMS: Labels = new Map([
+  ['yds', 'YDS'],
+  ['hueco', 'V scale'],
+  ['french', 'French'],
+  ['font', 'Font'],
+  ['uiaa', 'UIAA'],
+]);
+
 export const ANCHOR_KINDS: Labels = new Map([
   ['bolted', 'Bolted'],
   ['sling', 'Sling'],

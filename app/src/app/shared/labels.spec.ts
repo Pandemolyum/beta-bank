@@ -1,5 +1,6 @@
 import {
   ANCHOR_KINDS,
+  GRADE_SYSTEMS,
   HAZARDS,
   PLACES,
   SAFETY,
@@ -19,6 +20,7 @@ describe('labels', () => {
   // misspelled text would compile.
   it.each([
     ['styles', STYLES, 'sport trad boulder top_rope alpine ice mixed aid deep_water snow'],
+    ['grade systems', GRADE_SYSTEMS, 'yds hueco french font uiaa'],
     ['anchors', ANCHOR_KINDS, 'bolted sling tree trad_gear missing other'],
     ['places', PLACES, 'start top centre its_area'],
     ['sources', SOURCES, 'osm openbeta'],

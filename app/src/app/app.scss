@@ -5,15 +5,14 @@
 }
 
 header {
-  padding: 0 var(--space);
+  display: flex;
+  justify-content: space-between;
+  // The header is as wide as the window, but its text starts and ends where that of the page does.
+  padding: 0 calc(var(--space) + max(0px, (100vw - var(--page-width)) / 2));
   background: var(--color-link);
 
   a {
-    // The header is as wide as the window, but its text starts where the page starts.
-    margin-left: max(0px, (100vw - var(--page-width)) / 2);
     color: var(--color-surface);
-    font-size: var(--font-large);
-    font-weight: 700;
     text-decoration: none;
 
     &:focus-visible {
@@ -21,6 +20,11 @@ header {
       outline-offset: -3px;
     }
   }
+}
+
+.name {
+  font-size: var(--font-large);
+  font-weight: 700;
 }
 
 main,
