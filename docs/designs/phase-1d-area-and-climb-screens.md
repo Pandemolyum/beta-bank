@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-25
-*   **Last updated:** 2026-12-25
+*   **Last updated:** 2026-12-26
 
 --------------------------------------------------------------------------------
 
@@ -187,6 +187,8 @@ From top to bottom:
 | "May be closed" | A name says "closed" |
 | "Hazard" | The climb or one of its pitches has a hazard tag |
 
+**Changed on 2026-12-26:** if the climber chose a grade system, lists show the converted grade, and a line above them says so ([Phase 1e](phase-1e-grade-system-and-units.md#which-grade-is-shown)).
+
 ### The climb page
 
 1.  **The path and the name,** as on the area page.
@@ -225,6 +227,8 @@ Each known length has a small red danger icon and the text **"Not confirmed"**, 
 | `metres: null` | "Unknown", with the text of the source and without the icon. A length of 0 is one of these, and the page never shows "0 m". |
 | `longest_pitch` | "Longest pitch: 30 m", also "Not confirmed" |
 
+**Changed on 2026-12-26:** if the climber chose metres or feet, lengths are converted, and the page quotes the source ([Phase 1e](phase-1e-grade-system-and-units.md#which-length-is-shown)).
+
 The page never calls a length the length of the rope ([why](../research/confirming-lengths-and-anchors.md#lengths-that-nobody-can-interpret)).
 
 ### Anchor
@@ -251,6 +255,8 @@ A missing or unstable anchor is also a hazard tag, so it is in the warnings at t
 | Hazards | Every tag `climbing:hazard:<kind>`, unless its value is `no`. They are read for climbs, their pitches and tops, and areas. The two tags about anchors are also hazards, and still describe the [anchor](phase-0b-data-types-grades-topo.md#fields). |
 
 **A hazard whose kind is unknown** is shown with its own name, such as "falling ice" for `climbing:hazard:falling_ice`. If the value is not `yes`, it follows in brackets, as the source wrote it: "Long runout (8)".
+
+**Changed on 2026-12-26:** the server still applies all of these rules. Only the conversion of grades and lengths for display happens in the app, with the WASM package ([Phase 1e](phase-1e-grade-system-and-units.md#which-grade-is-shown)).
 
 ### The start area
 

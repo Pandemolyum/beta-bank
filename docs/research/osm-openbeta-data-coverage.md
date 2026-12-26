@@ -1,7 +1,7 @@
 # What OSM and OpenBeta Contain
 
-*   **Last updated:** 2026-12-25
-*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
+*   **Last updated:** 2026-12-26
+*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), [Phase 1e design](../designs/phase-1e-grade-system-and-units.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
 
@@ -146,6 +146,7 @@ Measured on 2026-12-14 with other rules. The numbers above replace these.
 *   Of 3,042 lengths without a unit, on routes not marked as multi-pitch, 47 are over 50 m and some reach 150 m. They may be feet or the total of several pitches.
 *   484 North American routes are known to be multi-pitch. Only 136 of them have a length.
 *   Worldwide there are 17,373 values: 16,493 of `climbing:length` and 880 of `climbing:length:max`. None is a range.
+*   Red River Gorge has 1,422 lengths, all without a unit (measured on 2026-12-26). One is `0.0`. Of the others, 76 are not whole metres, and each of these is a multiple of 5 feet, such as `18.29` for 60 ft. Their mappers probably converted from feet, which supports the assumption of metres for these 76. It says nothing about the other 1,345.
 
 ## Grades
 
@@ -159,6 +160,16 @@ Measured on 2026-12-14 with other rules. The numbers above replace these.
 *   76,188 OpenBeta climbs have a V grade in the `yds` field.
 *   Published grade tables mostly agree from about 5.12a up, and differ below that.
 *   OsmAPP's table is GPL-3.0 and cannot go into this MIT project. OpenBeta's [sandbag](https://github.com/OpenBeta/sandbag) table is MIT.
+
+**Converting the grades that lists show,** in Red River Gorge, measured on 2026-12-26 with the finished [rules](../designs/phase-1e-grade-system-and-units.md#which-grade-is-shown). 3,277 of the 3,318 climbs have a grade: 3,177 YDS, 99 on the V scale and one UIAA.
+
+| To | Climbs that can be converted | Become a range |
+|---|---|---|
+| French | 3,173 | 2,041 (64%) |
+| UIAA | 3,172 | 1,923 (61%) |
+| Font | 99 | 96 (97%) |
+
+With French and Font, only the 5 climbs with `3rd` or `4th` are not converted.
 
 ## Anchors
 
@@ -263,6 +274,16 @@ A second run gave medians of 27, 65 and 19 ms. All of them meet the goal of 200 
 *   **The cause is only partly known.** With the hash functions of the password check optimized, the median fell from 164 to 125 ms.
 *   **Memory of the server** (debug build): 9.0 to 9.3 MB after the start, 9.5 to 10.0 MB after 100 requests for the area with 61 climbs, and 10.4 MB after a request for each of the 4,678 IDs.
 *   **Storage:** `tree_link` has 3,622 rows and takes 1.0 MB after two imports, with its indexes. The whole database still takes 25 MB.
+
+### The app
+
+| What | Measured |
+|---|---|
+| The `.wasm` file before and after [Phase 1e](../designs/phase-1e-grade-system-and-units.md) | 64,982 and 68,166 bytes |
+| Converting all grades of "Long Wall" in the app, on a Pixel 9 Pro with WebView 159 | 1.9 to 4.3 ms in 6 tries, through the remote debugger. 60 of the 61 climbs have a grade. |
+| The same in a new instance of the package, without the rest of the page | 9.5 to 10.6 ms the first time in 4 tries, and 0.4 to 0.6 ms later (medians) |
+
+All of them meet the goal of 16 ms.
 
 ## What other apps do
 

@@ -62,7 +62,7 @@ impl GradeReading {
 pub struct GradeDisplay(ShownGrade);
 
 /// `routes` and `boulders` are the chosen systems, or `undefined` if nothing was
-/// chosen. Never fails: an unreadable grade is named.
+/// chosen. Never fails: a grade that can't be converted is named, or stays as recorded.
 // `Option<&str>` can't cross the boundary.
 #[wasm_bindgen(js_name=showGrade)]
 pub fn show_grade(

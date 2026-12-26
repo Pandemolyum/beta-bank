@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, and the rules that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports Red River Gorge from OSM and OpenBeta into PostGIS. `beta-server` answers read-only requests for areas and climbs. The app shows them, from the start area down to a climb. It works online only and needs the server.
+Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, and the rules that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports Red River Gorge from OSM and OpenBeta into PostGIS. `beta-server` answers read-only requests for areas and climbs. The app shows them, from the start area down to a climb, and converts grades and lengths to what the climber chose in the settings. It works online only and needs the server.
 
 - [`README.md`](README.md): tools to install, all commands, and the manual Android check.
 - [`docs/FEATURES.md`](docs/FEATURES.md): the spec (vision, data sources and licensing, features by tier, architecture, data model, open questions). Read it before design decisions.

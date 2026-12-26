@@ -10,6 +10,12 @@
 
 .converted {
   margin-top: var(--space);
+
+  // On a line of its own, because its height would push the lines of the text apart.
+  .touch-link {
+    display: flex;
+    width: fit-content;
+  }
 }
 
 .grade {

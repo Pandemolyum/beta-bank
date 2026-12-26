@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-14
-*   **Last updated:** 2026-12-25
+*   **Last updated:** 2026-12-26
 
 --------------------------------------------------------------------------------
 
@@ -277,10 +277,12 @@ Reading a grade means finding its rows in the table. The result is the first and
 ### Reading lengths
 
 ```text
-Length   text, metres?, unit_stated, covers (whole route | not stated)
+Length   text, metres?, unit?, covers (whole route | not stated)
 ```
 
-*   A number alone is read as metres, following the [OSM wiki](https://wiki.openstreetmap.org/wiki/Climbing), and `unit_stated` is false. `m`, `ft` and `'` set it to true.
+**Changed on 2026-12-26:** `unit` (metres or feet) replaces the flag `unit_stated`, because [Phase 1e](phase-1e-grade-system-and-units.md#rules-for-grades-and-lengths) must know which unit the source used. The [API](phase-1c-read-api.md#the-json-format) and the expected results keep `unit_stated`.
+
+*   A number alone is read as metres, following the [OSM wiki](https://wiki.openstreetmap.org/wiki/Climbing), and `unit` is empty. `m`, `ft` and `'` set it.
 *   `0`, and text such as `10 m 1 exp`, are unreadable.
 *   `covers` is "whole route" if OSM says that the route has one pitch, or if all separately mapped pitches have a readable length and their sum differs from the route's length by less than 1 m. The second case does not apply if a pitch [could be missing](#fields). In every other case it is "not stated". The OSM wiki says that a route without `climbing:pitches` has one pitch. We ignore this on purpose, because few routes state the number, and a wrong "whole route" is dangerous.
 
@@ -583,7 +585,7 @@ impl Grade {
 
 // length.rs
 pub enum Covers { WholeRoute, NotStated }
-pub struct Length { pub text: String, pub metres: Option<f64>, pub unit_stated: bool, pub covers: Covers }
+pub struct Length { pub text: String, pub metres: Option<f64>, pub unit: Option<Unit>, pub covers: Covers }
 impl Length {
     pub fn read(text: &str, covers: Covers) -> Length;
 }
@@ -871,7 +873,7 @@ Each file in `fixtures/expected/` is a list of entries such as these:
   "convert": { "yds": ["5.9", "5.9"], "french": ["5b", "5c"], "font": null } }
 { "system": "yds", "text": "4th", "unreadable": true }
 
-{ "text": "50 ft", "metres": 15.24, "unit_stated": true }
+{ "text": "50 ft", "metres": 15.24, "unit_stated": true, "convert": { "m": 15.2, "ft": null } }
 { "text": "inf", "unreadable": true }
 
 { "text": "0.1,0.2B:|0.3,0.4",
