@@ -20,6 +20,8 @@ use crate::object::{columns, load_members, openbeta_object, osm_element, what_te
 pub struct Loaded<T> {
     pub item: T,
     pub missing_since: BTreeMap<Source, String>,
+    /// When each OSM object was last edited. UTC, in the same form.
+    pub edited_at: BTreeMap<Source, String>,
 }
 
 /// The ID that counts, or `None` if there is no such climb or area.
@@ -111,6 +113,8 @@ struct Stored<T> {
     object: T,
     synced_at: String,
     missing_since: Option<String>,
+    /// `None` for OpenBeta, which does not say it.
+    edited_at: Option<String>,
 }
 
 /// The objects of one ID.
@@ -142,9 +146,14 @@ async fn load<R, T>(
         let (objects, missing_since) = objects_of(links, what, &osm, &lines, &openbeta);
         let records: Vec<R> = objects.iter().filter_map(&read).collect();
         if !records.is_empty() {
+            let edited_at = links.osm.iter().filter_map(|id| {
+                let stored = osm.get(id)?;
+                Some((osm_source(stored), stored.edited_at.clone()?))
+            });
             loaded.push(Loaded {
                 item: make(id.to_string(), records),
                 missing_since,
+                edited_at: edited_at.collect(),
             });
         }
     }
@@ -277,7 +286,9 @@ async fn load_osm(
                 to_char(synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
                     AS synced_at,
                 to_char(missing_since AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                    AS missing_since
+                    AS missing_since,
+                to_char(edited_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                    AS edited_at
          FROM osm_object JOIN unnest($1::text[], $2::bigint[]) AS a (kind, osm_id)
          USING (kind, osm_id)",
     )
@@ -286,21 +297,23 @@ async fn load_osm(
     .fetch_all(&mut *db)
     .await?;
     let mut elements = BTreeMap::new();
-    let mut times: BTreeMap<OsmId, (String, Option<String>)> = BTreeMap::new();
+    let mut times: BTreeMap<OsmId, (String, Option<String>, String)> = BTreeMap::new();
     for row in &rows {
         let element = osm_element(row)?;
-        let synced_at = row.try_get("synced_at")?;
-        times.insert(element.id(), (synced_at, row.try_get("missing_since")?));
+        let missing_since = row.try_get("missing_since")?;
+        let (synced_at, edited_at) = (row.try_get("synced_at")?, row.try_get("edited_at")?);
+        times.insert(element.id(), (synced_at, missing_since, edited_at));
         elements.insert(element.id(), element);
     }
     load_members(db, &mut elements).await?;
     let stored = elements.into_iter().zip(times.into_values());
     Ok(stored
-        .map(|((id, object), (synced_at, missing_since))| {
+        .map(|((id, object), (synced_at, missing_since, edited_at))| {
             let stored = Stored {
                 object,
                 synced_at,
                 missing_since,
+                edited_at: Some(edited_at),
             };
             (id, stored)
         })
@@ -366,6 +379,7 @@ async fn load_openbeta(
             object: openbeta_object(row)?,
             synced_at: row.try_get("synced_at")?,
             missing_since: row.try_get("missing_since")?,
+            edited_at: None,
         };
         Ok(((kind, stored.object.uuid.clone()), stored))
     });

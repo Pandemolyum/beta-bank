@@ -1,6 +1,6 @@
 # Beta Bank — Plan Overview
 
-> Status: draft · Last updated: 2026-12-26
+> Status: draft · Last updated: 2026-12-27
 
 This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
@@ -13,7 +13,7 @@ Each step builds on the ones before it, and every step leaves you with something
 3. **[B5](../FEATURES.md#31-browse-and-discover): Grade parsing and conversion** in `beta-core` ([design](phase-0b-data-types-grades-topo.md#reading-grades)). Almost everything else needs it. Uses the tables from OpenBeta's sandbag library (MIT), not our own. Start with YDS and Hueco (V-scale), then French, Font and UIAA. British grades show as text only for now.
 4. **[T7](../FEATURES.md#33-topos-and-drawing-on-the-phone) (codec only): `wikimedia_commons:path` encode/decode** in `beta-core` ([design](phase-0b-data-types-grades-topo.md#topo-lines)). Check the marker suffix letters against the [OsmAPP](https://wiki.openstreetmap.org/wiki/OsmAPP) source now ([T4](../FEATURES.md#33-topos-and-drawing-on-the-phone)), so the data model is right from the start.
 
-> **Decided 2026-12-14:** the test area is Red River Gorge, Kentucky ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it.
+> **Decided 2026-12-14:** the test area is Red River Gorge, Kentucky ([open question 5](../FEATURES.md#6-open-questions)). Everything after this point gets tuned against real data from it. Since step 10, Falls of Lana in Vermont is a second one, for photos.
 
 > **Not tied to a step** ([details](phase-0a-skeleton-wasm-ci.md#open-questions)):
 >
@@ -35,18 +35,18 @@ Each step builds on the ones before it, and every step leaves you with something
 
 8. **B1 Area hierarchy + B3 Route detail** ([design](phase-1d-area-and-climb-screens.md)). These are the first screens in the app, and they work online only. The server applies the [rules](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) of `beta-core` and also sends hazards, warnings and counts. The app reaches it on the development computer, on a phone with `adb reverse`. The app was tested on Chromium 119, the minimum, and on WebView 159. Repeat the [check on Chromium 119](../../README.md#check-the-app-on-an-old-browser) after changes to the styles, after an update of Angular, and before a release.
 9. **S1 Preferred grade system and units** ([design](phase-1e-grade-system-and-units.md)). This is the first time B5 shows up in the UI. A settings page has one grade system for routes, one for boulders, and metres or feet. The app converts the values itself, with the WASM package. A length without a unit counts as metres and is converted to feet too, and the page then quotes the source. Without a choice, grades are shown as recorded, and lengths without a unit in metres.
-10. **T1 Topo viewer.** Fetch Commons photos, draw the decoded path lines, pinch-zoom, and tap a line to open its route. Show the full photo credit. The author is HTML: convert it to plain text, and don't show the photo if nothing is left. Import the photo credits from Commons first, and add photos and topo lines to the [API](phase-1c-read-api.md#notes-for-later-steps). Responses and region packs must carry the full photo credit. **Red River Gorge has no photo in OSM,** so choose another area for testing, or add photos first.
+10. **T1 Topo viewer** ([design](phase-1f-topo-viewer.md)). The pages of climbs and areas show their photos from Commons with the lines of the climbs, and a viewer zooms with two fingers. A tap on a line chooses its climbs, and does not open one at once, because climbs share parts of their lines. A new import reads the credits and image addresses from Commons, and the app loads the images directly from there. A photo without a complete credit is never shown. The second region, Falls of Lana in Vermont, has the only crag in North America with several lines. The app now starts at "USA".
 
-> **Before a second region is imported:** check that its box doesn't overlap the first one, and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box. `osm_object` needs a [column for the region](phase-1a-osm-import.md#when-an-object-is-gone) first, and names with [separate accents](phase-1a-osm-import.md#notes-for-later-steps) don't match yet. [`tree_link`](phase-1c-read-api.md#notes-for-later-steps) needs the region of each child, because each import replaces the whole table today. Areas above several regions belong to all of them. A region without OpenBeta data has no tree. Counting the climbs from the top goes through the whole tree with each start of the app: measure it, and store the counts if it is too slow. If the region has recorded French, UIAA or Font grades, count how often a list [converts a grade](phase-1e-grade-system-and-units.md#risks--mitigations) although one in the chosen system is recorded. If that is common, let lists prefer the recorded one.
+> **Before another region is imported:** check that its box doesn't overlap the others (a test does), and that the [300 m for joining areas](phase-1a-osm-import.md#which-objects-describe-one-climb) fit it: Falls of Lana did not need this rule, so it is tested only in Red River Gorge. Also check that the [1,000 m for matching the sources](phase-1b-openbeta-import.md#which-climbs-are-the-same) fit, and that the OpenBeta area covers the same ground as the box. Names with [separate accents](phase-1a-osm-import.md#notes-for-later-steps) don't match yet. A region without OpenBeta data has no tree. Run `import:commons` after `import:osm`, and read the authors of the new photos once: an author that is an HTML list [loses the spaces between the names](phase-1f-topo-viewer.md#the-credit). Counting the climbs from the top goes through the whole tree with each start of the app: with two regions this takes [14 ms](../research/osm-openbeta-data-coverage.md#the-server). Measure it again, and store the counts if it is too slow. If the region has recorded French, UIAA or Font grades, count how often a list [converts a grade](phase-1e-grade-system-and-units.md#risks--mitigations) although one in the chosen system is recorded. If that is common, let lists prefer the recorded one. The [design of Phase 1f](phase-1f-topo-viewer.md#two-regions) has the results of these checks for Falls of Lana.
 
 ## Phase 2: Offline (the core promise)
 
 > **Decision needed before step 13:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
 
-11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on. If phones keep our IDs from here on, first settle what step 16 says about climbs that are deleted and created again. Decide whether a pack has the [values that the server read](phase-1c-read-api.md#alternative-c-the-api-sends-the-untouched-source-data), or the untouched source data. With values, a better parser only helps after a new download. Also decide who applies the [rules for lists and warnings](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM. The app already [converts grades and lengths](phase-1e-grade-system-and-units.md) itself. If the rules for lists move to the app too, a list can prefer a grade that was recorded in the chosen system.
-12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem. The answers that the app [keeps for 5 minutes](phase-1d-area-and-climb-screens.md#loading-errors-and-going-back) are no offline storage: replace them.
+11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on. If phones keep our IDs from here on, first settle what step 16 says about climbs that are deleted and created again. Decide whether a pack has the [values that the server read](phase-1c-read-api.md#alternative-c-the-api-sends-the-untouched-source-data), or the untouched source data. With values, a better parser only helps after a new download. Also decide who applies the [rules for lists and warnings](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM. The app already [converts grades and lengths](phase-1e-grade-system-and-units.md) itself. If the rules for lists move to the app too, a list can prefer a grade that was recorded in the chosen system. Decide where copies of the [photos](phase-1f-topo-viewer.md#alternative-a-our-server-keeps-copies-of-the-photos) come from and in which size: today the app loads them from Commons. A pack must carry the credit of each photo.
+12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem. The answers that the app [keeps for 5 minutes](phase-1d-area-and-climb-screens.md#loading-errors-and-going-back) are no offline storage: replace them. The viewer takes the addresses of images from the answer of the server. For a downloaded area, they must lead to files on the phone.
 13. **B2 Map view** with offline vector tiles.
-14. **B4 Offline search and filters.** The search index lives in `beta-core`. The climber chooses the filter in their [own grade system](phase-1e-grade-system-and-units.md). The filter must compare rows of the table and not converted texts.
+14. **B4 Offline search and filters.** The search index lives in `beta-core`. The climber chooses the filter in their [own grade system](phase-1e-grade-system-and-units.md). The filter must compare rows of the table and not converted texts. "Has topo" needs the tables [`photo_link` and `commons_photo`](phase-1f-topo-viewer.md#the-tables): a photo that can't be shown does not count.
 15. **O4 Full offline audit.** Go through every screen above in airplane mode and make sure it all works.
 
 ## Phase 3: Personal logbook (local-first, no account yet)
@@ -61,11 +61,11 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 4: Drawing topos on the phone (the main differentiator)
 
-19. **T2 Camera and gallery capture,** with resize and compress in WASM. Decide, together with step 20, how a drawn line is tied to a photo that may not be published yet.
-20. **T3 Finger drawing:** add, move and delete points, and smooth the line into a curve. Hit-testing and smoothing go in `beta-core`. Decide what identifies a drawn line, because it has no OSM tag.
+19. **T2 Camera and gallery capture,** with resize and compress in WASM. Decide, together with step 20, how a drawn line is tied to a photo that may not be published yet. It should also store the upload time of its photo, so that the [warning about newer photos](phase-1f-topo-viewer.md#when-a-line-may-be-in-the-wrong-place) becomes exact.
+20. **T3 Finger drawing:** add, move and delete points, and smooth the line into a curve. Hit-testing and smoothing go in `beta-core`, which already has the distance to a line (`topo::distance`). The calculations for fingers and zoom are in `view.ts` of the viewer. Decide what identifies a drawn line, because it has no OSM tag. The import of OSM makes the table [`photo_link`](phase-1f-topo-viewer.md#the-tables) again each time, from OSM alone: it must keep the lines of users.
 21. **T5 Loupe and undo/redo**
 22. **T4 Markers** (bolt, anchor, crux and so on). Decide first how to store crux, start and top, which are not part of the path format.
-23. **T6 Several routes per photo, numbered labels, colors by grade**
+23. **T6 Several routes per photo, numbered labels, colors by grade.** They go into the component `PhotoLines`.
 24. **T7 Export** to path strings, so drawn topos can be published (T8, step 31). Check the limit of 255 characters for an OSM value, which is about 20 points.
 
 ## Phase 5: Accounts and sync (completes the MVP)
@@ -73,9 +73,9 @@ Each step builds on the ones before it, and every step leaves you with something
 25. **C1 Accounts** (email or OAuth). Linking OSM and Wikimedia accounts can come later, in step 31. Before the server is open to others, it needs TLS, limits for requests, and a database user that can only read. The released app needs the address of the server, over HTTPS. `Access-Control-Allow-Origin: *` is only right as long as no answer depends on a login.
 26. **Server-side storage for user data.** Ticks, beta notes and drafted topos move from local-only to synced. The three choices of the [settings](phase-1e-grade-system-and-units.md#where-the-choice-is-stored) are only on the phone, or in its Android backup: decide whether they are synced.
 27. **O5 Outbox and sync engine** in `beta-core`, with conflict resolution. Add the Edit type here.
-28. **S2 Dark mode and crag mode.** Add the choice to the [settings page](phase-1e-grade-system-and-units.md#the-settings-page), and store it with the service `Settings`.
+28. **S2 Dark mode and crag mode.** Add the choice to the [settings page](phase-1e-grade-system-and-units.md#the-settings-page), and store it with the service `Settings`. The colors of the lines on photos are chosen for rock and must not change with the mode.
 
-**➡️ MVP: first Android release.**
+**➡️ MVP: first Android release.** Its privacy policy must say that photos come from Wikimedia, which sees the IP address of the phone, unless step 11 changed that.
 
 ## Phase 6: v1 (public release, with iOS)
 
@@ -87,7 +87,7 @@ Each step builds on the ones before it, and every step leaves you with something
     - **Decide:** a reviewer can say "same climb" or "different climbs".
     - **Remember:** every import makes the matches again, so it must respect these decisions.
 33. **C4 Grade and quality votes**
-34. **T9 Multi-pitch topos, T10 Private sketches**
+34. **T9 Multi-pitch topos, T10 Private sketches.** Lines of single pitches are [not read yet](phase-1f-topo-viewer.md#non-goals).
 35. **L4 Stats, L6 Logbook export**
 36. **S3 i18n.** Start extracting strings early, even though the feature ships here.
 37. **iOS build and App Store release**

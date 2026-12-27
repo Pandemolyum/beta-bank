@@ -55,7 +55,7 @@ fn explain(error: &beta_db::Error) -> String {
         _ => None,
     };
     if code.as_deref() == Some(UNDEFINED_TABLE) {
-        format!("the database has no table for the area tree. {NO_TREE}")
+        format!("the database is older than this server. {NO_TREE}")
     } else {
         format!("the database does not answer ({error}). {NO_DATABASE}")
     }

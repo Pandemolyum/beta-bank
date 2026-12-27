@@ -1,7 +1,7 @@
 # What OSM and OpenBeta Contain
 
-*   **Last updated:** 2026-12-26
-*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), [Phase 1e design](../designs/phase-1e-grade-system-and-units.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
+*   **Last updated:** 2026-12-27
+*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), [Phase 1e design](../designs/phase-1e-grade-system-and-units.md), [Phase 1f design](../designs/phase-1f-topo-viewer.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
 
@@ -182,11 +182,29 @@ Anchor data is rare and spread over several tags: `climbing:anchor` (about 50 us
 
 ## Topo lines and photos
 
-*   Of the 8,290 values, 8,207 are lines. The other 83 are mostly file names in the wrong tag.
-*   1,265 values come from numbered tags such as `wikimedia_commons:2:path`, so one object can have lines on several photos.
-*   All 200 photos in the sample have an author and a license.
-*   The topo viewer (step 10) has almost nothing to show in North America at launch.
-*   No OSM object in Red River Gorge has a tag for a photo, checked on 2026-12-25 in the imported data of the day before.
+Measured on 2026-12-26 for the [topo viewer](../designs/phase-1f-topo-viewer.md#what-the-sources-have), with every object in the world that has the tags `climbing` and `wikimedia_commons:path`:
+
+| What | Result |
+|---|---|
+| Climbs with a line | 7,308. North America has 12. |
+| Lines | 7,890, on 2,005 photos. All can be read, and each has a photo. |
+| Points in a line | 4 in the median, at most 19 |
+| Climbs on one photo | 3 in the median, 10 or fewer on 95% of the photos, at most 40 |
+| Climbs that share an exact part of their line with another climb on the same photo | 1,750 (24%) |
+| Photos of one climb; of one crag | At most 5; 6 or fewer for 95%, at most 14 |
+| Markers | 4,822 bolts, 1,735 anchors, 45 unfinished, 31 slings, 16 pitons |
+
+A random sample of 400 of these photos:
+
+*   399 are JPEG files. They are 1,024 to 5,712 pixels wide.
+*   396 have an author and a license. The other 4 were uploaded in the 8 days before, and Commons had no field for them yet.
+*   117 have the field `Attribution`, which replaces the author.
+*   The HTML in the author has only links and `&amp;`.
+*   1 photo was ever replaced by another version. No line is on a photo that is newer than the last edit of its climb.
+
+**In the test areas:** no OSM object in Red River Gorge has a tag for a photo. Falls of Lana has 7 climbs with 11 lines on 4 photos, all by the same author and under CC BY-SA 4.0. Its import on 2026-12-27 gave 31 climbs and 4 crags from OSM, 4 areas and 8 climbs from OpenBeta, and one climb in both.
+
+An earlier count on 2026-12-14, with another query, had 8,290 values of the tag. 83 of them were no lines, but mostly file names in the wrong tag.
 
 ## How OSM maps areas and tops
 
@@ -269,6 +287,16 @@ With the additions of [Phase 1d](../designs/phase-1d-area-and-climb-screens.md#t
 
 A second run gave medians of 27, 65 and 19 ms. All of them meet the goal of 200 ms.
 
+With both regions and with [photos](../designs/phase-1f-topo-viewer.md), on 2026-12-27, also 20 requests one after the other:
+
+| Request | Debug build, median | Slowest |
+|---|---|---|
+| The top of the tree, with the number of all 3,356 climbs | 14 ms | 21 ms |
+| "The North Overhangs", with 7 climbs and 4 photos | 21 ms | 33 ms |
+| "The Box", with 2 photos | 17 ms | 26 ms |
+| The photo "North Overhangs base.jpg", with 7 climbs | 8 ms | 15 ms |
+| Red River Gorge | 58 ms | 74 ms |
+
 *   **The times depend on what else the computer does.** In a second run, the area with 61 climbs took 60 ms in the median and 158 ms at most, and Red River Gorge 36 ms and 93 ms.
 *   **A new connection to the database is slower.** The server opens one when several requests arrive at once, and keeps at most 5. A request that has to wait for this took 164 ms in the median of 28 tries, and 250 ms at most. While the computer was busy, it was up to 541 ms. This misses the goal of 200 ms. The author accepted it on 2026-12-25: the two requests of the [Verification Plan](../designs/phase-1c-read-api.md#verification-plan) meet the goal one after the other. In one run of a release build, the slowest request was 75 ms, and the median without a new connection was 8 ms.
 *   **The cause is only partly known.** With the hash functions of the password check optimized, the median fell from 164 to 125 ms.
@@ -280,10 +308,24 @@ A second run gave medians of 27, 65 and 19 ms. All of them meet the goal of 200 
 | What | Measured |
 |---|---|
 | The `.wasm` file before and after [Phase 1e](../designs/phase-1e-grade-system-and-units.md) | 64,982 and 68,166 bytes |
+| The same file after [Phase 1f](../designs/phase-1f-topo-viewer.md) | 69,219 bytes |
 | Converting all grades of "Long Wall" in the app, on a Pixel 9 Pro with WebView 159 | 1.9 to 4.3 ms in 6 tries, through the remote debugger. 60 of the 61 climbs have a grade. |
 | The same in a new instance of the package, without the rest of the page | 9.5 to 10.6 ms the first time in 4 tries, and 0.4 to 0.6 ms later (medians) |
 
 All of them meet the goal of 16 ms.
+
+**Zooming a photo** in the Android app, on 2026-12-27 on the same phone, with the trial before [Phase 1f](../designs/phase-1f-topo-viewer.md#order-of-work). Touches were simulated: two fingers and one finger, up to a zoom of 8.
+
+| Photo | Image | Frames slower than 33 ms |
+|---|---|---|
+| "North Overhangs base" | 1,920 × 682 | 0 of 170 |
+| "North Overhangs base" | 3,840 × 1,364 | 0 of 389 |
+| "Otter, a.k.a. The Crack" | 1,920 × 2,560 | 0 of 173 |
+| "Otter, a.k.a. The Crack" | 3,024 × 4,032 | 0 of 390 |
+
+The slowest frame took 17 ms. With the largest image, the app used 245 MB of memory.
+
+The finished viewer, on the same day and with "North Overhangs base" at 3,840 pixels: 0 of 344 frames slower than 33 ms with simulated touches, zooming up to 8 and moving. When the author zoomed with two fingers and mobile data, 0 of 99 frames.
 
 ## What other apps do
 

@@ -1,6 +1,7 @@
 /**
  * The answers of the read API, with its names. The format is described in
- * docs/designs/phase-1c-read-api.md and phase-1d-area-and-climb-screens.md.
+ * docs/designs/phase-1c-read-api.md, phase-1d-area-and-climb-screens.md and
+ * phase-1f-topo-viewer.md.
  *
  * Fixed texts, such as the kind of an anchor, are `string`: the server can be newer than the app.
  * `null` means that the source says nothing.
@@ -18,6 +19,10 @@ export interface AreaAnswer extends Answer {
 
 export interface ClimbAnswer extends Answer {
   readonly route: ClimbDetails;
+}
+
+export interface PhotoAnswer extends Answer {
+  readonly photo: Photo;
 }
 
 export interface Answer {
@@ -45,6 +50,8 @@ export interface AreaDetails {
   readonly records: readonly AreaRecord[];
   readonly areas: readonly AreaEntry[];
   readonly routes: readonly ClimbEntry[];
+  /** Those of the climbs directly in it. */
+  readonly photos: readonly Photo[];
 }
 
 export interface ClimbDetails {
@@ -57,6 +64,52 @@ export interface ClimbDetails {
   readonly grades_conflict: boolean;
   readonly may_be_closed: boolean;
   readonly records: readonly ClimbRecord[];
+  readonly photos: readonly Photo[];
+}
+
+/** A photo that can be shown: its credit is complete. */
+export interface Photo {
+  /** The name on Wikimedia Commons, without `File:`. */
+  readonly file: string;
+  readonly source: string;
+  readonly source_url: string;
+  /** Plain text. */
+  readonly author: string;
+  /** Of the image, and not of the lines. */
+  readonly license: string;
+  readonly license_url: string | null;
+  readonly uploaded_at: string;
+  readonly synced_at: string;
+  readonly width: number;
+  readonly height: number;
+  /** From small to large, and at least one. */
+  readonly images: readonly Image[];
+  /** Of all climbs, from left to right. */
+  readonly lines: readonly PhotoLine[];
+}
+
+export interface Image {
+  readonly width: number;
+  readonly height: number;
+  readonly url: string;
+}
+
+/** `source` and `tag` together identify a line. */
+export interface PhotoLine {
+  readonly climb: ClimbSummary;
+  readonly source: string;
+  readonly tag: string;
+  /** The line may be in the wrong place. */
+  readonly is_older_than_photo: boolean;
+  readonly points: readonly LinePoint[];
+}
+
+export interface LinePoint {
+  /** From 0 to 1, or slightly outside. */
+  readonly x: number;
+  readonly y: number;
+  readonly marker: string | null;
+  readonly is_dotted_after: boolean;
 }
 
 /** An area in a path. */
@@ -83,20 +136,24 @@ export interface AreaEntry {
   readonly has_hazards: boolean;
 }
 
-/** A climb in a list. */
-export interface ClimbEntry {
+/** What every list of climbs shows. */
+export interface ClimbSummary {
   readonly id: string;
   readonly name: string | null;
-  readonly other_names: readonly string[];
   readonly grade: Grade | null;
   readonly has_other_grades: boolean;
   readonly safety: Safety | null;
   readonly styles: readonly string[];
-  readonly wall_order: number | null;
-  readonly is_placed: boolean;
   readonly may_be_closed: boolean;
   /** Also of its pitches. */
   readonly has_hazards: boolean;
+}
+
+/** A climb in the list of an area. */
+export interface ClimbEntry extends ClimbSummary {
+  readonly other_names: readonly string[];
+  readonly wall_order: number | null;
+  readonly is_placed: boolean;
 }
 
 /** What the records of areas and climbs share. */

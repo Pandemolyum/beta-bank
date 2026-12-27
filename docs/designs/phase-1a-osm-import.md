@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-23
-*   **Last updated:** 2026-12-25
+*   **Last updated:** 2026-12-27
 
 --------------------------------------------------------------------------------
 
@@ -236,6 +236,8 @@ The object gets `missing_since` and stays, with its links. If it comes back, the
 "Gone" means that a stored object is not in the answer, although its position is inside the box of the region, or the last import of the region had it. This also covers objects that lost their climbing tags. The second condition is for an object that crosses the edge of the box, with its centre outside. All 1,804 objects of Red River Gorge have their centre inside.
 
 The last import had an object if its `synced_at` is the time of the data of that import. This is safe while there is only one region. With a second one, two regions can have data of the same time, and then an import could mark objects of the other region: `osm_object` needs a column for the region first. The [matching with OpenBeta](phase-1b-openbeta-import.md) selects its objects in the same way.
+
+**Changed on 2026-12-26:** `osm_object` has this column, and an import looks only for objects of its own region ([Phase 1f](phase-1f-topo-viewer.md#two-regions)). The two conditions above are gone.
 
 ### When the import stops
 

@@ -36,6 +36,15 @@ export const ANCHOR_KINDS: Labels = new Map([
   ['other', 'Described by its tags'],
 ]);
 
+/** What is at a point of a line: the letter in its circle, and its name. */
+export const MARKERS: ReadonlyMap<string, readonly [string, string]> = new Map([
+  ['bolt', ['B', 'bolt']],
+  ['anchor', ['A', 'anchor']],
+  ['piton', ['P', 'piton']],
+  ['sling', ['S', 'sling']],
+  ['unfinished', ['U', 'unfinished']],
+]);
+
 /** What a position is. */
 export const PLACES: Labels = new Map([
   ['start', 'Start'],

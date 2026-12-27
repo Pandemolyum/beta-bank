@@ -6,6 +6,7 @@ use beta_core::area::AreaRecord;
 use beta_core::grade::Grade;
 use beta_core::length::Length;
 use beta_core::osm_join::OsmId;
+use beta_core::photo::PhotoError;
 use beta_core::route::{Count, CountValue, RouteRecord};
 use beta_core::source::Source;
 
@@ -47,6 +48,9 @@ pub struct Report {
     pub ids_without_object: Vec<String>,
     pub newly_missing_climbs: Vec<MissingClimb>,
 
+    /// Photos on which a climb has a readable line.
+    pub photos: usize,
+
     pub unreadable: Unreadable,
     pub memory: Option<Memory>,
     /// `None` without data from OpenBeta.
@@ -72,6 +76,28 @@ pub struct OpenBetaReport {
     pub memory: Option<Memory>,
     /// `None` without data from OpenBeta.
     pub matching: Option<MatchReport>,
+}
+
+/// What an import from Wikimedia Commons did. All photos have the name that OSM uses.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PhotoReport {
+    pub region: String,
+    pub data_time: String,
+    pub file: Option<String>,
+    pub read: usize,
+    pub new: usize,
+    /// Photos with another version than before.
+    pub replaced: usize,
+    /// Photos that are no longer missing.
+    pub back: usize,
+    /// Commons had them in an earlier import.
+    pub gone: Vec<String>,
+    /// Commons never had them.
+    pub unknown: Vec<String>,
+    /// Not asked for, because Commons forbids a character in the name.
+    pub forbidden: Vec<String>,
+    /// Stored, but the server does not send them.
+    pub without_credit: Vec<(String, PhotoError)>,
 }
 
 /// Climbs and areas are counted separately.
@@ -377,9 +403,49 @@ impl fmt::Display for Report {
         }
 
         write_records(f, &self.unreadable, self.memory.as_ref())?;
-        self.matching
-            .iter()
-            .try_for_each(|matching| matching.fmt(f))
+        if let Some(matching) = &self.matching {
+            matching.fmt(f)?;
+        }
+        if self.photos > 0 {
+            writeln!(
+                f,
+                "\nPhotos with lines: {}. Update their credits with:\n  \
+                 npm run import:commons -- {}",
+                self.photos, self.region
+            )?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Display for PhotoReport {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        writeln!(f, "Region: {}", self.region)?;
+        writeln!(f, "Requested at: {}", self.data_time)?;
+        if let Some(file) = &self.file {
+            writeln!(f, "Answer: {file}")?;
+        }
+        writeln!(
+            f,
+            "\nPhotos\n  read {}, new {}, replaced by another version {}, back again {}",
+            self.read, self.new, self.replaced, self.back
+        )?;
+        for (title, files) in [
+            ("  gone from Commons", &self.gone),
+            ("  unknown to Commons", &self.unknown),
+            ("  with a name that Commons forbids", &self.forbidden),
+        ] {
+            list(f, title, files.iter().map(|file| escape(file)))?;
+        }
+        let without_credit = self.without_credit.iter().map(|(file, problem)| {
+            let problem = match problem {
+                PhotoError::MissingAuthor => "no author",
+                PhotoError::MissingLicense => "no license",
+            };
+            format!("{}: {problem}", escape(file))
+        });
+        let title = "  without a complete credit, so the app does not show them";
+        list(f, title, without_credit)
     }
 }
 

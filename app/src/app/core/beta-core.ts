@@ -3,6 +3,7 @@ import init, {
   LengthReading,
   buildCommit,
   coreVersion,
+  lineDistance,
   showGrade,
 } from '../../wasm/beta-core/beta_core';
 
@@ -25,6 +26,13 @@ export interface BetaCoreApi {
   readLength(
     text: string,
   ): { convertTo(unit: string): number | undefined; free(): void } | undefined;
+  lineDistance(
+    points: Float64Array,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): number | undefined;
 }
 
 /** What to show for a grade: its text, a converted grade, or its text with its system. */
@@ -48,7 +56,7 @@ export const BETA_CORE_LOADER = new InjectionToken<(url: URL) => Promise<BetaCor
     providedIn: 'root',
     factory: () => async (url: URL) => {
       await init({ module_or_path: url });
-      return { coreVersion, buildCommit, showGrade, readLength: LengthReading.read };
+      return { coreVersion, buildCommit, showGrade, readLength: LengthReading.read, lineDistance };
     },
   },
 );
@@ -126,6 +134,22 @@ export class BetaCore {
         length?.free();
       }
     });
+  }
+
+  /**
+   * The distance from a position to a line on a photo of this size. The points and the position are
+   * from 0 to 1. `null` if the package is not loaded, or if there is no distance. Never throws.
+   */
+  lineDistance(
+    points: readonly { readonly x: number; readonly y: number }[],
+    at: { readonly x: number; readonly y: number },
+    size: { readonly width: number; readonly height: number },
+  ): number | null {
+    const numbers = new Float64Array(points.flatMap(({ x, y }) => [x, y]));
+    return this.read<number | null>(
+      null,
+      (api) => api.lineDistance(numbers, at.x, at.y, size.width, size.height) ?? null,
+    );
   }
 
   /** `fallback` if the package is not loaded, or if a call throws. */

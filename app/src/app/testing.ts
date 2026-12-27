@@ -59,9 +59,13 @@ const LENGTHS = new Map([
   ['30.48 m to ft', 100],
 ]);
 
-/** Calls `free` for each object that the app frees. */
-export function fakeBetaCore(free: () => void = () => undefined): BetaCoreApi {
+/** Calls `free` for each object that the app frees. No line has a distance unless a test says so. */
+export function fakeBetaCore(
+  free: () => void = () => undefined,
+  lineDistance: BetaCoreApi['lineDistance'] = () => undefined,
+): BetaCoreApi {
   return {
+    lineDistance,
     coreVersion: () => '1.2.3',
     buildCommit: () => 'abc123',
     showGrade: (system, text, ...chosen) => {
@@ -90,6 +94,50 @@ export async function choose(choices: Partial<Choices>): Promise<void> {
   await settings.choose('routeGrades', routeGrades);
   await settings.choose('boulderGrades', boulderGrades);
   await settings.choose('lengthUnit', lengthUnit);
+}
+
+/**
+ * Stand-ins for what jsdom does not have: opening a dialog, capturing a pointer, and the size of an
+ * element, which is the same for all elements. Returns a function that changes this size.
+ */
+export function provideBrowserParts(
+  size = { width: 400, height: 300 },
+): (size: { width: number; height: number }) => void {
+  let current = size;
+  const observers = new Set<() => void>();
+  class FakeResizeObserver implements ResizeObserver {
+    private readonly report: () => void;
+
+    constructor(callback: ResizeObserverCallback) {
+      const entry = () => ({ contentRect: current }) as ResizeObserverEntry;
+      this.report = () => callback([entry()], this);
+    }
+
+    observe(): void {
+      observers.add(this.report);
+      this.report();
+    }
+
+    unobserve(): void {
+      this.disconnect();
+    }
+
+    disconnect(): void {
+      observers.delete(this.report);
+    }
+  }
+  globalThis.ResizeObserver = FakeResizeObserver;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  HTMLElement.prototype.setPointerCapture = () => undefined;
+  return (size) => {
+    current = size;
+    observers.forEach((report) => report());
+  };
 }
 
 /** The text without the elements that match, with exactly the spaces that the page has. */

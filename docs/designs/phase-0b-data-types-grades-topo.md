@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-14
-*   **Last updated:** 2026-12-26
+*   **Last updated:** 2026-12-27
 
 --------------------------------------------------------------------------------
 
@@ -239,7 +239,7 @@ Notes on single fields:
 *   **Place:** an OSM route mapped as a point, or its `route_bottom` point, gives the start. A `route_top` point gives the top. A way or a relation gives only the centre of the object, and a screen must not show that as the start. OpenBeta gives the position of the area.
 *   **Order along the wall:** it belongs to the link between a route and its area, because a route can be in two areas.
 *   **Photos:** this phase covers only photos from Commons. Photos taken with the phone come with step 19, and their license is still [open question 4](../FEATURES.md#6-open-questions). If a route or an area names a photo without a line, the tag stays in `original` until a screen needs it.
-*   **Photo author:** Commons delivers this as HTML. It is stored unchanged, and a screen must never insert it into the page as HTML.
+*   **Photo author:** Commons delivers this as HTML. It is stored unchanged, and a screen must never insert it into the page as HTML. **Changed on 2026-12-26:** `Photo.author` is plain text, made from `Attribution` or else `Artist`. Only `original` still has the HTML ([Phase 1f](phase-1f-topo-viewer.md#the-credit)).
 *   **Known limit:** OSM allows a grade on a boulder that has a single problem. `AreaRecord` has no grades, so this grade stays in `original`.
 
 ### Reading grades

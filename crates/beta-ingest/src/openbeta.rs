@@ -8,10 +8,15 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::Error;
+use crate::http::{Server, USER_AGENT};
 use crate::region::Region;
 use crate::report::escape;
 
-pub const URL: &str = "https://api.openbeta.io";
+pub const SERVER: Server = Server {
+    name: "OpenBeta",
+    url: "https://api.openbeta.io",
+    user_agent: USER_AGENT,
+};
 
 /// `parent` must not be in the query: inside `bulkAreas`, the API answers with an
 /// error and an empty value for every climb. The names of OpenBeta users are not

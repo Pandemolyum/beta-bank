@@ -6,7 +6,7 @@ import {
 } from '@angular/common/http';
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
 import { of, tap } from 'rxjs';
-import { AreaAnswer, AreasAnswer, ClimbAnswer } from './api-types';
+import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
 
 /** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
 export const SERVER_URL = new InjectionToken('SERVER_URL', {
@@ -24,7 +24,7 @@ const KEEP_MS = 5 * 60 * 1000;
 export class Server {
   private readonly url = inject(SERVER_URL);
 
-  /** The areas at the top. Call it in an injection context, as the next two. */
+  /** The areas at the top. Call it in an injection context, as the next three. */
   topAreas() {
     return httpResource<AreasAnswer>(() => this.request('areas'));
   }
@@ -37,7 +37,12 @@ export class Server {
     return httpResource<ClimbAnswer>(() => this.request('routes', id()));
   }
 
-  /** The ID comes from the address of the page, so it can be any text. */
+  /** By its name on Wikimedia Commons, without `File:`. */
+  photo(file: Signal<string>) {
+    return httpResource<PhotoAnswer>(() => this.request('photos', file()));
+  }
+
+  /** The ID or name comes from the address of the page, so it can be any text. */
   private request(list: string, id?: string) {
     const path = id === undefined ? list : `${list}/${encodeURIComponent(id)}`;
     return { url: `${this.url}/v1/${path}`, timeout: TIMEOUT_MS };

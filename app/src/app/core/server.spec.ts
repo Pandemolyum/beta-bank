@@ -6,8 +6,9 @@ import areasFile from '../../../../fixtures/api/areas.json';
 import climbFile from '../../../../fixtures/api/climb.json';
 import cragFile from '../../../../fixtures/api/crag.json';
 import longWallFile from '../../../../fixtures/api/long-wall.json';
+import photoFile from '../../../../fixtures/api/photo.json';
 import regionFile from '../../../../fixtures/api/region.json';
-import { AreaAnswer, AreasAnswer, ClimbAnswer } from './api-types';
+import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
 import { SERVER_PROVIDERS } from '../testing';
 import { Server } from './server';
 
@@ -15,6 +16,7 @@ import { Server } from './server';
 const areas: AreasAnswer = areasFile;
 const areaAnswers: AreaAnswer[] = [regionFile, longWallFile, cragFile];
 const climb: ClimbAnswer = climbFile;
+const photo: PhotoAnswer = photoFile;
 
 const URL = 'http://127.0.0.1:3000/v1';
 
@@ -55,6 +57,15 @@ describe('Server', () => {
     await vi.waitFor(() => expect(route.value()).toEqual(climb));
     expect(top.value()).toEqual(areas);
     expect(area.value()).toEqual(areaAnswers[0]);
+  });
+
+  it('asks for a photo by its name', async () => {
+    const server = TestBed.inject(Server);
+    const name = signal('What? 100%/a.jpg');
+    const resource = TestBed.runInInjectionContext(() => server.photo(name));
+    TestBed.tick();
+    http.expectOne(`${URL}/photos/What%3F%20100%25%2Fa.jpg`).flush(photo);
+    await vi.waitFor(() => expect(resource.value()).toEqual(photo));
   });
 
   it('puts any text from the address of the page into one part of the URL', () => {

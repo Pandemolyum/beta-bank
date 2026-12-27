@@ -1,0 +1,114 @@
+dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.bar {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.25rem var(--space-small);
+}
+
+.zoom {
+  display: flex;
+  gap: var(--space-small);
+
+  button {
+    min-width: var(--touch-height);
+    padding: 0;
+    font-size: 1.375rem;
+    line-height: 1;
+  }
+}
+
+// Always the same height, so that the photo does not jump when the list below gets shorter.
+.stage {
+  position: relative;
+  flex: none;
+  height: 50%;
+  overflow: hidden;
+  background: var(--color-stage);
+  touch-action: none;
+  user-select: none;
+
+  &:focus-visible {
+    outline-color: var(--line-chosen-color);
+    outline-offset: -3px;
+  }
+}
+
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.not-loaded {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space);
+  color: var(--line-color);
+  text-align: center;
+}
+
+.credit,
+.rest {
+  width: 100%;
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 0 var(--space);
+}
+
+.credit {
+  padding-bottom: var(--space-small);
+}
+
+.rest {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--space);
+  overflow-y: auto;
+
+  > * + * {
+    margin-top: var(--space-small);
+  }
+}
+
+.rows:focus-visible {
+  outline: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-small);
+
+  app-climb-row {
+    flex: 1;
+    min-width: 0;
+  }
+}

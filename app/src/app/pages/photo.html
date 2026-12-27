@@ -1,0 +1,104 @@
+<!-- The browser can close a dialog itself after a second Escape, and then sends only "close". -->
+<dialog #dialog aria-label="Photo" (cancel)="cancel($event)" (close)="close()">
+  <div class="bar">
+    <button type="button" (click)="close()">Close</button>
+    @if (answer()) {
+      <span class="zoom">
+        <button type="button" aria-label="Zoom out" (click)="zoomOut()">−</button>
+        <button type="button" aria-label="Zoom in" (click)="zoomIn()">+</button>
+      </span>
+    }
+  </div>
+  @if (answer(); as answer) {
+    @let photo = answer.photo;
+    <app-page-heading class="visually-hidden" [text]="photo.file" [pageId]="photo.file" />
+    <div
+      #stage
+      class="stage"
+      tabindex="0"
+      role="group"
+      aria-label="Photo. The arrow keys move it."
+      (keydown)="press($event)"
+      (pointerdown)="down($event)"
+      (pointermove)="drag($event)"
+      (pointerup)="up($event)"
+      (pointercancel)="up($event)"
+    >
+      @if (imageSize().width) {
+        <div
+          class="layer"
+          [style.width.px]="imageSize().width"
+          [style.height.px]="imageSize().height"
+          [style.transform]="transform()"
+        >
+          @if (shown(); as image) {
+            @if (failed() !== image.url) {
+              <img
+                crossorigin="anonymous"
+                referrerpolicy="no-referrer"
+                draggable="false"
+                [width]="image.width"
+                [height]="image.height"
+                [alt]="text()"
+                [src]="image.url"
+                (error)="failed.set(image.url)"
+              />
+              <app-photo-lines
+                [photo]="photo"
+                [chosen]="chosen()"
+                [shownWidth]="imageSize().width * view().scale"
+                [scale]="view().scale"
+              />
+            }
+          }
+        </div>
+      }
+      @if (failed() !== undefined && failed() === shown()?.url) {
+        <p class="not-loaded">{{ notLoaded }}</p>
+      }
+    </div>
+    <app-photo-credit class="credit" [photo]="photo" />
+    <div class="rest">
+      @if (warning(); as warning) {
+        <p>
+          <app-mark>{{ warning }}</app-mark>
+        </p>
+      }
+      <ul #list class="rows" tabindex="-1" aria-label="Climbs">
+        @for (entry of listed(); track entry.climb.id) {
+          <li>
+            <app-climb-row [climb]="entry.climb">
+              @if (entry.isWarned) {
+                <app-mark>Line may be wrong</app-mark>
+              }
+            </app-climb-row>
+            <button
+              type="button"
+              [attr.aria-label]="'Show ' + (entry.climb.name ?? 'the unnamed climb')"
+              (click)="choose([entry.climb.id])"
+            >
+              Show
+            </button>
+          </li>
+        }
+      </ul>
+      @if (chosen().length && climbs().length > 1) {
+        <p>
+          <button type="button" (click)="chooseAll()">
+            All {{ climbs().length }} climbs on this photo
+          </button>
+        </p>
+      }
+      @if (markers(); as markers) {
+        <p class="small">
+          Markers: {{ markers }}. <app-mark kind="danger">Not confirmed</app-mark>
+        </p>
+      }
+      <app-attribution [answer]="answer" />
+    </div>
+  } @else {
+    <div class="rest">
+      <app-load-state [resource]="resource" what="photo" />
+    </div>
+  }
+</dialog>

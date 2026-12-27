@@ -1,6 +1,7 @@
 //! Answers questions about areas and climbs, as JSON over HTTP.
 //!
-//! The design is in `docs/designs/phase-1c-read-api.md`.
+//! The design is in `docs/designs/phase-1c-read-api.md`, and that of the photos in
+//! `docs/designs/phase-1f-topo-viewer.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -18,6 +19,7 @@ use beta_core::osm_join::What;
 use beta_core::route::Route;
 use beta_core::tree::list_key;
 use beta_db::load::{self, Loaded, resolve};
+use beta_db::photo::{LoadedPhoto, climbs_on, photos};
 use beta_db::tree::{self, Child, above, children, climb_counts, start};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
@@ -28,7 +30,7 @@ mod error;
 mod json;
 
 use error::Error;
-use json::{Answer, AreaEntry, AreaJson, Content, RouteEntry, RouteJson};
+use json::{Answer, AreaEntry, AreaJson, Content, PhotoJson, RouteEntry, RouteJson};
 
 const MAX_CONNECTIONS: u32 = 5;
 /// How long a request waits for a connection.
@@ -50,11 +52,16 @@ pub fn pool(options: PgConnectOptions) -> PgPool {
         .connect_lazy_with(options)
 }
 
-/// Fails if the database does not answer or has no table `tree_link`. Returns false
-/// if the table is empty.
+/// Fails if the database does not answer, or if a table does not exist. Returns false if
+/// there is no tree.
 pub async fn check(pool: &PgPool) -> Result<bool, beta_db::Error> {
     let has_tree = sqlx::query_scalar("SELECT EXISTS (SELECT FROM tree_link)");
-    Ok(has_tree.fetch_one(pool).await?)
+    let has_tree = has_tree.fetch_one(pool).await?;
+    // The newest tables. A database that has them also has all others.
+    sqlx::query("SELECT FROM photo_link CROSS JOIN commons_photo LIMIT 0")
+        .execute(pool)
+        .await?;
+    Ok(has_tree)
 }
 
 pub fn router(pool: PgPool) -> Router {
@@ -62,6 +69,7 @@ pub fn router(pool: PgPool) -> Router {
         .route("/v1/areas", get(top_areas))
         .route("/v1/areas/{id}", get(area))
         .route("/v1/routes/{id}", get(route))
+        .route("/v1/photos/{file}", get(photo))
         .fallback(async || Error::NotFound)
         .method_not_allowed_fallback(async || Error::MethodNotAllowed)
         // After the fallbacks, so that errors have the header too.
@@ -78,7 +86,8 @@ async fn allow_every_origin(mut response: Response) -> Response {
     response
 }
 
-type Id = Result<Path<String>, PathRejection>;
+/// The last part of an address: an ID, or the name of a file.
+type Part = Result<Path<String>, PathRejection>;
 
 /// The areas with nothing above them.
 async fn top_areas(State(pool): State<PgPool>) -> Result<Response, Error> {
@@ -94,7 +103,7 @@ async fn top_areas(State(pool): State<PgPool>) -> Result<Response, Error> {
     }))
 }
 
-async fn area(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
+async fn area(State(pool): State<PgPool>, id: Part) -> Result<Response, Error> {
     let id = read_id(id)?;
     let mut tx = begin(&pool).await?;
     let id = resolve(&mut tx, id, What::Area).await?;
@@ -120,6 +129,9 @@ async fn area(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
     let route_ids: BTreeSet<Uuid> = lists.flat_map(|l| child_ids(l, What::Route)).collect();
     let route_ids: Vec<Uuid> = route_ids.into_iter().collect();
     let routes = load::routes(&mut tx, &route_ids).await?;
+    // In the order of the list, which has the climbs directly in the area.
+    let listed = sorted_routes(&children, &routes).into_iter();
+    let photos = Photos::load(&mut tx, files(listed.map(|(_, route)| route))).await?;
     tx.commit().await?;
     let first_climbs = in_areas
         .iter()
@@ -136,11 +148,12 @@ async fn area(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
         records: json::area_records(loaded),
         areas: area_entries(&children, &areas, &counts, &first_climbs),
         routes: route_entries(&children, &routes),
+        photos: photos.json(),
     };
     Ok(answer(Content::Area { area }))
 }
 
-async fn route(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
+async fn route(State(pool): State<PgPool>, id: Part) -> Result<Response, Error> {
     let id = read_id(id)?;
     let mut tx = begin(&pool).await?;
     let id = resolve(&mut tx, id, What::Route).await?;
@@ -149,6 +162,7 @@ async fn route(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
     let steps = above.paths.iter().flatten().map(|step| step.id);
     let areas = load_areas(&mut tx, steps).await?;
     let routes = load::routes(&mut tx, &[id]).await?;
+    let photos = Photos::load(&mut tx, files(routes.iter())).await?;
     tx.commit().await?;
 
     let loaded = routes.first().ok_or(Error::NotFound)?;
@@ -162,8 +176,77 @@ async fn route(State(pool): State<PgPool>, id: Id) -> Result<Response, Error> {
         grades_conflict: loaded.item.grades_conflict(),
         may_be_closed: loaded.item.may_be_closed(),
         records: json::route_records(loaded),
+        photos: photos.json(),
     };
     Ok(answer(Content::Route { route }))
+}
+
+/// A photo that no climb has a line on is unknown.
+async fn photo(State(pool): State<PgPool>, file: Part) -> Result<Response, Error> {
+    let Path(file) = file.map_err(|_| Error::NotFound)?;
+    // PostgreSQL can't read such a text.
+    if file.contains('\0') {
+        return Err(Error::NotFound);
+    }
+    let mut tx = begin(&pool).await?;
+    let photos = Photos::load(&mut tx, vec![file]).await?;
+    tx.commit().await?;
+    let mut photos = photos.json().into_iter();
+    let photo = photos.find(|photo| !photo.lines.is_empty());
+    let photo = photo.ok_or(Error::NotFound)?;
+    Ok(answer(Content::Photo { photo }))
+}
+
+/// The files on which these climbs have a line, each once. A climb whose objects are all
+/// gone has none.
+fn files<'a>(routes: impl Iterator<Item = &'a Loaded<Route>>) -> Vec<String> {
+    let mut files: Vec<String> = Vec::new();
+    let routes = routes.filter(|route| route.missing_since.is_empty());
+    for file in routes.flat_map(|route| route.item.photos()) {
+        if !files.iter().any(|other| other == file) {
+            files.push(file.to_string());
+        }
+    }
+    files
+}
+
+/// Photos with all climbs on them.
+struct Photos {
+    /// The order of the answer.
+    files: Vec<String>,
+    photos: BTreeMap<String, LoadedPhoto>,
+    climbs_on: BTreeMap<String, Vec<Uuid>>,
+    climbs: BTreeMap<String, Loaded<Route>>,
+}
+
+impl Photos {
+    /// Uses the same number of queries for any number of files.
+    async fn load(db: &mut PgConnection, files: Vec<String>) -> Result<Photos, Error> {
+        let photos = photos(db, &files).await?;
+        let climbs_on = climbs_on(db, &files).await?;
+        let ids: BTreeSet<Uuid> = climbs_on.values().flatten().copied().collect();
+        let ids: Vec<Uuid> = ids.into_iter().collect();
+        let climbs = load::routes(db, &ids).await?.into_iter();
+        Ok(Photos {
+            files,
+            photos,
+            climbs_on,
+            climbs: climbs
+                .filter(|climb| climb.missing_since.is_empty())
+                .map(|climb| (climb.item.id().to_string(), climb))
+                .collect(),
+        })
+    }
+
+    /// Photos that can't be shown are left out.
+    fn json(&self) -> Vec<PhotoJson<'_>> {
+        let photos = self.files.iter().filter_map(|file| {
+            let climbs = self.climbs_on.get(file).into_iter().flatten();
+            let climbs = climbs.filter_map(|id| self.climbs.get(&id.to_string()));
+            Some(json::photo(file, self.photos.get(file)?, climbs))
+        });
+        photos.collect()
+    }
 }
 
 /// All queries of the transaction see the same state, also while an import runs.
@@ -173,7 +256,7 @@ async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres>, Error> {
 }
 
 /// Any text that is not a UUID is an ID that does not exist.
-fn read_id(id: Id) -> Result<Uuid, Error> {
+fn read_id(id: Part) -> Result<Uuid, Error> {
     let Path(id) = id.map_err(|_| Error::NotFound)?;
     Uuid::parse_str(&id).map_err(|_| Error::NotFound)
 }
@@ -226,28 +309,36 @@ fn area_entries<'a>(
 
 /// The climbs among `children`, in the order of a list.
 fn route_entries<'a>(children: &[Child], routes: &'a [Loaded<Route>]) -> Vec<RouteEntry<'a>> {
+    let found = sorted_routes(children, routes).into_iter();
+    found
+        .map(|(child, route)| json::route_entry(child, &route.item))
+        .collect()
+}
+
+fn sorted_routes<'a, 'c>(
+    children: &'c [Child],
+    routes: &'a [Loaded<Route>],
+) -> Vec<(&'c Child, &'a Loaded<Route>)> {
     let by_id: BTreeMap<String, &Child> = children
         .iter()
         .map(|child| (child.id.to_string(), child))
         .collect();
-    let mut found: Vec<(&Child, &Route)> = routes
+    let mut found: Vec<(&Child, &Loaded<Route>)> = routes
         .iter()
-        .filter_map(|route| Some((*by_id.get(route.item.id())?, &route.item)))
+        .filter_map(|route| Some((*by_id.get(route.item.id())?, route)))
         .collect();
     found.sort_by_cached_key(|(child, route)| {
+        let route = &route.item;
         list_key(child.is_placed, child.wall_order, route.name(), route.id())
     });
-    let found = found.into_iter();
     found
-        .map(|(child, route)| json::route_entry(child, route))
-        .collect()
 }
 
 /// The names of the first climbs in the list of an area. Climbs without a name are
 /// skipped.
 fn first_names<'a>(children: &[Child], routes: &'a [Loaded<Route>]) -> Vec<&'a str> {
     let entries = route_entries(children, routes).into_iter();
-    let names = entries.filter_map(|entry| entry.name);
+    let names = entries.filter_map(|entry| entry.climb.name);
     names.take(FIRST_CLIMBS).collect()
 }
 

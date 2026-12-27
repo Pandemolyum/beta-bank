@@ -1,6 +1,6 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2026-12-26
+> Status: draft · Last updated: 2026-12-27
 >
 > Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
@@ -103,7 +103,7 @@ B1 and B3 have worked **online only** since 2026-12-25 ([design](designs/phase-1
 
 | # | Feature | Tier |
 |---|---|---|
-| T1 | Topo viewer: photo with vector route lines, pinch-zoom, tap a line to open the route, highlight one route | MVP |
+| T1 | Topo viewer: photo with vector route lines, pinch-zoom, tap a line to choose its route and then open it, highlight one route | MVP |
 | T2 | Take a photo or pick one from the gallery; it is resized and compressed on the device (Rust/WASM) before saving or uploading | MVP |
 | T3 | **Draw a route line with your finger:** add, move and delete points, and smooth the line into a curve | MVP |
 | T4 | Markers on the line: bolt, anchor/belay, piton, sling, unfinished, crux, start, top. The first five are point suffixes in openclimbing's path format (`B`, `A`, `P`, `S`, `U`, see the [OsmAPP source](https://github.com/zbycz/osmapp/blob/24ec893f9fffca1270f2eb390cb2bb65b76c7953/src/components/FeaturePanel/Climbing/utils/boltCodes.ts)). Crux, start and top are not part of the format, so step 22 of the [plan](designs/PLAN-OVERVIEW.md#phase-4-drawing-topos-on-the-phone-the-main-differentiator) must decide how to store them | MVP |
@@ -113,6 +113,8 @@ B1 and B3 have worked **online only** since 2026-12-25 ([design](designs/phase-1
 | T8 | Publish the topo: upload the photo to Wikimedia Commons and save the path to OSM through the user's accounts | v1 |
 | T9 | Multi-pitch topos: belay stations and pitch segments, each with its own grade | v1 |
 | T10 | Private sketches: personal beta marks on a topo (hand/foot holds, notes) that are never published | v1 |
+
+T1 has worked **online only** since 2026-12-27 ([design](designs/phase-1f-topo-viewer.md)). A tap chooses a line and does not open its route at once, because every fourth climb shares a part of its line with another one (decided 2026-12-26).
 
 ### 3.4 Personal logbook and beta
 
@@ -209,7 +211,7 @@ Grade       { system, original text, first and last table row, uncertain } or un
 Length      { original text, metres, unit?: metres|feet, covers: whole route|not stated }
             or unreadable
 Count       { original text, number | some } or unreadable
-Photo       { info: SourceInfo, author, width, height }
+Photo       { info: SourceInfo, author, license_url?, width, height }
 TopoLine    { tag, photo?, original text,
               points: [ {x, y, marker?, dotted_after} ] } or unreadable
 Tick        { id, user_id, route_id, date, style, partner?, notes, private }
@@ -238,24 +240,31 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **What no source places has its own section** in lists, with the names of the first climbs, because the names of these areas repeat (decided 2026-12-25). Areas in it without climbs are only counted. Climbs with and without an order along the wall are separate lists.
 - **A length without a unit is shown in metres,** with a sentence that says so (decided 2026-12-25). Red is only for "Not confirmed". Real dangers have another color and form.
 - **Converted values are marked** (decided 2026-12-26). Once a climber chose a grade system, lists show only the converted grade, with `≈`, and the page of a climb shows the recorded one next to it. A grade that is in no chosen system and can't be converted has the name of its system. A converted length quotes the text of the source and stays "Not confirmed". Without a choice, everything is shown as recorded ([rules](designs/phase-1e-grade-system-and-units.md#which-grade-is-shown)).
-- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. The one exception is the conversion of grades and lengths for display: the app does it itself, with the WASM package (decided 2026-12-26). Step 11 of the [plan](designs/PLAN-OVERVIEW.md#phase-2-offline-the-core-promise) decides who applies them offline.
+- **A photo is shown only with a complete credit** (decided 2026-12-26): its author and the name of its license are known. The author is `Attribution` or else `Artist`, as plain text. The server never sends any other photo ([rules](designs/phase-1f-topo-viewer.md#the-credit)).
+- **A line gets a warning if its photo is newer than the last edit of the climb in OSM** (decided 2026-12-26), because it may be in the wrong place. The rule misses a replaced photo if someone edited the climb later for another reason ([details](designs/phase-1f-topo-viewer.md#when-a-line-may-be-in-the-wrong-place)).
+- **Markers on a line are "Not confirmed"** (decided 2026-12-26), such as bolts and anchors, because nobody can confirm them yet.
+- **The app loads photos directly from Wikimedia Commons** (decided 2026-12-26), so Wikimedia sees the IP address of each climber. Step 11 decides again for region packs.
+- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. There are two exceptions, both with the WASM package (decided 2026-12-26): the app converts grades and lengths for display itself, and it asks how far a tap is from each line on a photo. Step 11 of the [plan](designs/PLAN-OVERVIEW.md#phase-2-offline-the-core-promise) decides who applies them offline.
 - Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
 
-The database stores the original data and not the records, because they can be read from it at any time (tables for [OSM](designs/phase-1a-osm-import.md#tables) and [OpenBeta](designs/phase-1b-openbeta-import.md#tables), decided 2026-12-24):
+The database stores the original data and not the records, because they can be read from it at any time (tables for [OSM](designs/phase-1a-osm-import.md#tables), [OpenBeta](designs/phase-1b-openbeta-import.md#tables) and [photos](designs/phase-1f-topo-viewer.md#the-tables), decided 2026-12-24 and 2026-12-26):
 
 ```
 import_run       { id, region, source, data_time, imported_at }
 osm_object       { kind, osm_id, version, edited_at, tags, place, node_ids,
-                   synced_at, missing_since? }
+                   region, synced_at, missing_since? }
 osm_member       { relation_id, position, kind, osm_id, role }
 openbeta_object  { kind, uuid, parent?, region?, fields, place?,
                    synced_at, missing_since? }
 climbing_id      { id, what: route|area, created_at }
 source_link      { source, id, is_main }
-tree_link        { child, parent?, wall_order?, is_placed }
+tree_link        { child, parent?, wall_order?, is_placed, region? }
+photo_link       { file, climb, region }
+commons_photo    { file, uploaded_at, width, height, images, metadata,
+                   synced_at, missing_since? }
 ```
 
-The table [`tree_link`](designs/phase-1c-read-api.md#the-table-tree_link) is calculated from the others: which area contains which areas and climbs. Every import replaces it.
+The table [`tree_link`](designs/phase-1c-read-api.md#the-table-tree_link) is calculated from the others: which area contains which areas and climbs. An import replaces only the links of its own region, and those of the areas above it, which have no region because several regions share them (decided 2026-12-26). The table `photo_link` says which climb has a line on which photo. The import of OSM makes it, because the name of a file has several forms.
 
 An object that is gone from its source is marked with `missing_since` and never deleted.
 
@@ -267,7 +276,7 @@ An object that is gone from its source is marked with `missing_since` and never 
 2. **cruxle.org / RockTopo**: confirm the exact CC variants and whether bulk import is acceptable to them.
 3. **Who reviews OSM edits?** (see [§2.3](#23-data-strategy), point 5) Decided 2026-12-13: edits are reviewed in Beta Bank before going to OSM. Still open: who reviews them (the author, other users or moderators).
 4. **Non-OSM users:** what is published, and where, for users who don't want OSM or Wikimedia accounts? One option is the Beta Bank database under ODbL, with the photo license chosen at upload.
-5. **Test area:** Decided 2026-12-13: the app launches in North America first. Decided 2026-12-14: the test area is Red River Gorge, Kentucky.
+5. **Test area:** Decided 2026-12-13: the app launches in North America first. Decided 2026-12-14: the test area is Red River Gorge, Kentucky. Decided 2026-12-26: Falls of Lana, Vermont, is the second one, because Red River Gorge has no photo in OSM ([design](designs/phase-1f-topo-viewer.md)).
 6. **Offline map tiles** (see [§2.3](#23-data-strategy), point 7): self-host PMTiles or use a commercial provider whose terms allow offline caching.
 7. **Confirming lengths and anchors** (see the trust rule in [§5](#5-core-data-model-sketch)): which step lets users add and confirm them? [C2](#35-community-and-contribution) (corrections) comes after the MVP. Also open: what happens to a value and its confirmations after a review, and whether a length can be confirmed when its unit, or the part of the route it covers, is unclear.
 

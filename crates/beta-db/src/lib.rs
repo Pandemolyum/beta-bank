@@ -1,12 +1,14 @@
 //! Turns rows of the database into the types of `beta-core`.
 //!
-//! The design is in `docs/designs/phase-1c-read-api.md`. The tables are in
+//! The design is in `docs/designs/phase-1c-read-api.md`, and that of the photos in
+//! `docs/designs/phase-1f-topo-viewer.md`. The tables are in
 //! `crates/beta-ingest/migrations/`.
 
 use std::fmt;
 
 pub mod load;
 pub mod object;
+pub mod photo;
 pub mod tree;
 
 #[derive(Debug)]

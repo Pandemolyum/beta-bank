@@ -3,7 +3,7 @@
 
 use beta_core::grade::{Grade, System};
 use beta_core::length::{Covers, Length, Unit};
-use beta_core::topo::{Marker, TopoPath};
+use beta_core::topo::{Marker, TopoPath, distance};
 use serde_json::Value;
 
 fn entries(json: &str) -> Vec<Value> {
@@ -96,5 +96,21 @@ fn topo_lines() {
             ));
             assert_eq!(path.encode(), step["result"].as_str().unwrap());
         }
+    }
+}
+
+#[test]
+fn line_distances() {
+    let pair = |value: &Value| (value[0].as_f64().unwrap(), value[1].as_f64().unwrap());
+    for entry in entries(include_str!(
+        "../../../fixtures/expected/line-distances.json"
+    )) {
+        let points = entry["points"].as_array().unwrap().iter();
+        let points: Vec<(f64, f64)> = points.map(pair).collect();
+        let found = distance(&points, pair(&entry["at"]), pair(&entry["size"]));
+        let expected = entry["distance"].as_f64();
+        assert_eq!(found.is_some(), expected.is_some(), "{entry}");
+        let difference = found.unwrap_or(0.0) - expected.unwrap_or(0.0);
+        assert!(difference.abs() < 0.000_001, "{found:?}: {entry}");
     }
 }

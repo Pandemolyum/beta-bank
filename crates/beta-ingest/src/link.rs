@@ -86,7 +86,7 @@ async fn load_osm(tx: &mut Tx<'_>, region: &Region) -> Result<BTreeMap<OsmId, Os
         "SELECT kind, osm_id, version, ST_Y(place) AS latitude, ST_X(place) AS longitude,
                 tags, node_ids
          FROM osm_object
-         WHERE missing_since IS NULL AND synced_at =
+         WHERE region = $1 AND missing_since IS NULL AND synced_at =
              (SELECT max(data_time) FROM import_run WHERE region = $1 AND source = 'osm')",
     )
     .bind(region.name)
@@ -331,6 +331,6 @@ fn climb_source(uuid: &str) -> String {
     Source::OpenBeta(OpenBetaKind::Climb, uuid.to_string()).to_string()
 }
 
-fn area_source(uuid: &str) -> String {
+pub(crate) fn area_source(uuid: &str) -> String {
     Source::OpenBeta(OpenBetaKind::Area, uuid.to_string()).to_string()
 }

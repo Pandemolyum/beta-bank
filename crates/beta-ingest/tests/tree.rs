@@ -92,7 +92,7 @@ async fn the_tree_does_not_depend_on_the_order_of_the_imports(pool: PgPool) {
     // As in a new database.
     sqlx::query(
         "TRUNCATE import_run, osm_object, osm_member, openbeta_object, climbing_id, source_link,
-             tree_link",
+             tree_link, photo_link",
     )
     .execute(&pool)
     .await

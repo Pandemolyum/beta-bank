@@ -6,8 +6,7 @@ import { Server, answerOf } from '../core/server';
 import { Settings } from '../core/settings';
 import { AreaRow } from '../shared/area-row';
 import { Attribution } from '../shared/attribution';
-import { GradeText } from '../shared/grade-text';
-import { Icon } from '../shared/icon';
+import { ClimbRow } from '../shared/climb-row';
 import {
   GRADE_SYSTEMS,
   PLACES,
@@ -15,12 +14,11 @@ import {
   label,
   positionText,
   sourceNames,
-  styleNames,
 } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
-import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
 import { PathNav } from '../shared/path-nav';
+import { PhotoPreview } from '../shared/photo-preview';
 import { Sources } from '../shared/sources';
 import { Warnings, goneWarning } from '../shared/warnings';
 
@@ -37,12 +35,11 @@ interface Section {
   imports: [
     AreaRow,
     Attribution,
-    GradeText,
-    Icon,
+    ClimbRow,
     LoadState,
-    Mark,
     PageHeading,
     PathNav,
+    PhotoPreview,
     RouterLink,
     Sources,
     Warnings,
@@ -119,7 +116,6 @@ export class Area {
 
   protected readonly positionText = positionText;
   protected readonly sourceNames = sourceNames;
-  protected readonly styleNames = styleNames;
 
   protected placeLabel(what: string): string {
     return label(PLACES, what);

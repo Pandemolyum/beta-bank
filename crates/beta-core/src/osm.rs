@@ -320,24 +320,31 @@ fn hazards(tags: &Tags) -> Vec<Hazard> {
         .collect()
 }
 
+/// In the order of the numbers in the tags, with the tag without a number first. As text,
+/// `:10` would come before `:2` and before the one without a number.
 fn topo_lines(tags: &Tags) -> Vec<TopoLine> {
-    tags.iter()
-        .filter_map(|(tag, text)| {
-            let photo_tag = tag.strip_suffix(":path")?;
-            let number = photo_tag.strip_prefix("wikimedia_commons")?;
-            let is_number =
-                |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_digit());
-            if !number.is_empty() && !number.strip_prefix(':').is_some_and(is_number) {
-                return None;
+    let lines = tags.iter().filter_map(|(tag, text)| {
+        let photo_tag = tag.strip_suffix(":path")?;
+        let number = photo_tag.strip_prefix("wikimedia_commons")?;
+        let is_number = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_digit());
+        let number = match number {
+            "" => 0,
+            _ => {
+                let digits = number.strip_prefix(':').filter(|text| is_number(text))?;
+                digits.parse().unwrap_or(u64::MAX)
             }
-            Some(TopoLine {
-                tag: tag.clone(),
-                photo: tags.get(photo_tag).and_then(|value| file_name(value)),
-                text: text.clone(),
-                path: TopoPath::parse(text),
-            })
-        })
-        .collect()
+        };
+        let line = TopoLine {
+            tag: tag.clone(),
+            photo: tags.get(photo_tag).and_then(|value| file_name(value)),
+            text: text.clone(),
+            path: TopoPath::parse(text),
+        };
+        Some((number, line))
+    });
+    let mut lines: Vec<(u64, TopoLine)> = lines.collect();
+    lines.sort_by_key(|(number, _)| *number);
+    lines.into_iter().map(|(_, line)| line).collect()
 }
 
 fn is_yes(tags: &Tags, key: &str) -> bool {

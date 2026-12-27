@@ -11,7 +11,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::grade::{Grade, ShownGrade, System};
 use crate::length::{Covers, Length, Unit};
-use crate::topo::{Marker, Point, TopoPath};
+use crate::topo::{self, Marker, Point, TopoPath};
 
 /// Runs when the module loads. Writes panic messages to the browser console.
 #[wasm_bindgen(start)]
@@ -181,4 +181,18 @@ impl TopoLine {
     fn point(&self, index: usize) -> Option<&Point> {
         self.0.points().get(index)
     }
+}
+
+/// The distance from a position to a topo line, in pixels of an image with this size.
+/// `points` has x and y of each point one after the other. These and the position are from
+/// 0 to 1. `undefined` for an odd number of values, without a point, or if a number is not
+/// finite.
+#[wasm_bindgen(js_name=lineDistance)]
+pub fn line_distance(points: &[f64], x: f64, y: f64, width: f64, height: f64) -> Option<f64> {
+    let (pairs, rest) = points.as_chunks::<2>();
+    if !rest.is_empty() {
+        return None;
+    }
+    let points: Vec<(f64, f64)> = pairs.iter().map(|[x, y]| (*x, *y)).collect();
+    topo::distance(&points, (x, y), (width, height))
 }

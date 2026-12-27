@@ -7,7 +7,7 @@ import { LoadState } from './load-state';
 async function render(
   error: Error | undefined,
   isLoading = false,
-  what: 'area' | 'climb' = 'climb',
+  what: 'area' | 'climb' | 'photo' = 'climb',
 ) {
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const resource = {
@@ -38,9 +38,9 @@ describe('LoadState', () => {
     expect(page.querySelector('button')).toBeNull();
   });
 
-  it('names an area', async () => {
-    const { page } = await render(status(404), false, 'area');
-    expect(page.querySelector('h1')?.textContent).toBe('No area found at this address');
+  it.each(['area', 'photo'] as const)('names the %s', async (what) => {
+    const { page } = await render(status(404), false, what);
+    expect(page.querySelector('h1')?.textContent).toBe(`No ${what} found at this address`);
   });
 
   // Angular reports a timeout and a lost network with the status 0.

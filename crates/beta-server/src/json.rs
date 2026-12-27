@@ -12,7 +12,9 @@ use beta_core::route::{
     RouteRecord, Style, is_dangerous,
 };
 use beta_core::source::{Source, SourceInfo};
+use beta_core::topo::{Marker, Point};
 use beta_db::load::Loaded;
+use beta_db::photo::LoadedPhoto;
 use beta_db::tree::{Above, Child};
 use serde::Serialize;
 use uuid::Uuid;
@@ -41,6 +43,9 @@ pub enum Content<'a> {
     Route {
         route: RouteJson<'a>,
     },
+    Photo {
+        photo: PhotoJson<'a>,
+    },
 }
 
 #[derive(Serialize)]
@@ -54,6 +59,8 @@ pub struct AreaJson<'a> {
     pub records: Vec<AreaRecordJson<'a>>,
     pub areas: Vec<AreaEntry<'a>>,
     pub routes: Vec<RouteEntry<'a>>,
+    /// Those of the climbs directly in it.
+    pub photos: Vec<PhotoJson<'a>>,
 }
 
 #[derive(Serialize)]
@@ -67,6 +74,69 @@ pub struct RouteJson<'a> {
     pub grades_conflict: bool,
     pub may_be_closed: bool,
     pub records: Vec<RouteRecordJson<'a>>,
+    pub photos: Vec<PhotoJson<'a>>,
+}
+
+/// A photo with its credit, and with the lines of all climbs on it. The license of the
+/// answer covers the lines, and `license` only the image.
+#[derive(Serialize)]
+pub struct PhotoJson<'a> {
+    file: &'a str,
+    source: String,
+    source_url: Option<String>,
+    /// Plain text.
+    author: &'a str,
+    license: &'a str,
+    license_url: Option<&'a str>,
+    uploaded_at: &'a str,
+    synced_at: &'a str,
+    width: u32,
+    height: u32,
+    /// From small to large.
+    images: Vec<ImageJson<'a>>,
+    /// By their first point, from left to right.
+    pub lines: Vec<LineJson<'a>>,
+}
+
+#[derive(Serialize)]
+struct ImageJson<'a> {
+    width: u32,
+    height: u32,
+    url: &'a str,
+}
+
+/// `source` and `tag` together identify a line.
+#[derive(Serialize)]
+pub struct LineJson<'a> {
+    climb: ClimbSummary<'a>,
+    source: String,
+    tag: &'a str,
+    /// The photo was replaced after the last edit of the object with the line, so the line
+    /// may be in the wrong place.
+    is_older_than_photo: bool,
+    points: Vec<PointJson>,
+}
+
+/// From 0 to 1, or slightly outside.
+#[derive(Serialize)]
+struct PointJson {
+    x: f64,
+    y: f64,
+    marker: Option<&'static str>,
+    is_dotted_after: bool,
+}
+
+/// What every list of climbs shows.
+#[derive(Serialize)]
+pub struct ClimbSummary<'a> {
+    id: &'a str,
+    pub name: Option<&'a str>,
+    grade: Option<GradeJson<'a>>,
+    has_other_grades: bool,
+    safety: Option<SafetyJson<'a>>,
+    styles: Vec<&'a str>,
+    may_be_closed: bool,
+    has_hazards: bool,
 }
 
 /// An area in a path.
@@ -95,20 +165,14 @@ pub struct AreaEntry<'a> {
     has_hazards: bool,
 }
 
-/// A climb in a list.
+/// A climb in the list of an area.
 #[derive(Serialize)]
 pub struct RouteEntry<'a> {
-    id: &'a str,
-    pub name: Option<&'a str>,
+    #[serde(flatten)]
+    pub climb: ClimbSummary<'a>,
     other_names: Vec<&'a str>,
-    grade: Option<GradeJson<'a>>,
-    has_other_grades: bool,
-    safety: Option<SafetyJson<'a>>,
-    styles: Vec<&'a str>,
     wall_order: Option<i64>,
     is_placed: bool,
-    may_be_closed: bool,
-    has_hazards: bool,
 }
 
 /// A grade of a climb, with all sources that have it.
@@ -141,7 +205,6 @@ pub struct AreaRecordJson<'a> {
     hazards: Vec<HazardJson<'a>>,
 }
 
-/// Topo lines are not sent, because no client could credit their photo.
 #[derive(Serialize)]
 pub struct RouteRecordJson<'a> {
     #[serde(flatten)]
@@ -282,17 +345,100 @@ pub fn area_entry<'a>(
 
 pub fn route_entry<'a>(child: &Child, route: &'a Route) -> RouteEntry<'a> {
     RouteEntry {
+        climb: climb_summary(route),
+        other_names: route.other_names(),
+        wall_order: child.wall_order,
+        is_placed: child.is_placed,
+    }
+}
+
+fn climb_summary(route: &Route) -> ClimbSummary<'_> {
+    ClimbSummary {
         id: route.id(),
         name: route.name(),
-        other_names: route.other_names(),
         grade: route.list_grade().map(grade),
         has_other_grades: route.has_other_grades(),
         safety: route.safety().map(safety),
         styles: route.styles().into_iter().map(style).collect(),
-        wall_order: child.wall_order,
-        is_placed: child.is_placed,
         may_be_closed: route.may_be_closed(),
         has_hazards: route.has_hazards(),
+    }
+}
+
+/// `climbs` are those with a line on this file.
+pub fn photo<'a>(
+    file: &'a str,
+    loaded: &'a LoadedPhoto,
+    climbs: impl Iterator<Item = &'a Loaded<Route>>,
+) -> PhotoJson<'a> {
+    let LoadedPhoto { photo, images } = loaded;
+    let mut lines: Vec<LineJson> = climbs
+        .flat_map(|climb| lines(file, loaded, climb))
+        .collect();
+    // Two climbs can begin at the same point.
+    lines.sort_by(|a, b| {
+        let x = |line: &LineJson| line.points.first().map_or(0.0, |point| point.x);
+        let rest = |line: &LineJson<'a>| (line.climb.name, line.climb.id, line.tag);
+        x(a).total_cmp(&x(b)).then_with(|| rest(a).cmp(&rest(b)))
+    });
+    PhotoJson {
+        file,
+        source: photo.info.source.to_string(),
+        source_url: source_url(&photo.info.source),
+        author: &photo.author,
+        license: &photo.info.license,
+        license_url: photo.license_url.as_deref(),
+        uploaded_at: photo.info.version.as_deref().unwrap_or_default(),
+        synced_at: &photo.info.synced_at,
+        width: photo.width,
+        height: photo.height,
+        images: images
+            .iter()
+            .map(|image| ImageJson {
+                width: image.width,
+                height: image.height,
+                url: &image.url,
+            })
+            .collect(),
+        lines,
+    }
+}
+
+/// The readable lines of a climb on this file.
+fn lines<'a>(
+    file: &'a str,
+    loaded: &'a LoadedPhoto,
+    climb: &'a Loaded<Route>,
+) -> impl Iterator<Item = LineJson<'a>> {
+    let records = climb.item.records().iter();
+    let lines = records.flat_map(|record| record.topo_lines.iter().map(move |line| (record, line)));
+    lines
+        .filter(move |(_, line)| line.photo.as_deref() == Some(file))
+        .filter_map(move |(record, line)| {
+            let edited_at = climb.edited_at.get(&record.info.source);
+            Some(LineJson {
+                climb: climb_summary(&climb.item),
+                source: record.info.source.to_string(),
+                tag: &line.tag,
+                is_older_than_photo: edited_at.is_some_and(|time| loaded.photo.is_newer_than(time)),
+                points: line.path.as_ref()?.points().iter().map(point).collect(),
+            })
+        })
+}
+
+fn point(point: &Point) -> PointJson {
+    PointJson {
+        x: point.x.number(),
+        y: point.y.number(),
+        marker: point.marker.as_ref().map(|marker| match marker {
+            Marker::Bolt => "bolt",
+            Marker::Anchor => "anchor",
+            Marker::Piton => "piton",
+            Marker::Sling => "sling",
+            Marker::Unfinished => "unfinished",
+            Marker::Other(_) => "other",
+        }),
+        is_dotted_after: point.dotted_after,
     }
 }
 

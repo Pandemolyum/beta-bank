@@ -19,6 +19,7 @@ mod boundary;
 
 pub mod area;
 pub mod grade;
+pub mod html;
 pub mod length;
 mod number;
 pub mod openbeta;

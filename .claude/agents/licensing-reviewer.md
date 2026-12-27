@@ -19,7 +19,7 @@ Check the diff (or the files you're pointed at) for:
 1. Records created or merged without provenance (`source`, `source_id`, `license`, sync time), or transformations that drop it. Local edits are derived from user records: check that an import never changes or removes one.
 2. Data from banned sources (Mountain Project, theCrag bulk, UKClimbing, 27crags, Vertical-Life/8a), or importers for unverified sources (Camptocamp, cruxle, RockTopo) without a confirmed license in FEATURES.md.
 3. OpenBeta data flowing into OSM write-back.
-4. Missing or incomplete attribution in UI or exports (OSM, OpenBeta, per-photo author and license).
+4. Missing or incomplete attribution in UI or exports (OSM, OpenBeta, and the credit of each photo: its name with a link to its page on Commons, the author as plain text, the license with a link, and a note that it may be resized). A photo without an author or a license must never be shown, and its lines must never be merged into the image.
 5. Anything that changes the ODbL status of the merged database or ships it under another license.
 6. Requests to `tile.openstreetmap.org`, or offline tile caching from a provider whose terms aren't confirmed.
 7. OSM/Commons publishing that uses a shared account instead of the user's OAuth token.
