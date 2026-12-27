@@ -7,10 +7,15 @@ use beta_core::source::OsmKind;
 use serde::Deserialize;
 
 use crate::Error;
+use crate::http::{Server, USER_AGENT};
 use crate::region::Region;
 use crate::report::escape;
 
-pub const URL: &str = "https://overpass-api.de/api/interpreter";
+pub const SERVER: Server = Server {
+    name: "Overpass",
+    url: "https://overpass-api.de/api/interpreter",
+    user_agent: USER_AGENT,
+};
 
 /// The names and IDs of mappers are left out on purpose.
 #[derive(Clone, Debug, PartialEq)]

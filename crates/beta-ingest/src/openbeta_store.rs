@@ -106,7 +106,7 @@ fn rows<'a>(region: &'a Region, answer: &'a OpenBetaAnswer) -> Vec<Row<'a>> {
 }
 
 /// The text form of times in `beta-core`.
-async fn utc_text(tx: &mut Tx<'_>, seconds: u64) -> Result<String, Error> {
+pub(crate) async fn utc_text(tx: &mut Tx<'_>, seconds: u64) -> Result<String, Error> {
     let text = sqlx::query_scalar(
         "SELECT to_char(to_timestamp($1::bigint) AT TIME ZONE 'UTC',
                         'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",

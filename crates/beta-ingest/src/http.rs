@@ -21,20 +21,35 @@ const MAX_ANSWER_BYTES: u64 = 200_000_000;
 
 const MAX_ERROR_CHARS: usize = 1_000;
 
+/// For the sources that don't ask for more.
+pub const USER_AGENT: &str = concat!("beta-bank-ingest/", env!("CARGO_PKG_VERSION"));
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Server<'a> {
+    /// For error messages.
+    pub name: &'a str,
+    pub url: &'a str,
+    pub user_agent: &'a str,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Body<'a> {
-    /// The form field `data`, for Overpass.
-    Form(&'a str),
+    /// The fields of a form, for Overpass and Commons.
+    Form(&'a [(&'a str, &'a str)]),
     /// For OpenBeta.
     Json(&'a str),
 }
 
-/// `server` is the name in error messages. Tries again after each of the
-/// `delays` if the server has a temporary error.
-pub fn fetch(server: &str, url: &str, body: &Body, delays: &[Duration]) -> Result<String, Error> {
+/// Tries again after each of the `delays` if the server has a temporary error.
+pub fn fetch(server: &Server, body: &Body, delays: &[Duration]) -> Result<String, Error> {
+    let Server {
+        name,
+        url,
+        user_agent,
+    } = server;
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(TIMEOUT))
-        .user_agent(concat!("beta-bank-ingest/", env!("CARGO_PKG_VERSION")))
+        .user_agent(*user_agent)
         // An error can then show the server's text.
         .http_status_as_error(false)
         .build()
@@ -46,7 +61,7 @@ pub fn fetch(server: &str, url: &str, body: &Body, delays: &[Duration]) -> Resul
             Ok((status, text)) => {
                 let text: String = text.trim().chars().take(MAX_ERROR_CHARS).collect();
                 (
-                    format!("{server} answered with HTTP {status}: {}", escape(&text)).into(),
+                    format!("{name} answered with HTTP {status}: {}", escape(&text)).into(),
                     matches!(status, 429 | 502 | 503 | 504),
                 )
             }
@@ -74,7 +89,7 @@ pub fn fetch(server: &str, url: &str, body: &Body, delays: &[Duration]) -> Resul
 fn request(agent: &ureq::Agent, url: &str, body: &Body) -> Result<(u16, String), ureq::Error> {
     let request = agent.post(url);
     let mut response = match body {
-        Body::Form(data) => request.send_form([("data", data)])?,
+        Body::Form(fields) => request.send_form(fields.iter().copied())?,
         Body::Json(json) => request.content_type("application/json").send(*json)?,
     };
     let status = response.status().as_u16();
@@ -130,30 +145,38 @@ mod tests {
 
     fn fetch_from(statuses: &'static [u16], body: Body) -> (Result<String, String>, Vec<String>) {
         let (url, requests) = server(statuses);
-        let result = fetch("The server", &url, &body, &[Duration::ZERO; 3]);
+        let server = Server {
+            name: "The server",
+            url: &url,
+            user_agent: "beta-bank-ingest/1 (someone)",
+        };
+        let result = fetch(&server, &body, &[Duration::ZERO; 3]);
         let result = result.map_err(|error| error.to_string());
         (result, requests.join().unwrap())
     }
 
     #[test]
     fn a_temporary_error_is_tried_again() {
-        let (result, requests) = fetch_from(&[502, 200], Body::Form("a b;"));
+        let (result, requests) = fetch_from(
+            &[502, 200],
+            Body::Form(&[("data", "a b;"), ("other", "é|")]),
+        );
         assert_eq!(result.unwrap(), "text for 200");
         assert_eq!(requests.len(), 2);
         let request = requests[0].to_lowercase();
         assert!(request.starts_with("post / "), "{request}");
         assert!(
-            request.contains("user-agent: beta-bank-ingest/"),
+            request.contains("user-agent: beta-bank-ingest/1 (someone)\r\n"),
             "{request}"
         );
         assert!(request.contains("\r\n\r\ndata=a"), "{request}");
-        assert!(request.ends_with("b%3b"), "{request}");
+        assert!(request.ends_with("b%3b&other=%c3%a9%7c"), "{request}");
     }
 
     #[test]
     fn a_lasting_error_shows_the_text_of_the_server() {
         // The server stops after these requests, so one more would also fail.
-        let (result, requests) = fetch_from(&[502, 502, 502, 502], Body::Form("a"));
+        let (result, requests) = fetch_from(&[502, 502, 502, 502], Body::Form(&[]));
         let error = result.unwrap_err();
         assert!(
             error.contains("The server answered with HTTP 502: text for 502"),
@@ -161,7 +184,7 @@ mod tests {
         );
         assert_eq!(requests.len(), 4);
 
-        let error = fetch_from(&[400], Body::Form("a")).0.unwrap_err();
+        let error = fetch_from(&[400], Body::Form(&[])).0.unwrap_err();
         assert!(error.contains("400: text for 400"), "{error}");
     }
 

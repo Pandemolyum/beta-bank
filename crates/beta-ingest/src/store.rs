@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use beta_core::area::AreaRecord;
 use beta_core::osm::{self, OsmRecord};
 use beta_core::osm_join::{Joined, OsmId, What, Why, comparable_name, join, objects};
-use beta_core::route::RouteRecord;
+use beta_core::route::{Route, RouteRecord};
 use beta_core::source::OsmKind;
 use beta_db::object::{columns, read_id, read_what, source, what_text};
 use sqlx::{PgPool, Postgres, Transaction};
@@ -92,6 +92,8 @@ pub async fn write(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<
     let plan = plan(groups, &links);
     let new_ids = create_ids(tx, &joined, &plan).await?;
     replace_links(tx, &links, &plan, &new_ids).await?;
+
+    report.photos = replace_photo_links(tx, region, answer, &joined, &plan, &new_ids).await?;
 
     insert_run(tx, region, SOURCE, &answer.data_time).await?;
 
@@ -436,6 +438,53 @@ async fn replace_links(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// Stores on which photos the climbs of the region have a readable line. The names are
+/// written as `beta-core` writes them, so that SQL can compare them. Returns the number of
+/// photos.
+async fn replace_photo_links(
+    tx: &mut Tx<'_>,
+    region: &Region,
+    answer: &Answer,
+    joined: &Joined,
+    plan: &Plan,
+    new_ids: &BTreeMap<usize, String>,
+) -> Result<usize, Error> {
+    let (mut files, mut climbs) = (Vec::new(), Vec::new());
+    for (index, (group, assigned)) in joined.groups.iter().zip(&plan.assigned).enumerate() {
+        if group.what != What::Route {
+            continue;
+        }
+        let id = match assigned {
+            Assigned::Kept(id) | Assigned::TakenOver(id) => id,
+            Assigned::New => new_ids.get(&index).ok_or("a group has no ID")?,
+        };
+        let mut route = Route::new(id.clone());
+        for object in objects(group, &answer.elements) {
+            if let Some(OsmRecord::Route(record)) = osm::read(&object, &answer.data_time) {
+                route.set_record(record);
+            }
+        }
+        for file in route.photos() {
+            files.push(file.to_string());
+            climbs.push(id.as_str());
+        }
+    }
+    sqlx::query("DELETE FROM photo_link WHERE region = $1")
+        .bind(region.name)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO photo_link (file, climb, region)
+         SELECT file, climb::uuid, $3 FROM unnest($1::text[], $2::text[]) AS a (file, climb)",
+    )
+    .bind(&files)
+    .bind(climbs)
+    .bind(region.name)
+    .execute(&mut **tx)
+    .await?;
+    Ok(files.iter().collect::<BTreeSet<_>>().len())
 }
 
 fn report_groups(joined: &Joined, answer: &Answer, report: &mut Report) {

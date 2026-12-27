@@ -16,7 +16,7 @@ use beta_ingest::store::{Outcome, import};
 use serde_json::Value;
 use sqlx::PgPool;
 
-pub const TABLES: [&str; 7] = [
+pub const TABLES: [&str; 9] = [
     "import_run",
     "osm_object",
     "osm_member",
@@ -24,6 +24,8 @@ pub const TABLES: [&str; 7] = [
     "climbing_id",
     "source_link",
     "tree_link",
+    "photo_link",
+    "commons_photo",
 ];
 
 pub const FILE: &str = include_str!("../import.json");

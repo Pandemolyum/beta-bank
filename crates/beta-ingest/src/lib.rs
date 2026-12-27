@@ -2,10 +2,13 @@
 //!
 //! The designs are in `docs/designs/phase-1a-osm-import.md` and
 //! `docs/designs/phase-1b-openbeta-import.md`. That of the area tree is in
-//! `docs/designs/phase-1c-read-api.md`.
+//! `docs/designs/phase-1c-read-api.md`, and that of the photos in
+//! `docs/designs/phase-1f-topo-viewer.md`.
 
 use sqlx::migrate::Migrator;
 
+pub mod commons;
+pub mod commons_store;
 pub mod http;
 pub mod ids;
 pub mod link;
