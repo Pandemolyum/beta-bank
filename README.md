@@ -2,7 +2,7 @@
 
 A mobile-first, offline-capable app for outdoor climbers: areas, routes and topos (photos with route lines drawn on them), built on open data from OpenStreetMap and Wikimedia Commons. Android comes first. The same build also runs as a web app.
 
-The project is at an early stage: two commands import the climbs of Red River Gorge from OpenStreetMap and OpenBeta into a database, a server answers questions about them, and the app shows them. A climber can walk from the region down to a climb, and choose the grade systems and the unit of length in the settings. This works online only, with the server on the development computer. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
+The project is at an early stage: two commands import the climbs of a region from OpenStreetMap and OpenBeta into a database, a third one the credits of its photos from Wikimedia Commons, a server answers questions about them, and the app shows them. There are two regions: Red River Gorge in Kentucky, and Falls of Lana in Vermont, which has photos with lines. A climber can walk from the country down to a climb, see it as a line on a photo, zoom in, and choose the grade systems and the unit of length in the settings. This works online only, with the server on the development computer. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
 
 ## Set up
 
@@ -14,7 +14,7 @@ Install these tools first:
 | [Node](https://nodejs.org/) | 26 (CI uses the version in [`app/.nvmrc`](app/.nvmrc)) | Everything |
 | [wasm-pack](https://crates.io/crates/wasm-pack) | Exactly 0.15.2: `cargo install wasm-pack --version 0.15.2 --locked` | Everything except `check:rust` |
 | [cargo-llvm-cov](https://crates.io/crates/cargo-llvm-cov) | 0.9.4: `cargo install cargo-llvm-cov --version 0.9.4 --locked` | Only `coverage:rust` |
-| [Docker](https://docs.docker.com/engine/install/) | Any recent version | The database: `db:start`, `import:osm`, `import:openbeta`, `server` and `test:db` |
+| [Docker](https://docs.docker.com/engine/install/) | Any recent version | The database: `db:start`, `import:osm`, `import:openbeta`, `import:commons`, `server` and `test:db` |
 | JDK | 21 or newer | Android |
 | [Android SDK](https://developer.android.com/studio) | Platform 37. Set `ANDROID_HOME` to its folder. | Android |
 
@@ -44,8 +44,9 @@ Run these from `app/`.
 | `npm run coverage:rust` | Measures how many lines of the Rust parsers and of the rules for joining, matching and the area tree the tests run. Fails below 90%. |
 | `npm run db:start` | Creates or starts the database in Docker, and waits until it answers |
 | `npm run db:stop` | Stops the database. The data stays. |
-| `npm run import:osm -- red-river-gorge` | Downloads the region from OpenStreetMap and stores it in the database. Run it again to update. |
-| `npm run import:openbeta -- red-river-gorge` | The same for [OpenBeta](https://openbeta.io/). Both imports then work out which climbs and areas are the same in both sources. |
+| `npm run import:osm -- <region>` | Downloads the region from OpenStreetMap and stores it in the database. Run it again to update. The regions are `red-river-gorge` and `falls-of-lana`. |
+| `npm run import:openbeta -- <region>` | The same for [OpenBeta](https://openbeta.io/). Both imports then work out which climbs and areas are the same in both sources. |
+| `npm run import:commons -- <region>` | Asks [Wikimedia Commons](https://commons.wikimedia.org/) for the credits and the image addresses of the photos that have a line. Run it after each `import:osm`. Red River Gorge has no such photo. |
 | `npm run server` | Starts the [server](#the-server) on `http://127.0.0.1:3000`. Ctrl+C ends it. |
 | `npm run test:db` | Runs the tests of the imports and of the server that need the database, each in a database of its own |
 | `npm run android:apk` | Builds a debug APK from the last production build (Linux and macOS only) |
@@ -57,8 +58,9 @@ Run these from `app/`.
 
 PostgreSQL 18 with PostGIS runs in the container `beta-bank-db`, reachable only from this computer (`127.0.0.1:5432`) and limited to 512 MB of memory. Its data is in the Docker volume of the same name. The import applies the [migrations](crates/beta-ingest/migrations/) by itself.
 
-- **License:** the database is under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), not under the MIT license of the code. A copy that you pass on stays under the ODbL and needs the attribution "[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), OpenBeta". The table `openbeta_object` alone is [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
-- **Saved answers:** each import saves the answer of the server in `target/osm/` or `target/openbeta/`. The files in `target/osm/` contain the names of mappers, so don't pass them on. `--file <path>` imports one again.
+- **License:** the database is under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), not under the MIT license of the code. A copy that you pass on stays under the ODbL and needs the attribution "[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), OpenBeta". The table `openbeta_object` alone is [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The table `commons_photo` has the author and the license of each photo, and no image.
+- **Regions:** each import changes only its own [region](docs/designs/phase-1f-topo-viewer.md#two-regions). USA is above both.
+- **Saved answers:** each import saves the answer of the server in `target/osm/`, `target/openbeta/` or `target/commons/`. The files in `target/osm/` contain the names of mappers, so don't pass them on. `--file <path>` imports one again.
 - **Matches:** once the region has OpenBeta data, each import writes all climbs and areas that are the same in both sources to a file in `target/matches/`, with the names and grades of both. It contains OpenStreetMap data, so the ODbL applies to it too. The rules are in the [design](docs/designs/phase-1b-openbeta-import.md#which-climbs-are-the-same).
 - **Area tree:** once the region has OpenBeta data, each import also stores which area contains which areas and climbs. The rules are in the [design](docs/designs/phase-1c-read-api.md#how-the-tree-is-made). A database that was filled before this update has no tree yet: run one of the two imports again. A saved answer is enough.
 - **Too many objects gone:** an import stops if more than 10% of the region, and more than 20 objects, are gone from its source. The import from OpenBeta also stops if the region has fewer climbs than it says, by the same limits. Read the report. If the change is real, run the command that it prints.
@@ -81,9 +83,10 @@ The app keeps each answer for 5 minutes. After a new import, reload the page or 
 
 | Request | Answer |
 |---|---|
-| `GET /v1/areas` | The areas with nothing above them, today only USA, and the area that the app opens first |
-| `GET /v1/areas/<id>` | One area, the paths to it from the top, and the areas and climbs directly in it |
-| `GET /v1/routes/<id>` | One climb with the values of each source, the paths to it, and what a climber must know, such as grades that disagree |
+| `GET /v1/areas` | The areas with nothing above them, today only USA, and the area that the app opens first. With both regions this is USA too. |
+| `GET /v1/areas/<id>` | One area, the paths to it from the top, the areas and climbs directly in it, and their photos |
+| `GET /v1/routes/<id>` | One climb with the values of each source, the paths to it, its photos, and what a climber must know, such as grades that disagree |
+| `GET /v1/photos/<name>` | One photo with its credit, the addresses of its images, and the lines of all climbs on it |
 
 Start at the top, and follow the `id` of an area down to a climb:
 
@@ -91,11 +94,12 @@ Start at the top, and follow the `id` of an area down to a climb:
 curl http://127.0.0.1:3000/v1/areas
 ```
 
-- **License:** every answer contains its license, the ODbL, and the attribution that a client must show.
+- **License:** every answer contains its license, the ODbL, and the attribution that a client must show. Each photo has its own author and license, and a client must show them next to it.
+- **Images:** the app loads them directly from Wikimedia, which then sees the IP address of the phone.
 - **Text:** anyone can edit the sources, so show all text as plain text and never as HTML.
 - **Other web pages:** every web page may read the answers, because the data is public (`Access-Control-Allow-Origin: *`).
 - **Address:** only this computer can reach the server. `BETA_LISTEN=<address>:<port>` changes that, but there is no TLS, no login and no limit on requests.
-- **Format:** the designs of [Phase 1c](docs/designs/phase-1c-read-api.md#the-json-format) and [Phase 1d](docs/designs/phase-1d-area-and-climb-screens.md#changes-to-the-json-format) describe all fields. [`fixtures/api/`](fixtures/README.md#api) has whole answers.
+- **Format:** the designs of [Phase 1c](docs/designs/phase-1c-read-api.md#the-json-format), [Phase 1d](docs/designs/phase-1d-area-and-climb-screens.md#changes-to-the-json-format) and [Phase 1f](docs/designs/phase-1f-topo-viewer.md#the-json-format) describe all fields. [`fixtures/api/`](fixtures/README.md#api) has whole answers.
 
 ## Check the app on Android
 
@@ -104,11 +108,12 @@ CI builds the APK but doesn't run it. Check it by hand at the end of each phase 
 1. Start an emulator with API 37, or connect a phone with [USB debugging](https://developer.android.com/studio/debug/dev-options) turned on.
 2. Run `npm run build`, then `npm run android:run`.
 3. Start the server and connect it to the phone, as in [The server](#the-server).
-4. The app must open Red River Gorge. The bottom of the page must show the `beta-core` version and the current commit. `-dirty` after the commit means that tracked files had uncommitted changes.
-5. Walk down to "Long Wall", scroll, and open a climb. Go back with the gesture or button of the system: the list must be at its old position.
+4. The app must open "USA" with Kentucky and Vermont, if both regions are imported. The bottom of the page must show the `beta-core` version and the current commit. `-dirty` after the commit means that tracked files had uncommitted changes.
+5. Walk down to Red River Gorge and "Long Wall", scroll, and open a climb. Go back with the gesture or button of the system: the list must be at its old position.
 6. Go back to the first page, and then once more: the app must go into the background.
-7. Open "Settings" and choose French and feet. Go back: the grades must have `≈`. Swipe the app away and start it again: the choice must still be there. Choose "As recorded" again at the end.
-8. Stop the server and start the app again: it must say "Can't reach the server". After the server has started, "Try again" must work.
+7. Walk to "The Box" in Vermont: through "2. Central Vermont", "Lake Dunmore/Falls of Lana", "Box, The" and "The North Overhangs". It must have two photos, each with its credit and one yellow line. Open the second one, zoom in with two fingers, and tap the lower part of the yellow line: "The Box" and "The Box (Left)" must be offered. Open one, and go back twice with the gesture of the system: first to the photo with the same choice, and then to the climb.
+8. Open "Settings" and choose French and feet. Go back: the grades must have `≈`. Swipe the app away and start it again: the choice must still be there. Choose "As recorded" again at the end.
+9. Stop the server and start the app again: it must say "Can't reach the server". After the server has started, "Try again" must work.
 
 - **Memory:** the emulator needs about 3 GB of free memory. On a computer with 8 GB, use a phone.
 - **APKs from CI:** they are signed with a different key than local builds. Run `adb uninstall dev.local.betabank` before switching between the two. This deletes the app's data.

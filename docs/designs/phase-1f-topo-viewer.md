@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-26
-*   **Last updated:** 2026-12-26
+*   **Last updated:** 2026-12-27
 
 --------------------------------------------------------------------------------
 
@@ -200,7 +200,7 @@ The rule is in `beta-core`:
 | License | `LicenseShortName` | As for the author |
 | Link to the license | `LicenseUrl`, if it is a web address | The license is shown without a link |
 
-**Plain text** means: tags are removed, and `<br>` becomes a space. `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;` and numeric entities are decoded. Other entities stay as they are. Repeated spaces become one. No library is used, because 400 real photos have only links and `&amp;`, and the result is never used as HTML.
+**Plain text** means: tags are removed, and `<br>` becomes a space. `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`, `&nbsp;` and numeric entities are decoded. Other entities stay as they are. Repeated spaces become one. No library is used, because 400 real photos have only links and `&amp;`, and the result is never used as HTML. An author that is an HTML list, such as `<li>Anna</li><li>Ben</li>`, becomes `AnnaBen`. The author of this design accepted that on 2026-12-27, because no photo in the sample has one.
 
 The app shows, with two links:
 
@@ -253,8 +253,8 @@ The address is `/photo?file=<name>&climb=<id>`. The name is not a part of the pa
 *   **The warning** of the page of an area is above the list, and each affected row has the mark "Line may be wrong".
 *   **Zoom** goes from the whole photo to 8 times that size, around the fingers. Moving stops at the edge of the photo. The buttons `+` and `−` zoom by 1.5 around the centre, and the arrow keys move.
 *   **The image** starts with the 960 pixels of the preview, which the browser already has. Then the viewer takes the smallest image that is as wide as the screen needs, and checks this again after each gesture. The old image stays until the new one is there, and also if the new one fails.
-*   **Lines** have the same width at each zoom, and a dark edge, so that they are visible on light and dark rock. A highlighted one is yellow and twice as wide, the others are white. Parts that the tag marks as dotted are dotted, for example where the rock hides the climb.
-*   **Markers** are small circles with their letter. Below the photo, the page explains those that are on it: B bolt, A anchor, P piton, S sling, U unfinished. "Not confirmed" is next to them, because nobody can [confirm](../FEATURES.md#5-core-data-model-sketch) such safety facts yet. An unknown marker is a circle without a letter. A line with a single point is a larger circle.
+*   **Lines** have the same width at each zoom, and a dark edge, so that they are visible on light and dark rock. A highlighted one is yellow and twice as wide, the others are white. Parts that the tag marks as dotted are dotted, for example where the rock hides the climb. **Added on 2026-12-27:** white lines are 2.5 pixels wide. Highlighted lines are drawn last. Otherwise the line of another climb covers the part that both share.
+*   **Markers** are small circles with their letter. Below the photo, the page explains those that are on it: B bolt, A anchor, P piton, S sling, U unfinished. "Not confirmed" is next to them, because nobody can [confirm](../FEATURES.md#5-core-data-model-sketch) such safety facts yet. An unknown marker is a circle without a letter. A line with a single point is a larger circle. **Added on 2026-12-27:** all markers are above all lines, so that no line hides a bolt or an anchor.
 *   **Close, Escape and the back button** go to the page before. If the viewer is the first page, Close opens the start page.
 *   **Errors:** if no image can be loaded, "This photo could not be loaded." is in its place, and the list works. An unknown photo and a server that does not answer look as on the [other pages](phase-1d-area-and-climb-screens.md#loading-errors-and-going-back).
 *   **A screen reader** gets the number of climbs as the text of the image, and the list. The lines are hidden from it, because the list says the same in words.
@@ -280,6 +280,8 @@ On 2026-12-26:
 | The two [migrations](#the-tables) on a copy of the real database, in an earlier form with two more columns | They run. 1,804 objects and 3,620 links belong to Red River Gorge. Only the links of USA and Kentucky are shared. |
 
 **Not tried, so [step 0](#order-of-work) does it first:** loading images from Commons inside the Android app, and how smooth zooming is on the phone.
+
+**Tried on 2026-12-27 in step 0,** on a Pixel 9 Pro: images from Commons load in the app, and zooming is smooth, also with the original of 3,024 × 4,032 pixels ([measurements](../research/osm-openbeta-data-coverage.md#the-app)). So 3840 stays the largest width.
 
 ### How it is tested
 
@@ -730,7 +732,7 @@ export function chooseImage(images: readonly Image[], view: View, image: Size, p
 | `PhotoCredit` | `photo` |
 | `ClimbRow` | `climb`: a `ClimbSummary` |
 
-*   **The stage** is the part of the viewer with the photo. It has `touch-action: none`, pointer events with `setPointerCapture`, and can have the focus. The arrow keys work there and move by 48 pixels. A tap is one finger that moved at most 8 pixels.
+*   **The stage** is the part of the viewer with the photo. It has `touch-action: none`, pointer events with `setPointerCapture`, and can have the focus. The arrow keys work there and move by 48 pixels. A tap is one finger that moved at most 8 pixels. **Added on 2026-12-27:** each movement is calculated from the start of the gesture and not from the last movement. Otherwise a wide photo, which is centred as long as it is less high than the stage, moves away from the fingers.
 *   **A photo that is smaller than the stage** in one direction is centred in it.
 *   **`PhotoLines`** has a `viewBox` of the size of the photo. `vector-effect: non-scaling-stroke` keeps the width of a line independent of the `viewBox`, but not of the CSS zoom, so the width is divided by `scale`. The radius of a circle is a number of pixels on the screen, multiplied by the width of the photo and divided by `shownWidth`.
 *   **`img`** has `crossorigin="anonymous"`, `referrerpolicy="no-referrer"`, `width`, `height` and the `alt` text "Photo with 7 climbs".
@@ -740,7 +742,8 @@ export function chooseImage(images: readonly Image[], view: View, image: Size, p
 *   **The photo has at least half of the height.** The credit is below it and does not scroll. The rest scrolls and ends with [`Attribution`](../../app/src/app/shared/attribution.ts).
 *   **Links in the credit** have the class `touch-link`. The warning of a preview uses `app-mark` and not `app-warnings`, because tests count the warnings of a page.
 *   **`climb` in the address** has the IDs of all chosen climbs, separated by commas. Without a choice it is left out. IDs that are not on the photo are ignored. A new choice replaces the address, without a new entry in the history.
-*   **Close** goes back if the router had a page before, and otherwise to `/`.
+*   **Close** goes back if the router had a page before, and otherwise to `/`. The link to the viewer says so in the state of the history, because this state is still right after going back from a climb.
+*   **Added on 2026-12-27:** `app/src/app/shared/element-size.ts` gives the size of an element. The previews and the stage both need it.
 *   The list has no line about converted grades, unlike a [list of an area](phase-1e-grade-system-and-units.md#which-grade-is-shown): `≈` marks them, and the recorded grade is on the page of the climb.
 
 ### Test data
@@ -860,6 +863,14 @@ Start with the database of [Phase 1e](phase-1e-grade-system-and-units.md#verific
 | The agents [`licensing-reviewer`](../../.claude/agents/licensing-reviewer.md) and [`wasm-boundary-reviewer`](../../.claude/agents/wasm-boundary-reviewer.md) | No open problems |
 
 If the data is newer, the counts can differ. The author explains every difference.
+
+**Result on 2026-12-27:** everything is as expected, with these differences:
+
+*   **Red River Gorge in the API:** 3,621 of the 3,623 answers of Phase 1e are the same, apart from the new field `photos`. The other two are the page of USA, which now also has Vermont, and the start, which is now USA.
+*   **Airplane mode:** the check was done in another order. The photos are near the top of the page of a climb, so they are loaded at once. The page was therefore opened in airplane mode, with the server over the USB cable.
+*   **Frames on the phone:** 0 of 443 were slower than 33 ms ([measurements](../research/osm-openbeta-data-coverage.md#the-app)).
+*   **The `.wasm` file** has 69,219 bytes, 1,053 more than before.
+*   **The two agents** found nothing that blocks. Their open point about HTML lists is [accepted](#the-credit).
 
 ### Notes for later steps
 

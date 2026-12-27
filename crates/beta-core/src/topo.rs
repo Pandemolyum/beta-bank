@@ -205,7 +205,9 @@ fn to_segment(at: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
         let along = (at.0 - from.0) * dx + (at.1 - from.1) * dy;
         (along / length_squared).clamp(0.0, 1.0)
     };
-    f64::hypot(at.0 - (from.0 + along * dx), at.1 - (from.1 + along * dy))
+    let (x, y) = (at.0 - (from.0 + along * dx), at.1 - (from.1 + along * dy));
+    // Not `hypot`, whose last digits can differ between the native build and WASM.
+    (x * x + y * y).sqrt()
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-24
-*   **Last updated:** 2026-12-25
+*   **Last updated:** 2026-12-27
 
 --------------------------------------------------------------------------------
 
@@ -197,7 +197,7 @@ A `?` marks a column that can be empty. The [SQL](#the-sql) has the types and ke
 *   **`child` and `parent`** are IDs that count, and never another name. `parent` is empty for an area with nothing above it, such as USA.
 *   **`wall_order`** is the order along the wall.
 *   **`is_placed`** is false only by [rule 4](#how-the-tree-is-made).
-*   **Every import replaces the whole table.** So the tree depends only on the current data, as the matches do.
+*   **Every import replaces the whole table.** So the tree depends only on the current data, as the matches do. **Changed on 2026-12-26:** with a second region, an import replaces only the links of its own region and those of the areas above it ([Phase 1f](phase-1f-topo-viewer.md#two-regions)).
 *   **A climb or area whose objects are all gone has no tree link.** Its rows in `source_link` stay.
 *   **License:** the table is calculated from both sources, so it is under the ODbL. A comment on the table says so.
 
@@ -774,7 +774,7 @@ A record of a climb has the first seven fields of the area record (`source` to `
 *   **`paths` and `is_placed`:** USA has `[]` and `true`. An ID without a tree link has `[]` and `null`.
 *   **`source` of a pitch** and the four fields after it are `null` if the pitch has no object of its own. The license is that of the record. **Corrected on 2026-12-25:** the pitch has its own times, because it can be older than the climb. This happens if it was gone in an earlier import, or if OSM sent it without a position.
 *   The Rust types of this format are in `beta-server` and not in `beta-core`, so that the `.wasm` file does not get a JSON library.
-*   Topo lines are not sent. No climb in the region has one, and a client could not credit the photo.
+*   Topo lines are not sent. No climb in the region has one, and a client could not credit the photo. **Changed on 2026-12-26:** climbs and areas have the field `photos`, with the lines and the credit of each photo ([Phase 1f](phase-1f-topo-viewer.md#the-json-format)).
 
 #### Dependencies
 
