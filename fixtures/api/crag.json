@@ -33,6 +33,221 @@
         }
       ]
     ],
+    "photos": [
+      {
+        "author": "Nobody & Sons",
+        "file": "Made-up Wall.jpg",
+        "height": 3000,
+        "images": [
+          {
+            "height": 720,
+            "url": "https://thumb.wikimedia.org/made-up/960px-Made-up_Wall.jpg",
+            "width": 960
+          },
+          {
+            "height": 1440,
+            "url": "https://thumb.wikimedia.org/made-up/1920px-Made-up_Wall.jpg",
+            "width": 1920
+          },
+          {
+            "height": 2880,
+            "url": "https://thumb.wikimedia.org/made-up/3840px-Made-up_Wall.jpg",
+            "width": 3840
+          }
+        ],
+        "license": "CC BY-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+        "lines": [
+          {
+            "climb": {
+              "grade": {
+                "is_readable": true,
+                "system": "yds",
+                "text": "5.7",
+                "uncertain": false
+              },
+              "has_hazards": true,
+              "has_other_grades": true,
+              "id": "00000000-0000-0000-0000-000000000013",
+              "may_be_closed": true,
+              "name": "Long",
+              "safety": {
+                "is_dangerous": true,
+                "text": "R"
+              },
+              "styles": [
+                "sport"
+              ]
+            },
+            "is_older_than_photo": false,
+            "points": [
+              {
+                "is_dotted_after": false,
+                "marker": null,
+                "x": 0.2,
+                "y": 0.9
+              },
+              {
+                "is_dotted_after": false,
+                "marker": "bolt",
+                "x": 0.4,
+                "y": 0.6
+              },
+              {
+                "is_dotted_after": true,
+                "marker": "piton",
+                "x": 0.5,
+                "y": 0.4
+              },
+              {
+                "is_dotted_after": false,
+                "marker": "sling",
+                "x": 0.5,
+                "y": 0.2
+              },
+              {
+                "is_dotted_after": false,
+                "marker": "anchor",
+                "x": 0.5,
+                "y": 0.05
+              }
+            ],
+            "source": "osm/relation/101",
+            "tag": "wikimedia_commons:path"
+          },
+          {
+            "climb": {
+              "grade": {
+                "is_readable": true,
+                "system": "yds",
+                "text": "5.10a",
+                "uncertain": false
+              },
+              "has_hazards": false,
+              "has_other_grades": false,
+              "id": "00000000-0000-0000-0000-000000000018",
+              "may_be_closed": false,
+              "name": "Right",
+              "safety": null,
+              "styles": [
+                "sport"
+              ]
+            },
+            "is_older_than_photo": false,
+            "points": [
+              {
+                "is_dotted_after": false,
+                "marker": null,
+                "x": 0.8,
+                "y": 0.9
+              },
+              {
+                "is_dotted_after": false,
+                "marker": "other",
+                "x": 0.7,
+                "y": 0.75
+              },
+              {
+                "is_dotted_after": false,
+                "marker": "unfinished",
+                "x": 0.6,
+                "y": 0.6
+              },
+              {
+                "is_dotted_after": false,
+                "marker": null,
+                "x": 0.5,
+                "y": 0.4
+              },
+              {
+                "is_dotted_after": false,
+                "marker": null,
+                "x": 0.5,
+                "y": 0.2
+              },
+              {
+                "is_dotted_after": false,
+                "marker": null,
+                "x": 0.5,
+                "y": 0.05
+              }
+            ],
+            "source": "osm/way/14",
+            "tag": "wikimedia_commons:path"
+          }
+        ],
+        "source": "commons/Made-up Wall.jpg",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Made-up_Wall.jpg",
+        "synced_at": "2026-01-01T00:00:00Z",
+        "uploaded_at": "2025-12-01T10:00:00Z",
+        "width": 4000
+      },
+      {
+        "author": "Nobody & Sons",
+        "file": "Long, from below.jpg",
+        "height": 2000,
+        "images": [
+          {
+            "height": 1280,
+            "url": "https://thumb.wikimedia.org/made-up/960px-Long,_from_below.jpg",
+            "width": 960
+          },
+          {
+            "height": 2000,
+            "url": "https://thumb.wikimedia.org/made-up/1500px-Long,_from_below.jpg",
+            "width": 1500
+          }
+        ],
+        "license": "CC BY-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+        "lines": [
+          {
+            "climb": {
+              "grade": {
+                "is_readable": true,
+                "system": "yds",
+                "text": "5.7",
+                "uncertain": false
+              },
+              "has_hazards": true,
+              "has_other_grades": true,
+              "id": "00000000-0000-0000-0000-000000000013",
+              "may_be_closed": true,
+              "name": "Long",
+              "safety": {
+                "is_dangerous": true,
+                "text": "R"
+              },
+              "styles": [
+                "sport"
+              ]
+            },
+            "is_older_than_photo": true,
+            "points": [
+              {
+                "is_dotted_after": false,
+                "marker": null,
+                "x": 0.3,
+                "y": 0.95
+              },
+              {
+                "is_dotted_after": false,
+                "marker": null,
+                "x": 0.6,
+                "y": 0.1
+              }
+            ],
+            "source": "osm/relation/101",
+            "tag": "wikimedia_commons:2:path"
+          }
+        ],
+        "source": "commons/Long, from below.jpg",
+        "source_url": "https://commons.wikimedia.org/wiki/File:Long%2C_from_below.jpg",
+        "synced_at": "2026-01-01T00:00:00Z",
+        "uploaded_at": "2026-01-03T10:00:00Z",
+        "width": 1500
+      }
+    ],
     "records": [
       {
         "description": null,

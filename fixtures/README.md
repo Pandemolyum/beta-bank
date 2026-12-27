@@ -56,7 +56,7 @@ area(uuid: "…") {
 
 Whole answers of the [read API](../docs/designs/phase-1c-read-api.md#the-json-format). The server test compares them with its real answers, and the tests of the app use them as answers. So a change of the format can't break the app unnoticed.
 
-All climbs, areas and values are made up, except the names and IDs of the three OpenBeta areas at the top (USA, Kentucky and Red River Gorge, CC0). The license and attribution inside the files are what the server sends with every answer. They don't apply to these files. Our IDs are replaced by numbers, and all files come from one data set, so the links between them work.
+All climbs, areas and values are made up, except the names and IDs of the three OpenBeta areas at the top (USA, Kentucky and Red River Gorge, CC0). The two photos and their author "Nobody & Sons" are made up too, and the addresses of their images don't exist. The license and attribution inside the files are what the server sends with every answer. They don't apply to these files. Our IDs are replaced by numbers, and all files come from one data set, so the links between them work.
 
 | File | Answer to |
 |---|---|
@@ -65,6 +65,7 @@ All climbs, areas and values are made up, except the names and IDs of the three 
 | `long-wall.json` | "Long Wall", which contains "Made-up Wall" |
 | `crag.json` | "Made-up Wall" |
 | `climb.json` | "Long", with every warning except "gone" |
+| `photo.json` | The photo "Made-up Wall.jpg", with the lines of "Long" and "Right". They share a part. |
 
 If the format changes on purpose, write the files again from `app/`, and check the difference with `git diff`. The database must run:
 

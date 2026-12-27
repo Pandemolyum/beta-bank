@@ -11,12 +11,16 @@ use std::collections::BTreeSet;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use beta_core::osm_join::OsmId;
+use beta_core::photo::CommonsFile;
 use beta_core::source::OsmKind::{Node, Relation, Way};
-use beta_ingest::overpass::Answer;
+use beta_ingest::commons::{self, CommonsAnswer, Image, StoredPhoto};
+use beta_ingest::commons_store;
+use beta_ingest::overpass::{self, Answer};
+use beta_ingest::region::REGIONS;
 use beta_server::{check, router};
 use common::{
-    OPENBETA_FILE, add, add_member, at, climb, crag, file, imported, links, main_id, openbeta_area,
-    openbeta_at, openbeta_imported, region_path,
+    OPENBETA_FILE, add, add_member, at, climb, crag, file, imported, imported_in, links, main_id,
+    openbeta_area, openbeta_at, openbeta_imported, region_path, seconds,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -68,8 +72,25 @@ async fn get(server: &PgPool, address: &str) -> Value {
             check_provenance(record);
         }
         assert!(records.is_none_or(|records| !records.is_empty()));
+        for photo in answer[item]["photos"].as_array().into_iter().flatten() {
+            check_credit(photo);
+        }
     }
     answer
+}
+
+/// What the license of a photo asks us to show.
+fn check_credit(photo: &Value) {
+    let text = |key: &str| photo[key].as_str().unwrap();
+    assert_eq!(text("source"), format!("commons/{}", text("file")));
+    let page = "https://commons.wikimedia.org/wiki/File:";
+    assert!(text("source_url").starts_with(page));
+    for key in ["author", "license", "uploaded_at", "synced_at"] {
+        assert!(!text(key).is_empty(), "{key}");
+    }
+    assert!(!text("author").contains('<'), "{}", text("author"));
+    assert!(photo["license_url"].is_string() || photo["license_url"].is_null());
+    assert!(!photo["images"].as_array().unwrap().is_empty());
 }
 
 fn license() -> Value {
@@ -217,7 +238,7 @@ const API_FILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/api
 
 /// Made-up data for `fixtures/api/`, with each part of the screens that Red River
 /// Gorge does not have.
-fn example() -> (Answer, String) {
+fn example() -> (Answer, String, CommonsAnswer) {
     let mut answer = osm(1);
     let made_up_wall = (Relation, 102);
     tag(
@@ -247,6 +268,46 @@ fn example() -> (Answer, String) {
     name(&mut answer, (Node, 200), "Far Climb");
     add(&mut answer, (Relation, 203), "crag", &[]);
     name(&mut answer, (Relation, 203), "Empty Wall");
+    // The upper part of both lines is the same.
+    for (id, key, value) in [
+        (
+            (Relation, 101),
+            "wikimedia_commons",
+            "File:Made-up_Wall.jpg",
+        ),
+        (
+            (Relation, 101),
+            "wikimedia_commons:path",
+            "0.2,0.9|0.4,0.6B|0.5,0.4P:|0.5,0.2S|0.5,0.05A",
+        ),
+        (
+            (Relation, 101),
+            "wikimedia_commons:2",
+            "File:Long, from below.jpg",
+        ),
+        (
+            (Relation, 101),
+            "wikimedia_commons:2:path",
+            "0.3,0.95|0.6,0.1",
+        ),
+        ((Way, 14), "wikimedia_commons", "File:made-up Wall.jpg"),
+        (
+            (Way, 14),
+            "wikimedia_commons:path",
+            "0.8,0.9|0.7,0.75X|0.6,0.6U|0.5,0.4|0.5,0.2|0.5,0.05",
+        ),
+    ] {
+        tag(&mut answer, id, key, value);
+    }
+    let photos = CommonsAnswer {
+        fetched_at: seconds(1),
+        photos: vec![
+            photo("Made-up Wall.jpg", "2025-12-01T10:00:00Z", (4000, 3000)),
+            // After the last edit of "Long".
+            photo("Long, from below.jpg", "2026-01-03T10:00:00Z", (1500, 2000)),
+        ],
+        missing: Vec::new(),
+    };
 
     let mut openbeta: Value = serde_json::from_str(OPENBETA_FILE).unwrap();
     let areas = openbeta["data"]["bulkAreas"].as_array_mut().unwrap();
@@ -258,7 +319,40 @@ fn example() -> (Answer, String) {
     long["safety"] = json!("R");
     long["fa"] = json!("Somebody, 1999");
     long["content"]["description"] = json!("Follow the crack.\nThen go left.");
-    (answer, openbeta.to_string())
+    (answer, openbeta.to_string(), photos)
+}
+
+/// The addresses don't exist.
+fn photo(file: &str, uploaded_at: &str, (width, height): (u32, u32)) -> StoredPhoto {
+    let mut widths: Vec<u32> = [960, 1920, 3840].map(|w| width.min(w)).into();
+    widths.dedup();
+    let page = file.replace(' ', "_");
+    let images = widths.into_iter().map(|image| Image {
+        width: image,
+        height: height * image / width,
+        url: format!("https://thumb.wikimedia.org/made-up/{image}px-{page}"),
+    });
+    let metadata = [
+        ("Artist", r#"<a href="//example.org">Nobody &amp; Sons</a>"#),
+        ("LicenseShortName", "CC BY-SA 4.0"),
+        (
+            "LicenseUrl",
+            "https://creativecommons.org/licenses/by-sa/4.0",
+        ),
+    ];
+    StoredPhoto {
+        file: file.to_string(),
+        photo: CommonsFile {
+            title: format!("File:{file}"),
+            timestamp: uploaded_at.to_string(),
+            width,
+            height,
+            metadata: metadata
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .into(),
+        },
+        images: images.collect(),
+    }
 }
 
 /// Puts a number in place of each of our IDs, in the order of the main objects. So
@@ -276,9 +370,12 @@ async fn with_numbers(pool: &PgPool, answer: &Value) -> Value {
 #[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
 #[ignore = "needs a database"]
 async fn whole_answers_are_those_of_the_files(pool: PgPool) {
-    let (osm, openbeta) = example();
+    let (osm, openbeta, photos) = example();
     imported(&pool, &osm).await;
     openbeta_imported(&pool, &openbeta_at(1, &openbeta)).await;
+    commons_store::import(&pool, &REGIONS[0], &photos)
+        .await
+        .unwrap();
     let server = server_pool(&pool);
     let [_, _, region] = region_path();
     for (file, address, source) in [
@@ -295,6 +392,7 @@ async fn whole_answers_are_those_of_the_files(pool: PgPool) {
             "/v1/routes/",
             Some("osm/relation/101".to_string()),
         ),
+        ("photo.json", "/v1/photos/Made-up%20Wall.jpg", None),
     ] {
         let id = match source {
             Some(source) => id_of(&pool, &source).await,
@@ -372,6 +470,146 @@ async fn unreadable_values_and_strange_names_are_sent_as_they_are(pool: PgPool) 
         "system": "yds", "text": "not a grade", "is_readable": false, "uncertain": false
     });
     assert_eq!(route["route"]["records"][0]["grades"], json!([grade]));
+}
+
+// ---------- Photos ----------
+
+const LANA: &str = include_str!("../../../fixtures/osm/falls-of-lana.json");
+const LANA_PHOTOS: &str = include_str!("../../../fixtures/commons/falls-of-lana.json");
+const THE_BOX: &str = "osm/way/1076870451";
+const BASE: &str = "/v1/photos/North%20Overhangs%20base.jpg";
+
+/// The real climbs and photos of Falls of Lana.
+async fn lana(pool: &PgPool) -> PgPool {
+    imported_in(pool, &REGIONS[1], &overpass::read(LANA).unwrap()).await;
+    import_lana_photos(pool, |_| {}).await;
+    server_pool(pool)
+}
+
+async fn import_lana_photos(pool: &PgPool, edit: impl Fn(&mut CommonsAnswer)) {
+    let mut answer = commons::read(LANA_PHOTOS).unwrap();
+    edit(&mut answer);
+    commons_store::import(pool, &REGIONS[1], &answer)
+        .await
+        .unwrap();
+}
+
+/// The answer to a request for a climb.
+async fn climb_answer(pool: &PgPool, server: &PgPool, source: &str) -> Value {
+    let id = id_of(pool, source).await;
+    let reply = request(server, Method::GET, &format!("/v1/routes/{id}")).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    serde_json::from_str::<Value>(&reply.text).unwrap()["route"].take()
+}
+
+fn climbs_of(photo: &Value) -> Vec<String> {
+    let lines = photo["lines"].as_array().unwrap().iter();
+    lines
+        .map(|line| line["climb"]["name"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
+#[ignore = "needs a database"]
+async fn a_climb_has_its_photos_in_order(pool: PgPool) {
+    let server = lana(&pool).await;
+    let the_box = climb_answer(&pool, &server, THE_BOX).await;
+    let photos = &the_box["photos"];
+    // As the numbers in the tags, and not by name.
+    let files = ["The Box at Lana.jpg", "North Overhangs base.jpg"];
+    assert_eq!(all(photos, "file"), files);
+    check_credit(&photos[0]);
+    check_credit(&photos[1]);
+    assert_eq!(photos[1]["author"], "Adamfranco");
+    let widths = |photo: &Value| -> Vec<u64> {
+        let images = photo["images"].as_array().unwrap().iter();
+        images
+            .map(|image| image["width"].as_u64().unwrap())
+            .collect()
+    };
+    assert_eq!(widths(&photos[0]), [960, 1647]);
+    assert_eq!(widths(&photos[1]), [960, 1920, 3840]);
+
+    // All climbs on the photo, from left to right.
+    let names = [
+        "Raccoon",
+        "Fisher",
+        "Groundhog",
+        "The Box",
+        "The Box (Left)",
+        "Otter",
+        "Red Squirrel",
+    ];
+    assert_eq!(climbs_of(&photos[1]), names);
+    let line = &photos[1]["lines"][3];
+    assert_eq!(line["source"], THE_BOX);
+    assert_eq!(line["tag"], "wikimedia_commons:2:path");
+    assert_eq!(line["is_older_than_photo"], false);
+    let last = json!({ "x": 0.415, "y": 0.008, "marker": "sling", "is_dotted_after": false });
+    assert_eq!(line["points"][6], last);
+
+    // The photo itself has the same answer.
+    let reply = request(&server, Method::GET, BASE).await;
+    let answer: Value = serde_json::from_str(&reply.text).unwrap();
+    assert_eq!(answer["photo"], photos[1]);
+    assert_eq!(
+        (&answer["license"], &answer["attribution"]),
+        (&license(), &attribution())
+    );
+}
+
+#[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
+#[ignore = "needs a database"]
+async fn photos_that_cannot_be_shown_are_not_sent(pool: PgPool) {
+    let server = lana(&pool).await;
+    // One is gone, and one lost its author.
+    import_lana_photos(&pool, |answer| {
+        answer.fetched_at += 60;
+        answer
+            .photos
+            .retain(|photo| photo.file != "The Box at Lana.jpg");
+        answer.missing.push("The Box at Lana.jpg".to_string());
+        for photo in &mut answer.photos {
+            if photo.file.starts_with("Otter") {
+                photo.photo.metadata.remove("Artist").unwrap();
+            }
+        }
+    })
+    .await;
+    let the_box = climb_answer(&pool, &server, THE_BOX).await;
+    assert_eq!(
+        all(&the_box["photos"], "file"),
+        ["North Overhangs base.jpg"]
+    );
+    let otter = climb_answer(&pool, &server, "osm/way/1076927500").await;
+    assert_eq!(all(&otter["photos"], "file"), ["North Overhangs base.jpg"]);
+    for address in [
+        "/v1/photos/The%20Box%20at%20Lana.jpg",
+        "/v1/photos/Otter,%20a.k.a.%20The%20Crack.jpg",
+        // Stored, but no climb has a line on it.
+        "/v1/photos/Old%20Name.jpg",
+    ] {
+        check_error(&server, Method::GET, address, 404, "not found").await;
+    }
+}
+
+#[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
+#[ignore = "needs a database"]
+async fn a_climb_that_is_gone_is_on_no_photo(pool: PgPool) {
+    let server = lana(&pool).await;
+    let mut answer = overpass::read(LANA).unwrap();
+    let the_box = (Way, 1076870451);
+    answer.elements.remove(&the_box).unwrap();
+    answer.details.remove(&the_box).unwrap();
+    imported_in(&pool, &REGIONS[1], &answer).await;
+    let gone = climb_answer(&pool, &server, THE_BOX).await;
+    assert!(gone["records"][0]["missing_since"].is_string());
+    assert_eq!(gone["photos"], json!([]));
+    let reply = request(&server, Method::GET, BASE).await;
+    let answer: Value = serde_json::from_str(&reply.text).unwrap();
+    let names = climbs_of(&answer["photo"]);
+    assert_eq!(names.len(), 6);
+    assert!(!names.contains(&"The Box".to_string()));
 }
 
 // ---------- Places and other names ----------
@@ -485,6 +723,11 @@ async fn unknown_addresses_and_methods(pool: PgPool) {
         "/v1/routes/x",
         // Not UTF-8.
         "/v1/areas/%FF",
+        "/v1/photos/%FF",
+        "/v1/photos/%00",
+        "/v1/photos",
+        "/v1/photos/",
+        "/v1/photos/Unknown.jpg",
         "/v1/areas/00000000-0000-4000-8000-000000000002",
         "/v1/routes/00000000-0000-4000-8000-000000000002",
         &format!("/v1/routes/{without_objects}"),
@@ -581,6 +824,11 @@ async fn the_start_checks_the_tree(pool: PgPool) {
     let server = server_pool(&pool);
     let error = check(&server).await.unwrap_err();
     assert!(error.to_string().contains("tree_link"), "{error}");
+
+    // The database of an older version, without photos.
+    beta_ingest::MIGRATOR.run_to(5, &pool).await.unwrap();
+    let error = check(&server).await.unwrap_err();
+    assert!(error.to_string().contains("photo_link"), "{error}");
 
     beta_ingest::MIGRATOR.run(&pool).await.unwrap();
     assert!(!check(&server).await.unwrap());

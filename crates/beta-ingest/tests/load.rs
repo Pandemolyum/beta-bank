@@ -16,12 +16,16 @@ use beta_core::source::OsmKind::{Node, Relation, Way};
 use beta_core::source::{OpenBetaKind, Source};
 use beta_core::source_match::match_sources;
 use beta_db::load::{Loaded, areas, resolve, routes};
+use beta_db::photo::{climbs_on, photos};
 use beta_db::tree::{Above, Step, above, children, climb_counts, start};
+use beta_ingest::commons::{self, CommonsAnswer};
+use beta_ingest::commons_store;
 use beta_ingest::openbeta::OpenBetaAnswer;
-use beta_ingest::overpass::Answer;
+use beta_ingest::overpass::{self, Answer};
+use beta_ingest::region::REGIONS;
 use common::{
-    OPENBETA_FILE, add, at, climb, crag, file, imported, links, main_id, openbeta_area,
-    openbeta_at, openbeta_imported, region_path, time,
+    OPENBETA_FILE, add, at, climb, crag, file, imported, imported_in, links, main_id,
+    openbeta_area, openbeta_at, openbeta_imported, region_path, time,
 };
 use sqlx::PgPool;
 use sqlx::types::Uuid;
@@ -822,4 +826,70 @@ async fn the_way_to_the_start_ends(pool: PgPool) {
     made_up_link(&pool, 3, Some(2)).await;
     made_up_link(&pool, 2, Some(3)).await;
     assert_eq!(load_start(&pool).await, id(3));
+}
+
+// ---------- Photos ----------
+
+const LANA: &str = include_str!("../../../fixtures/osm/falls-of-lana.json");
+const LANA_PHOTOS: &str = include_str!("../../../fixtures/commons/falls-of-lana.json");
+
+async fn import_photos(pool: &PgPool, answer: &CommonsAnswer) {
+    commons_store::import(pool, &REGIONS[1], answer)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test]
+#[ignore = "needs a database"]
+async fn photos_have_a_credit_and_their_climbs(pool: PgPool) {
+    let climbs = overpass::read(LANA).unwrap();
+    imported_in(&pool, &REGIONS[1], &climbs).await;
+    let mut answer = commons::read(LANA_PHOTOS).unwrap();
+    import_photos(&pool, &answer).await;
+    let files = [
+        "North Overhangs base.jpg",
+        "The Box at Lana.jpg",
+        "Old Name.jpg",
+        "No Fields.jpg",
+        "Unknown.jpg",
+    ]
+    .map(str::to_string);
+    let mut db = pool.acquire().await.unwrap();
+    let found = photos(&mut db, &files).await.unwrap();
+    // One has no credit, and Commons never had the last one.
+    let mut expected = files[..3].to_vec();
+    expected.sort();
+    assert_eq!(found.keys().cloned().collect::<Vec<_>>(), expected);
+    let base = &found["North Overhangs base.jpg"];
+    assert_eq!(base.photo.author, "Adamfranco");
+    assert_eq!((base.photo.width, base.photo.height), (4554, 1618));
+    let version = base.photo.info.version.as_deref();
+    assert_eq!(version, Some("2025-07-07T16:59:03Z"));
+    let sizes: Vec<(u32, u32)> = base.images.iter().map(|i| (i.width, i.height)).collect();
+    assert_eq!(sizes, [(960, 341), (1920, 682), (3840, 1364)]);
+    // The name that OSM uses.
+    let source = &found["Old Name.jpg"].photo.info.source;
+    assert_eq!(*source, Source::Commons("Old Name.jpg".to_string()));
+
+    let on = climbs_on(&mut db, &files).await.unwrap();
+    assert_eq!(on["North Overhangs base.jpg"].len(), 7);
+    let the_box = id_of(&pool, "osm/way/1076870451").await;
+    let left = id_of(&pool, "osm/way/1076927498").await;
+    let both = BTreeSet::from([the_box, left]);
+    let found: BTreeSet<Uuid> = on["The Box at Lana.jpg"].iter().copied().collect();
+    assert_eq!(found, both);
+    assert_eq!(on.len(), 2);
+
+    // When the object with the line was last edited.
+    let loaded = route(&pool, "osm/way/1076870451").await;
+    let source = Source::Osm(Way, 1076870451);
+    assert_eq!(loaded.edited_at[&source], "2026-11-12T16:15:58Z");
+    assert_eq!(loaded.item.photos(), [&files[1], &files[0]]);
+
+    answer.fetched_at += 1;
+    answer.photos.retain(|photo| photo.file != files[1]);
+    answer.missing.push(files[1].clone());
+    import_photos(&pool, &answer).await;
+    let found = photos(&mut db, &files[..2]).await.unwrap();
+    assert_eq!(found.keys().collect::<Vec<_>>(), [&files[0]]);
 }
