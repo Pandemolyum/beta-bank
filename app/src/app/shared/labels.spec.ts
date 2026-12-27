@@ -2,6 +2,7 @@ import {
   ANCHOR_KINDS,
   GRADE_SYSTEMS,
   HAZARDS,
+  MARKERS,
   PLACES,
   SAFETY,
   SOURCES,
@@ -16,12 +17,13 @@ import {
 } from './labels';
 
 describe('labels', () => {
-  // The lists of docs/designs/phase-1c-read-api.md and phase-1d-area-and-climb-screens.md. A
-  // misspelled text would compile.
+  // The lists of docs/designs/phase-1c-read-api.md, phase-1d-area-and-climb-screens.md and
+  // phase-1f-topo-viewer.md. A misspelled text would compile.
   it.each([
     ['styles', STYLES, 'sport trad boulder top_rope alpine ice mixed aid deep_water snow'],
     ['grade systems', GRADE_SYSTEMS, 'yds hueco french font uiaa'],
     ['anchors', ANCHOR_KINDS, 'bolted sling tree trad_gear missing other'],
+    ['markers', MARKERS, 'bolt anchor piton sling unfinished'],
     ['places', PLACES, 'start top centre its_area'],
     ['sources', SOURCES, 'osm openbeta'],
     ['safety ratings', SAFETY, 'PG PG13 R X'],

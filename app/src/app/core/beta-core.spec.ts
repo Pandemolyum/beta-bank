@@ -91,6 +91,31 @@ describe('BetaCore', () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
+  it('gives the distance to a line, with x and y one after the other', async () => {
+    const lineDistance = vi.fn<BetaCoreApi['lineDistance']>().mockReturnValueOnce(12);
+    const service = createService(async () => fakeBetaCore(undefined, lineDistance));
+    const points = [
+      { x: 0.1, y: 0.2 },
+      { x: 0.3, y: 0.4 },
+    ];
+    const distance = () =>
+      service.lineDistance(points, { x: 0.5, y: 0.6 }, { width: 400, height: 300 });
+    // Not loaded.
+    expect(distance()).toBeNull();
+    expect(lineDistance).not.toHaveBeenCalled();
+    await service.load();
+    expect(distance()).toBe(12);
+    const [numbers, ...others] = lineDistance.mock.calls[0];
+    expect([...numbers]).toEqual([0.1, 0.2, 0.3, 0.4]);
+    expect(others).toEqual([0.5, 0.6, 400, 300]);
+    // beta-core gives nothing.
+    expect(distance()).toBeNull();
+    lineDistance.mockImplementation(() => {
+      throw new Error('unreachable');
+    });
+    expect(distance()).toBeNull();
+  });
+
   it('names the system of a grade if the package is not loaded', () => {
     const service = createService(async () => fakeApi);
     expect(service.showGrade('yds', '5.9', 'french', null)).toEqual({ kind: 'named' });

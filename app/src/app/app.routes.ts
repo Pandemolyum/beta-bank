@@ -8,6 +8,9 @@ export const routes: Routes = [
   },
   { path: 'areas/:id', loadComponent: () => import('./pages/area').then((file) => file.Area) },
   { path: 'climbs/:id', loadComponent: () => import('./pages/climb').then((file) => file.Climb) },
+  // The name of the file is not a part of the path, because many web servers treat a path that ends
+  // in `.jpg` as a file.
+  { path: 'photo', loadComponent: () => import('./pages/photo').then((file) => file.PhotoPage) },
   {
     path: 'settings',
     loadComponent: () => import('./pages/settings').then((file) => file.SettingsPage),

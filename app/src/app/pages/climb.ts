@@ -22,6 +22,7 @@ import { LoadState } from '../shared/load-state';
 import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
 import { PathNav } from '../shared/path-nav';
+import { PhotoPreview } from '../shared/photo-preview';
 import { SourceLink } from '../shared/source-link';
 import { Sources } from '../shared/sources';
 import { Warnings, goneWarning } from '../shared/warnings';
@@ -51,6 +52,7 @@ const UNKNOWN: Value = { text: 'Unknown', isUnconfirmed: false, notes: [], sourc
     Mark,
     PageHeading,
     PathNav,
+    PhotoPreview,
     SourceLink,
     Sources,
     Warnings,

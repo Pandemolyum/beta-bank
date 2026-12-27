@@ -11,6 +11,13 @@
   }
   <app-warnings [texts]="warnings()" />
 
+  @if (climb.photos.length) {
+    <h2>Photos</h2>
+    @for (photo of climb.photos; track photo.file) {
+      <app-photo-preview [photo]="photo" [climb]="climb.id" />
+    }
+  }
+
   <h2>Grades</h2>
   <ul>
     @for (grade of climb.grades; track $index) {

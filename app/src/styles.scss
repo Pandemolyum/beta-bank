@@ -16,6 +16,18 @@
   --color-warning-surface: #ffdc85;
   --color-warning-text: #2e1f00;
 
+  // Lines on photos. They are chosen for rock, so a dark mode must not change them.
+  --line-color: #ffffff;
+  --line-chosen-color: #ffd400;
+  --line-edge-color: #101010cc;
+  --line-text-color: #101010;
+  --line-width: 2.5px;
+  --line-chosen-width: 5px;
+  // The dark edge on each side.
+  --line-edge-width: 1.25px;
+  // Around a photo in the viewer.
+  --color-stage: #1b201e;
+
   --font-small: 0.875rem;
   --font-large: 1.125rem;
   --font-title: 1.625rem;

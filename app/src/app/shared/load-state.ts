@@ -28,7 +28,7 @@ import { PageHeading } from './page-heading';
 export class LoadState {
   readonly resource =
     input.required<Pick<HttpResourceRef<unknown>, 'error' | 'isLoading' | 'reload'>>();
-  readonly what = input.required<'area' | 'climb'>();
+  readonly what = input.required<'area' | 'climb' | 'photo'>();
 
   protected readonly problem = computed(() => {
     const error = this.resource().error();

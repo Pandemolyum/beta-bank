@@ -12,6 +12,7 @@ import {
   SERVER_PROVIDERS,
   choose,
   loadBetaCore,
+  provideBrowserParts,
   spokenText,
   texts,
   visibleText,
@@ -27,6 +28,7 @@ function change(answer: AreaAnswer, area: Partial<AreaDetails>): AreaAnswer {
 }
 
 async function open() {
+  provideBrowserParts();
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'areas/:id', component: Area }], withComponentInputBinding()),
@@ -251,6 +253,35 @@ describe('Area', () => {
     const page = await go(crag);
     expect(grades(page)[0]).toBe('5.9');
     expect(page.querySelector('.converted')).toBeNull();
+  });
+
+  it('has the photos of its climbs after the lists', async () => {
+    const page = await render(crag);
+    const titles = [...page.querySelectorAll('h2')].map((title) => title.textContent);
+    expect(titles.slice(0, 4)).toEqual([
+      'Climbs from left to right',
+      'Place along the wall unknown',
+      'Photos',
+      'Position',
+    ]);
+    const previews = [...page.querySelectorAll('app-photo-preview')];
+    const links = previews.map((preview) => preview.querySelector('a')?.getAttribute('href'));
+    expect(links).toEqual([
+      '/photo?file=Made-up%20Wall.jpg',
+      '/photo?file=Long,%20from%20below.jpg',
+    ]);
+    expect(previews.map((preview) => preview.querySelectorAll('.chosen').length)).toEqual([0, 0]);
+    // Only the second photo is newer than the last edit of a climb.
+    const warnings = previews.map((preview) => visibleText(preview.querySelector('app-mark')));
+    expect(warnings).toEqual([
+      '',
+      'This photo is newer than some of its lines. They may be in the wrong place.',
+    ]);
+  });
+
+  it('has no section for photos without one', async () => {
+    const page = await render(longWall);
+    expect(page.textContent).not.toContain('Photos');
   });
 
   it('says if there is no such area', async () => {

@@ -9,6 +9,7 @@ import {
   choose,
   clean,
   loadBetaCore,
+  provideBrowserParts,
   visibleText,
 } from '../testing';
 import { Choices } from '../core/settings';
@@ -29,6 +30,7 @@ const EMPTY: ClimbRecord = {
 };
 
 async function open(answer: ClimbAnswer, choices: Partial<Choices> = {}) {
+  provideBrowserParts();
   TestBed.configureTestingModule({
     providers: [provideRouter([]), ...SERVER_PROVIDERS, ...CONVERSION_PROVIDERS],
   });
@@ -86,6 +88,27 @@ describe('Climb', () => {
     ]);
     // A real danger is never red.
     expect(page.querySelectorAll('app-warnings .danger')).toHaveLength(0);
+  });
+
+  it('has its photos after the warnings, with its own line highlighted', async () => {
+    const page = await render();
+    const titles = [...page.querySelectorAll('h2')].map((title) => title.textContent);
+    expect(titles.slice(0, 2)).toEqual(['Photos', 'Grades']);
+    const previews = [...page.querySelectorAll('app-photo-preview')];
+    const chosen = previews.map((preview) =>
+      [...preview.querySelectorAll('.chosen')].map((line) => line.getAttribute('data-climb')),
+    );
+    expect(chosen).toEqual([[long.route.id], [long.route.id]]);
+    const texts = previews.map((preview) => visibleText(preview.querySelector('app-mark')));
+    expect(texts).toEqual([
+      '',
+      'This photo is newer than the last edit of this climb. The line may be in the wrong place.',
+    ]);
+  });
+
+  it('has no section for photos without one', async () => {
+    const page = await render({ photos: [] });
+    expect(page.textContent).not.toContain('Photos');
   });
 
   it('has all grades with their sources, and says that they disagree', async () => {
