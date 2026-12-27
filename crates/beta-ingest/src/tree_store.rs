@@ -11,13 +11,13 @@ use beta_core::tree::{self, Input, Tree};
 use beta_db::object::openbeta_object;
 
 use crate::Error;
-use crate::link::{Data, by_uuid};
+use crate::link::{Data, area_source, by_uuid};
 use crate::region::Region;
 use crate::report::TreeReport;
 use crate::store::Tx;
 
-/// Replaces the whole table. Every group and every OpenBeta object must have its ID
-/// already.
+/// Replaces the links of the region, and those of the areas above it. Every group and
+/// every OpenBeta object must have its ID already.
 pub(crate) async fn store(
     tx: &mut Tx<'_>,
     region: &Region,
@@ -37,7 +37,7 @@ pub(crate) async fn store(
         climbs: &data.climbs,
         region_area,
     });
-    write(tx, &tree).await?;
+    write(tx, region, above, &tree).await?;
     Ok(report(&tree, data, &areas))
 }
 
@@ -55,7 +55,10 @@ async fn load_above(tx: &mut Tx<'_>, uuids: &[&str]) -> Result<Vec<OpenBetaObjec
     Ok(rows.iter().map(openbeta_object).collect::<Result<_, _>>()?)
 }
 
-async fn write(tx: &mut Tx<'_>, tree: &Tree) -> Result<(), Error> {
+/// `above` are the UUIDs of the areas above the region. Several regions can share them, so
+/// their links have no region.
+async fn write(tx: &mut Tx<'_>, region: &Region, above: &[&str], tree: &Tree) -> Result<(), Error> {
+    let above: Vec<String> = above.iter().map(|uuid| area_source(uuid)).collect();
     let children = tree.links.iter().map(|link| &link.child);
     let parents = tree.links.iter().filter_map(|link| link.parent.as_ref());
     let sources: BTreeSet<String> = children.chain(parents).map(Source::to_string).collect();
@@ -76,25 +79,35 @@ async fn write(tx: &mut Tx<'_>, tree: &Tree) -> Result<(), Error> {
     let mut parents = Vec::new();
     let mut wall_orders = Vec::new();
     let mut are_placed = Vec::new();
+    let mut regions = Vec::new();
     for link in &tree.links {
         children.push(id(&link.child)?);
         parents.push(link.parent.as_ref().map(id).transpose()?);
         wall_orders.push(link.wall_order.map(i64::from));
         are_placed.push(link.is_placed);
+        let is_shared = above.contains(&link.child.to_string());
+        regions.push((!is_shared).then_some(region.name));
     }
-    sqlx::query("DELETE FROM tree_link")
-        .execute(&mut **tx)
-        .await?;
     sqlx::query(
-        "INSERT INTO tree_link (child, parent, wall_order, is_placed)
-         SELECT child::uuid, parent::uuid, wall_order, is_placed
-         FROM unnest($1::text[], $2::text[], $3::bigint[], $4::boolean[])
-             AS a (child, parent, wall_order, is_placed)",
+        "DELETE FROM tree_link WHERE region = $1 OR (region IS NULL AND child IN (
+             SELECT id FROM source_link WHERE is_main AND source = ANY($2)
+         ))",
+    )
+    .bind(region.name)
+    .bind(&above)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO tree_link (child, parent, wall_order, is_placed, region)
+         SELECT child::uuid, parent::uuid, wall_order, is_placed, region
+         FROM unnest($1::text[], $2::text[], $3::bigint[], $4::boolean[], $5::text[])
+             AS a (child, parent, wall_order, is_placed, region)",
     )
     .bind(children)
     .bind(parents)
     .bind(wall_orders)
     .bind(are_placed)
+    .bind(regions)
     .execute(&mut **tx)
     .await?;
     Ok(())

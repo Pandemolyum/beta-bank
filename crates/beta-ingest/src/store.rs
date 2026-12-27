@@ -83,7 +83,7 @@ pub async fn write(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<
     count_changes(tx, answer, &mut report).await?;
     // Before the tags are replaced: they say which links are those of a top.
     let links = load_links(tx, region, answer, &gone).await?;
-    write_objects(tx, answer).await?;
+    write_objects(tx, region, answer).await?;
     write_members(tx, answer).await?;
     mark_missing(tx, &gone, &answer.data_time).await?;
 
@@ -161,9 +161,8 @@ pub(crate) fn is_too_many(missing: usize, total: usize) -> bool {
     missing > MAX_GONE && share > limit
 }
 
-/// Finds the stored objects that are not in the answer, but are in the box or
-/// were in the last answer. The last answer can have objects that only cross the
-/// edge of the box. An object that is in the answer without a position is not gone.
+/// Finds the stored objects of the region that are not in the answer. An object that is in
+/// the answer without a position is not gone.
 async fn find_gone(
     tx: &mut Tx<'_>,
     region: &Region,
@@ -172,18 +171,9 @@ async fn find_gone(
 ) -> Result<Gone, Error> {
     let known: Vec<(String, i64, Option<String>)> = sqlx::query_as(
         "SELECT kind, osm_id, tags->>'name' FROM osm_object
-         WHERE missing_since IS NULL AND (
-             place && ST_MakeEnvelope($1, $2, $3, $4, 4326)
-             OR synced_at =
-                 (SELECT max(data_time) FROM import_run WHERE region = $5 AND source = $6)
-         )",
+         WHERE region = $1 AND missing_since IS NULL",
     )
-    .bind(region.west)
-    .bind(region.south)
-    .bind(region.east)
-    .bind(region.north)
     .bind(region.name)
-    .bind(SOURCE)
     .fetch_all(&mut **tx)
     .await?;
     report.known = known.len();
@@ -222,7 +212,8 @@ async fn count_changes(tx: &mut Tx<'_>, answer: &Answer, report: &mut Report) ->
     Ok(())
 }
 
-async fn write_objects(tx: &mut Tx<'_>, answer: &Answer) -> Result<(), Error> {
+/// Every object in the answer belongs to this region from now on.
+async fn write_objects(tx: &mut Tx<'_>, region: &Region, answer: &Answer) -> Result<(), Error> {
     let (kinds, ids) = columns(answer.elements.keys())?;
     let mut versions = Vec::new();
     let mut edited_at = Vec::new();
@@ -243,17 +234,18 @@ async fn write_objects(tx: &mut Tx<'_>, answer: &Answer) -> Result<(), Error> {
     }
     sqlx::query(
         "INSERT INTO osm_object
-             (kind, osm_id, version, edited_at, tags, place, node_ids, synced_at)
+             (kind, osm_id, version, edited_at, tags, place, node_ids, synced_at, region)
          SELECT kind, osm_id, version, edited_at::timestamptz, tags::jsonb,
                 ST_SetSRID(ST_MakePoint(longitude, latitude), 4326),
-                node_ids::bigint[], $9::text::timestamptz
+                node_ids::bigint[], $9::text::timestamptz, $10
          FROM unnest($1::text[], $2::bigint[], $3::integer[], $4::text[], $5::text[],
                      $6::float8[], $7::float8[], $8::text[])
              AS a (kind, osm_id, version, edited_at, tags, longitude, latitude, node_ids)
          ON CONFLICT (kind, osm_id) DO UPDATE SET
              version = EXCLUDED.version, edited_at = EXCLUDED.edited_at,
              tags = EXCLUDED.tags, place = EXCLUDED.place, node_ids = EXCLUDED.node_ids,
-             synced_at = EXCLUDED.synced_at, missing_since = NULL",
+             synced_at = EXCLUDED.synced_at, region = EXCLUDED.region,
+             missing_since = NULL",
     )
     .bind(kinds)
     .bind(ids)
@@ -264,6 +256,7 @@ async fn write_objects(tx: &mut Tx<'_>, answer: &Answer) -> Result<(), Error> {
     .bind(latitudes)
     .bind(nodes)
     .bind(&answer.data_time)
+    .bind(region.name)
     .execute(&mut **tx)
     .await?;
     Ok(())

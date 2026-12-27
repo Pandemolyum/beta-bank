@@ -10,9 +10,10 @@ use beta_core::source::OsmKind::{Node, Way};
 use beta_ingest::openbeta::{self, OpenBetaAnswer};
 use beta_ingest::openbeta_store;
 use beta_ingest::overpass::{Answer, Details, read};
-use beta_ingest::region::REGIONS;
+use beta_ingest::region::{REGIONS, Region};
 use beta_ingest::report::{OpenBetaReport, Report};
 use beta_ingest::store::{Outcome, import};
+use serde_json::Value;
 use sqlx::PgPool;
 
 pub const TABLES: [&str; 7] = [
@@ -115,7 +116,11 @@ pub fn openbeta_file() -> OpenBetaAnswer {
 
 /// `day` is in January 2026.
 pub fn openbeta_at(day: u32, answer: &str) -> OpenBetaAnswer {
-    openbeta::read(&openbeta::wrap(seconds(day), answer), &REGIONS[0]).unwrap()
+    openbeta_in(&REGIONS[0], day, answer)
+}
+
+pub fn openbeta_in(region: &Region, day: u32, answer: &str) -> OpenBetaAnswer {
+    openbeta::read(&openbeta::wrap(seconds(day), answer), region).unwrap()
 }
 
 pub fn seconds(day: u32) -> u64 {
@@ -143,10 +148,83 @@ pub fn region_path() -> [String; 3] {
     [path[0], path[1], path[2]].map(openbeta_area)
 }
 
+// ---------- Answers for the second region ----------
+
+/// `import.json` with other numbers, and moved into the box of the second region. The
+/// number of an object is this much higher than in the file.
+pub const SECOND: u64 = 1_000_000;
+
+pub fn second(day: u32) -> Answer {
+    let first = file();
+    let mut answer = at(day, empty());
+    let moved = |(kind, id): OsmId| (kind, id + SECOND);
+    for (id, mut element) in first.elements {
+        element.id += SECOND;
+        element.latitude += 6.2;
+        element.longitude += 10.64;
+        element.nodes.iter_mut().for_each(|node| *node += SECOND);
+        element.members = element.members.into_iter().map(moved).collect();
+        answer.elements.insert(moved(id), element);
+    }
+    let details = first.details.into_iter();
+    answer.details = details.map(|(id, value)| (moved(id), value)).collect();
+    answer
+}
+
+/// `openbeta.json` with other UUIDs, moved in the same way, and below Vermont and Central
+/// Vermont.
+pub fn second_openbeta(day: u32) -> OpenBetaAnswer {
+    let [_, kentucky, first] = REGIONS[0].openbeta_path else {
+        panic!("another path");
+    };
+    let [_, vermont, central, second] = REGIONS[1].openbeta_path else {
+        panic!("another path");
+    };
+    let text = OPENBETA_FILE
+        .replace("-4000-8000-", "-4000-a000-")
+        .replace(first, second)
+        .replace(kentucky, central);
+    let mut answer: Value = serde_json::from_str(&text).unwrap();
+    add_ancestor(&mut answer, central, vermont);
+    let mut above = answer["data"]["above1"].clone();
+    answer["data"]["above2"] = above.clone();
+    above["uuid"] = Value::from(*vermont);
+    above["ancestors"].as_array_mut().unwrap().pop();
+    answer["data"]["above1"] = above;
+    let mut answer = openbeta_in(&REGIONS[1], day, &answer.to_string());
+    for object in answer.areas.iter_mut().chain(&mut answer.climbs) {
+        object.latitude = object.latitude.map(|latitude| latitude + 6.2);
+        object.longitude = object.longitude.map(|longitude| longitude + 10.64);
+    }
+    answer
+}
+
+/// Puts `new` before `area` in each list of ancestors.
+fn add_ancestor(value: &mut Value, area: &str, new: &str) {
+    match value {
+        Value::Array(entries) => {
+            if let Some(index) = entries.iter().position(|entry| entry == area) {
+                entries.insert(index, Value::from(new));
+            }
+            entries.iter_mut().for_each(|v| add_ancestor(v, area, new));
+        }
+        Value::Object(fields) => fields.values_mut().for_each(|v| add_ancestor(v, area, new)),
+        _ => {}
+    }
+}
+
 // ---------- The database ----------
 
 pub async fn openbeta_imported(pool: &PgPool, answer: &OpenBetaAnswer) -> OpenBetaReport {
-    let outcome = openbeta_store::import(pool, &REGIONS[0], answer, false).await;
+    openbeta_imported_in(pool, &REGIONS[0], answer).await
+}
+
+pub async fn openbeta_imported_in(
+    pool: &PgPool,
+    region: &Region,
+    answer: &OpenBetaAnswer,
+) -> OpenBetaReport {
+    let outcome = openbeta_store::import(pool, region, answer, false).await;
     match outcome.unwrap() {
         Outcome::Imported(report) => report,
         Outcome::TooManyGone(report) => panic!("stopped:\n{report}"),
@@ -154,7 +232,11 @@ pub async fn openbeta_imported(pool: &PgPool, answer: &OpenBetaAnswer) -> OpenBe
 }
 
 pub async fn imported(pool: &PgPool, answer: &Answer) -> Report {
-    match import(pool, &REGIONS[0], answer, false).await.unwrap() {
+    imported_in(pool, &REGIONS[0], answer).await
+}
+
+pub async fn imported_in(pool: &PgPool, region: &Region, answer: &Answer) -> Report {
+    match import(pool, region, answer, false).await.unwrap() {
         Outcome::Imported(report) => report,
         Outcome::TooManyGone(report) => panic!("stopped:\n{report}"),
     }
