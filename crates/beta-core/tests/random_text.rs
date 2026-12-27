@@ -1,8 +1,9 @@
 //! Feeds random texts to every parser. None may crash.
 
 use beta_core::grade::{Grade, ShownGrade, System};
+use beta_core::html::plain_text;
 use beta_core::length::{Covers, Length, Unit};
-use beta_core::topo::TopoPath;
+use beta_core::topo::{TopoPath, distance};
 
 const TEXTS: usize = 100_000;
 const MAX_PIECES: usize = 12;
@@ -10,6 +11,33 @@ const PIECES: [&str; 34] = [
     "5.", "5.10", "5.9", "V", "VB", "V-easy", "6", "7", "0", "1", "11", "a", "b", "c", "+", "-",
     "/", "?", " ", ".", ",", "|", ":", "0.40", "0.3,0.4", "0.1,0.2B", "A", "m", "ft", "'", "é",
     "🙂", "inf", "e3",
+];
+
+const HTML_PIECES: [&str; 24] = [
+    "<",
+    ">",
+    "</a>",
+    "<a href=\"x\">",
+    "<br>",
+    "<!--",
+    "&",
+    ";",
+    "&amp;",
+    "&nbsp;",
+    "&#",
+    "&#x",
+    "39",
+    "27;",
+    "0;",
+    "D800;",
+    " ",
+    "\n",
+    "a",
+    "é",
+    "🙂",
+    "\u{a0}",
+    "+",
+    "99999999999;",
 ];
 
 /// The SplitMix64 generator. The fixed start value makes a failure repeatable.
@@ -25,10 +53,32 @@ impl Random {
     }
 
     fn text(&mut self) -> String {
-        let pieces = self.below(MAX_PIECES + 1);
-        (0..pieces)
-            .map(|_| PIECES[self.below(PIECES.len())])
+        self.text_of(&PIECES)
+    }
+
+    fn text_of(&mut self, pieces: &[&str]) -> String {
+        let count = self.below(MAX_PIECES + 1);
+        (0..count)
+            .map(|_| pieces[self.below(pieces.len())])
             .collect()
+    }
+
+    /// Mostly from 0 to 1, but also numbers that no photo has.
+    fn number(&mut self) -> f64 {
+        const ODD: [f64; 8] = [
+            0.0,
+            -0.0,
+            -1.0,
+            f64::MAX,
+            f64::MIN_POSITIVE,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        match self.below(40) {
+            index if index < ODD.len() => ODD[index],
+            _ => self.below(1001) as f64 / 1000.0,
+        }
     }
 }
 
@@ -95,4 +145,41 @@ fn no_parser_crashes() {
         shown_grades > 100 && shown_lengths > 100,
         "{shown_grades} {shown_lengths}"
     );
+}
+
+#[test]
+fn plain_text_never_crashes() {
+    let mut random = Random(20_261_226);
+    let mut changed = 0;
+    for _ in 0..TEXTS {
+        let html = random.text_of(&HTML_PIECES);
+        let text = plain_text(&html);
+        assert_eq!(text.trim(), text, "{html:?}");
+        assert!(!text.contains("  "), "{html:?}: {text:?}");
+        assert!(!text.contains(char::is_control), "{html:?}: {text:?}");
+        changed += usize::from(text != html);
+    }
+    assert!(changed > 100, "{changed}");
+}
+
+#[test]
+fn distance_never_crashes() {
+    let mut random = Random(20_261_227);
+    let (mut found, mut none) = (0, 0);
+    for _ in 0..TEXTS {
+        let count = random.below(6);
+        let points: Vec<(f64, f64)> = (0..count)
+            .map(|_| (random.number(), random.number()))
+            .collect();
+        let at = (random.number(), random.number());
+        let size = (random.number() * 4000.0, random.number() * 4000.0);
+        match distance(&points, at, size) {
+            Some(distance) => {
+                assert!(distance >= 0.0 && distance.is_finite(), "{points:?} {at:?}");
+                found += 1;
+            }
+            None => none += 1,
+        }
+    }
+    assert!(found > 100 && none > 100, "{found} {none}");
 }

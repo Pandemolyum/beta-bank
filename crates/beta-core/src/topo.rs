@@ -174,9 +174,59 @@ impl Marker {
     }
 }
 
+/// The distance from a position to a line, in pixels of an image with this size.
+/// `points` and the position are from 0 to 1. `None` without a point, or if a number
+/// is not finite.
+pub fn distance(points: &[(f64, f64)], at: (f64, f64), size: (f64, f64)) -> Option<f64> {
+    let scaled = |(x, y): (f64, f64)| (x * size.0, y * size.1);
+    let at = scaled(at);
+    let mut points = points.iter().copied().map(scaled);
+    let mut from = points.next()?;
+    let mut nearest = to_segment(at, from, from);
+    for to in points {
+        let next = to_segment(at, from, to);
+        // Not `min`, which would ignore a distance that is not a number.
+        if !next.is_finite() {
+            return None;
+        }
+        nearest = nearest.min(next);
+        from = to;
+    }
+    nearest.is_finite().then_some(nearest)
+}
+
+/// The distance from a point to the part of a line between two others.
+fn to_segment(at: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length_squared = dx * dx + dy * dy;
+    let along = if length_squared == 0.0 {
+        0.0
+    } else {
+        let along = (at.0 - from.0) * dx + (at.1 - from.1) * dy;
+        (along / length_squared).clamp(0.0, 1.0)
+    };
+    f64::hypot(at.0 - (from.0 + along * dx), at.1 - (from.1 + along * dy))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_distance_needs_a_point_and_finite_numbers() {
+        let (at, size) = ((0.5, 0.5), (100.0, 100.0));
+        assert_eq!(distance(&[], at, size), None);
+        assert_eq!(distance(&[(0.5, 0.2)], at, size), Some(30.0));
+        // The same point twice.
+        assert_eq!(distance(&[(0.5, 0.2); 2], at, size), Some(30.0));
+        for wrong in [f64::NAN, f64::INFINITY] {
+            assert_eq!(distance(&[(0.5, wrong)], at, size), None);
+            let points = [(0.5, 0.2), (wrong, 0.2), (0.5, 0.5)];
+            assert_eq!(distance(&points, at, size), None);
+            assert_eq!(distance(&[(0.5, 0.2)], (wrong, 0.5), size), None);
+            assert_eq!(distance(&[(0.5, 0.2)], at, (100.0, wrong)), None);
+        }
+    }
 
     #[test]
     fn known_markers_are_written_back() {

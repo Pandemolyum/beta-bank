@@ -549,13 +549,52 @@ fn topo_lines_find_their_photos() {
             .iter()
             .find(|photo| photo.info.source == source)
             .unwrap();
-        assert!(photo.author.contains("Jvaclavik"));
+        assert_eq!(photo.author, "Jvaclavik");
+        assert!(photo.info.original["Artist"].contains("<a "));
+        let url = photo.license_url.as_deref().unwrap();
+        assert!(
+            url.contains("creativecommons.org/publicdomain/zero"),
+            "{url}"
+        );
         assert_eq!(photo.info.license, "CC0");
     }
+
+    let mut climb = Route::new("1".to_string());
+    climb.set_record(route);
+    let names = ["Roviště - El Krakonoš2.jpg", "Roviště - El Krakonoš.jpg"];
+    assert_eq!(climb.photos(), names);
 
     let first = photos.iter().find(|photo| photo.width == 2997).unwrap();
     assert_eq!(first.height, 3422);
     assert_eq!(first.info.version.as_deref(), Some("2024-01-30T19:46:14Z"));
+}
+
+#[test]
+fn topo_lines_are_in_the_order_of_their_numbers() {
+    let line = "0.1,0.2|0.3,0.4";
+    let record = made_up(
+        "route_bottom",
+        &[
+            ("wikimedia_commons", "File:B.jpg"),
+            ("wikimedia_commons:path", line),
+            ("wikimedia_commons:10", "File:A.jpg"),
+            ("wikimedia_commons:10:path", line),
+            ("wikimedia_commons:2", "File:b.jpg"),
+            ("wikimedia_commons:2:path", line),
+            ("wikimedia_commons:3", "File:Unreadable.jpg"),
+            ("wikimedia_commons:3:path", "x"),
+            ("wikimedia_commons:4:path", line),
+            ("wikimedia_commons:5", "File:Without a line.jpg"),
+        ],
+    );
+    let tags: Vec<&str> = record.topo_lines.iter().map(|l| l.tag.as_str()).collect();
+    let numbers = ["", ":2", ":3", ":4", ":10"];
+    let expected = numbers.map(|number| format!("wikimedia_commons{number}:path"));
+    assert_eq!(tags, expected);
+    // `b.jpg` is the same file as `B.jpg`.
+    let mut climb = Route::new("1".to_string());
+    climb.set_record(record);
+    assert_eq!(climb.photos(), ["B.jpg", "A.jpg"]);
 }
 
 #[test]

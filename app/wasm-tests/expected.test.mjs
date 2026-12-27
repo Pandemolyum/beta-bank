@@ -6,6 +6,7 @@ import { before, test } from 'node:test';
 import init, {
   GradeReading,
   LengthReading,
+  lineDistance,
   showGrade,
   TopoLine,
 } from '../src/wasm/beta-core/beta_core.js';
@@ -101,6 +102,19 @@ test('topo lines give the expected results and are written back unchanged', () =
       assert.deepEqual(points, entry.points, message);
     });
   }
+});
+
+test('distances to a line give the expected results', () => {
+  for (const { points, at, size, distance } of entries('line-distances')) {
+    const message = JSON.stringify({ points, at, size, distance });
+    const found = lineDistance(new Float64Array(points.flat()), ...at, ...size);
+    if (distance === null) assert.equal(found, undefined, message);
+    else assert.ok(Math.abs(found - distance) < 0.000001, `${found}: ${message}`);
+  }
+});
+
+test('an odd number of values gives no distance', () => {
+  assert.equal(lineDistance(new Float64Array([0.1, 0.2, 0.3]), 0, 0, 1, 1), undefined);
 });
 
 test('unknown systems return undefined', () => {

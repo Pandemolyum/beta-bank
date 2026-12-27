@@ -275,6 +275,22 @@ impl Route {
             .any(|r| !r.hazards.is_empty() || r.pitches.iter().any(|p| !p.hazards.is_empty()))
     }
 
+    /// The files with a readable line, each once, in the order of the records and of the
+    /// numbers in their tags.
+    pub fn photos(&self) -> Vec<&str> {
+        let mut photos: Vec<&str> = Vec::new();
+        for line in self.records.iter().flat_map(|r| &r.topo_lines) {
+            let photo = line.photo.as_deref().filter(|photo| !photo.is_empty());
+            if let Some(photo) = photo
+                && line.path.is_some()
+                && !photos.contains(&photo)
+            {
+                photos.push(photo);
+            }
+        }
+        photos
+    }
+
     /// The styles of all records together.
     pub fn styles(&self) -> BTreeSet<&Style> {
         self.records.iter().flat_map(|r| &r.styles).collect()
