@@ -2,8 +2,10 @@ import { DatePipe } from '@angular/common';
 import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import { Anchor, ClimbRecord, Length } from '../core/api-types';
 import { Conversion, ConvertedLength } from '../core/conversion';
+import { downloadedAtOf } from '../core/download-answers';
 import { Server, answerOf } from '../core/server';
 import { Attribution } from '../shared/attribution';
+import { DownloadNote } from '../shared/download-note';
 import { GradeText } from '../shared/grade-text';
 import {
   ANCHOR_KINDS,
@@ -47,6 +49,7 @@ const UNKNOWN: Value = { text: 'Unknown', isUnconfirmed: false, notes: [], sourc
   imports: [
     Attribution,
     DatePipe,
+    DownloadNote,
     GradeText,
     LoadState,
     Mark,
@@ -68,6 +71,7 @@ export class Climb {
   private readonly locale = inject(LOCALE_ID);
   protected readonly resource = inject(Server).climb(this.id);
   protected readonly answer = answerOf(this.resource);
+  protected readonly downloadedAt = downloadedAtOf(this.resource);
   private readonly records = computed(() => this.answer()?.route.records ?? []);
   private readonly convert: Convert = (text) => this.conversion.length(text);
 

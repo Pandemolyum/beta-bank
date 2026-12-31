@@ -146,6 +146,16 @@ export function positionText({ latitude, longitude }: Place): string {
   return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
 }
 
+/** Such as "7.1 MB". 1 MB is 1,000,000 bytes. */
+export function sizeText(bytes: number): string {
+  return bytes < 100_000 ? 'less than 0.1 MB' : `${megabytes(bytes)} MB`;
+}
+
+/** Such as "7.1". */
+export function megabytes(bytes: number): string {
+  return (bytes / 1_000_000).toFixed(1);
+}
+
 export function climbCount(count: number): string {
   if (count === 0) return 'No climbs recorded';
   return count === 1 ? '1 climb' : `${count} climbs`;

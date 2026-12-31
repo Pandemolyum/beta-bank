@@ -123,6 +123,17 @@ describe('PhotoPage', () => {
     expect(page.querySelector('app-mark.warning')?.textContent).not.toContain('newer');
   });
 
+  it('says that a download has no image, with the credit and the climbs', async () => {
+    const { page, loadImage } = await open({ photo: { images: [] } });
+    expect(page.querySelector('.stage img')).toBeNull();
+    expect(visibleText(page.querySelector('.not-loaded'))).toBe(
+      'There is no image of this photo in your download.',
+    );
+    expect(page.querySelector('app-photo-credit')?.textContent).toContain('Nobody & Sons');
+    expect(rows(page)).toEqual(['Long', 'Right']);
+    expect(loadImage).not.toHaveBeenCalled();
+  });
+
   it('starts with the climb of the address, and ignores climbs that are not on it', async () => {
     const { page } = await open({ address: `${ADDRESS}&climb=x,${RIGHT}` });
     expect(rows(page)).toEqual(['Right']);

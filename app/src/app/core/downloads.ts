@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, Signal, computed, inject, signal } from '@angular/core';
-import { Observable, TimeoutError, firstValueFrom, fromEvent, takeUntil } from 'rxjs';
+import { Observable, TimeoutError, firstValueFrom, takeUntil } from 'rxjs';
 import { Credit, License } from './api-types';
 import { DeviceFiles } from './device-files';
 import { Asked, PackProblem, PackReaders } from './pack-reader';
@@ -521,7 +521,11 @@ function readInfo(text: string, area: string): DownloadInfo {
 /** The value, unless the climber cancels before. */
 function until<T>(source: Observable<T>, cancelled: AbortSignal): Promise<T> {
   cancelled.throwIfAborted();
-  return firstValueFrom(source.pipe(takeUntil(fromEvent(cancelled, 'abort'))));
+  // `fromEvent` would add more code to the start of the app than this.
+  const cancelling = new Observable<void>((observer) => {
+    cancelled.addEventListener('abort', () => observer.next(), { once: true });
+  });
+  return firstValueFrom(source.pipe(takeUntil(cancelling)));
 }
 
 /** Fails as soon as the climber cancels. */

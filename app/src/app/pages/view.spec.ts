@@ -90,7 +90,7 @@ describe('zoom', () => {
 describe('chooseImage', () => {
   const images = [960, 1920, 3840].map((width) => ({ width, height: width, url: `${width}` }));
   const choose = (scale: number, pixelRatio: number, width = 400) =>
-    chooseImage(images, { scale, x: 0, y: 0 }, { width, height: 300 }, pixelRatio).width;
+    chooseImage(images, { scale, x: 0, y: 0 }, { width, height: 300 }, pixelRatio)?.width;
 
   it('takes the smallest one that is as wide as the screen needs', () => {
     expect(choose(1, 2)).toBe(960);
@@ -102,5 +102,9 @@ describe('chooseImage', () => {
 
   it('takes the largest one if none is wide enough', () => {
     expect(choose(8, 3)).toBe(3840);
+  });
+
+  it('takes none if a download has no image', () => {
+    expect(chooseImage([], WHOLE, IMAGE, 1)).toBeUndefined();
   });
 });

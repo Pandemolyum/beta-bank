@@ -4,14 +4,15 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { BETA_CORE_LOADER, BetaCore, BetaCoreApi } from './core/beta-core';
 import { DeviceFiles, FilesPlugin } from './core/device-files';
-import { Contents, PACK_FORMAT } from './core/downloads';
+import { answerFromDownload } from './core/download-answers';
+import { Contents, DownloadInfo, PACK_FORMAT } from './core/downloads';
 import { PACK_READER_LOADER, PackReaderApi } from './core/pack-reader';
 import { keepAnswers } from './core/server';
 import { Choices, PREFERENCES_PLUGIN, Settings } from './core/settings';
 
 /** Requests as in the app, but answered by the test. */
 export const SERVER_PROVIDERS = [
-  provideHttpClient(withInterceptors([keepAnswers])),
+  provideHttpClient(withInterceptors([answerFromDownload, keepAnswers])),
   provideHttpClientTesting(),
 ];
 
@@ -195,6 +196,30 @@ export function fakePackReader(
     contents: () => JSON.stringify(contents),
     free,
   };
+}
+
+/** In bytes, and not in characters: a "©" has two. */
+export const sizeOf = (pack: FakePack) => new Blob([JSON.stringify(pack)]).size;
+
+/** Puts a download on the phone, as an earlier start of the app left it. */
+export function putDownload(
+  { files }: FakeDeviceFiles,
+  pack: FakePack,
+  downloadedAt: string,
+  change: Partial<DownloadInfo> = {},
+): void {
+  const time = Date.parse(downloadedAt);
+  const info: DownloadInfo = {
+    version: 1,
+    downloaded_at: downloadedAt,
+    pack: `pack-${time}.json`,
+    pack_bytes: sizeOf(pack),
+    contents: pack.contents,
+    ...change,
+  };
+  const folder = `downloads/${pack.contents.area}`;
+  files.set(`${folder}/pack-${time}.json`, JSON.stringify(pack));
+  files.set(`${folder}/info-${time}.json`, JSON.stringify(info));
 }
 
 /** Downloads with files in memory and made-up packs. */

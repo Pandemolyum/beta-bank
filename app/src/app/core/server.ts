@@ -1,5 +1,7 @@
 import {
   HttpClient,
+  HttpContext,
+  HttpContextToken,
   HttpEventType,
   HttpInterceptorFn,
   HttpResourceRef,
@@ -9,6 +11,7 @@ import {
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
 import { Observable, filter, map, of, tap, timeout } from 'rxjs';
 import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
+import type { Asked } from './pack-reader';
 
 /** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
 export const SERVER_URL = new InjectionToken('SERVER_URL', {
@@ -24,6 +27,9 @@ const SILENCE_MS = 30_000;
 /** Not longer, so that a new hazard does not stay hidden. */
 const KEEP_MS = 5 * 60 * 1000;
 
+/** What a request asks for. A download can answer it. */
+export const ASKED = new HttpContextToken<Asked | null>(() => null);
+
 /** Asks the read API. No other file may send requests to it. */
 @Service()
 export class Server {
@@ -32,20 +38,20 @@ export class Server {
 
   /** The areas at the top. Call it in an injection context, as the next three. */
   topAreas() {
-    return httpResource<AreasAnswer>(() => this.request('areas'));
+    return httpResource<AreasAnswer>(() => ({ url: this.address('areas'), timeout: TIMEOUT_MS }));
   }
 
   area(id: Signal<string>) {
-    return httpResource<AreaAnswer>(() => this.request('areas', id()));
+    return httpResource<AreaAnswer>(() => this.request('areas', { kind: 'area', id: id() }));
   }
 
   climb(id: Signal<string>) {
-    return httpResource<ClimbAnswer>(() => this.request('routes', id()));
+    return httpResource<ClimbAnswer>(() => this.request('routes', { kind: 'route', id: id() }));
   }
 
   /** By its name on Wikimedia Commons, without `File:`. */
   photo(file: Signal<string>) {
-    return httpResource<PhotoAnswer>(() => this.request('photos', file()));
+    return httpResource<PhotoAnswer>(() => this.request('photos', { kind: 'photo', id: file() }));
   }
 
   /** The text of the pack of an area. Fails if no data arrives for 30 s. */
@@ -71,11 +77,12 @@ export class Server {
     );
   }
 
-  /** The ID or name comes from the address of the page, so it can be any text. */
-  private request(list: string, id?: string) {
-    return { url: this.address(list, id), timeout: TIMEOUT_MS };
+  private request(list: string, asked: Asked) {
+    const context = new HttpContext().set(ASKED, asked);
+    return { url: this.address(list, asked.id), context, timeout: TIMEOUT_MS };
   }
 
+  /** The ID or name comes from the address of the page, so it can be any text. */
   private address(list: string, id?: string): string {
     const path = id === undefined ? list : `${list}/${encodeURIComponent(id)}`;
     return `${this.url}/v1/${path}`;

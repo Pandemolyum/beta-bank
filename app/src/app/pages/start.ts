@@ -26,7 +26,7 @@ import { PageHeading } from '../shared/page-heading';
         <app-page-heading text="No data yet" />
       }
     } @else {
-      <app-load-state [resource]="areas" what="area" />
+      <app-load-state [resource]="areas" what="start" />
     }
   `,
   styles: `

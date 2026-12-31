@@ -9,13 +9,15 @@ import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from 
 import { routes } from './app.routes';
 import { handleBackButton } from './core/back-button';
 import { BetaCore } from './core/beta-core';
+import { answerFromDownload } from './core/download-answers';
+import { Downloads } from './core/downloads';
 import { keepAnswers } from './core/server';
 import { Settings } from './core/settings';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideHttpClient(withInterceptors([keepAnswers])),
+    provideHttpClient(withInterceptors([answerFromDownload, keepAnswers])),
     provideRouter(
       routes,
       withComponentInputBinding(),
@@ -26,5 +28,7 @@ export const appConfig: ApplicationConfig = {
     // Nothing renders or routes until beta-core has loaded or failed, and the choices are known.
     provideAppInitializer(() => inject(BetaCore).load()),
     provideAppInitializer(() => inject(Settings).load()),
+    // Without waiting: the pages wait for it if they need it.
+    provideAppInitializer(() => void inject(Downloads).load()),
   ],
 };

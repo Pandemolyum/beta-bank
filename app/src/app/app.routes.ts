@@ -15,5 +15,9 @@ export const routes: Routes = [
     path: 'settings',
     loadComponent: () => import('./pages/settings').then((file) => file.SettingsPage),
   },
+  {
+    path: 'downloads',
+    loadComponent: () => import('./pages/downloads').then((file) => file.DownloadsPage),
+  },
   { path: '**', loadComponent: () => import('./pages/not-found').then((file) => file.NotFound) },
 ];

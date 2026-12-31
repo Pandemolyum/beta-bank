@@ -7,6 +7,8 @@ import { PhotoCredit } from './photo-credit';
 import { PhotoLines, photoText } from './photo-lines';
 
 export const NOT_LOADED = 'This photo could not be loaded.';
+/** Our server had no copy of it. */
+export const NO_IMAGE = 'There is no image of this photo in your download.';
 export const LINES_WARNING =
   'This photo is newer than some of its lines. They may be in the wrong place.';
 
@@ -15,7 +17,7 @@ export const LINES_WARNING =
   selector: 'app-photo-preview',
   imports: [Mark, PhotoCredit, PhotoLines, RouterLink],
   template: `
-    @let image = photo().images[0];
+    @let image = photo().images.at(0);
     <a
       #link
       routerLink="/photo"
@@ -23,8 +25,8 @@ export const LINES_WARNING =
       [state]="{ hasPageBefore: true }"
       [style.aspect-ratio]="photo().width + ' / ' + photo().height"
     >
-      @if (hasFailed()) {
-        <span class="not-loaded">{{ notLoaded }}</span>
+      @if (!image || hasFailed()) {
+        <span class="not-loaded">{{ image ? notLoaded : noImage }}</span>
         <span class="visually-hidden">{{ text() }}</span>
       } @else {
         <img
@@ -94,7 +96,7 @@ export class PhotoPreview {
   protected readonly size = elementSize(this.link);
   /** Another photo gets a new try. */
   protected readonly hasFailed = linkedSignal({
-    source: () => this.photo().images[0].url,
+    source: () => this.photo().images.at(0)?.url,
     computation: () => false,
   });
 
@@ -115,4 +117,5 @@ export class PhotoPreview {
   });
 
   protected readonly notLoaded = NOT_LOADED;
+  protected readonly noImage = NO_IMAGE;
 }

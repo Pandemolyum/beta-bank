@@ -63,6 +63,16 @@ describe('PhotoPreview', () => {
     expect(warning(page)).toBe(text);
   });
 
+  it('says that a download has no image, with the credit and the link', async () => {
+    const { page } = await render({ ...older, images: [] }, LONG);
+    expect(page.querySelector('img')).toBeNull();
+    expect(page.querySelector('app-photo-lines')).toBeNull();
+    const link = page.querySelector('a');
+    expect(visibleText(link)).toBe('There is no image of this photo in your download.');
+    expect(link?.getAttribute('href')).toContain('/photo?file=');
+    expect(page.querySelector('app-photo-credit')?.textContent).toContain('Nobody & Sons');
+  });
+
   it('says that the image can not be loaded, and still leads to the viewer', async () => {
     const { page, fixture } = await render(older, LONG);
     page.querySelector('img')?.dispatchEvent(new Event('error'));

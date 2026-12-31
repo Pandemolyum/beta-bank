@@ -2,6 +2,7 @@ import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AreaEntry, ClimbEntry } from '../core/api-types';
 import { Conversion } from '../core/conversion';
+import { downloadedAtOf } from '../core/download-answers';
 import { Server, answerOf } from '../core/server';
 import { Settings } from '../core/settings';
 import { AreaRow } from '../shared/area-row';
@@ -15,6 +16,7 @@ import {
   positionText,
   sourceNames,
 } from '../shared/labels';
+import { DownloadNote } from '../shared/download-note';
 import { LoadState } from '../shared/load-state';
 import { PageHeading } from '../shared/page-heading';
 import { PathNav } from '../shared/path-nav';
@@ -36,6 +38,7 @@ interface Section {
     AreaRow,
     Attribution,
     ClimbRow,
+    DownloadNote,
     LoadState,
     PageHeading,
     PathNav,
@@ -56,6 +59,7 @@ export class Area {
   private readonly locale = inject(LOCALE_ID);
   protected readonly resource = inject(Server).area(this.id);
   protected readonly answer = answerOf(this.resource);
+  protected readonly downloadedAt = downloadedAtOf(this.resource);
 
   private readonly records = computed(() => this.answer()?.area.records ?? []);
 

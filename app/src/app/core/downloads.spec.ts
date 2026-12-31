@@ -9,8 +9,10 @@ import {
   fakeContents,
   fakePackReader,
   provideDownloads,
+  putDownload,
+  sizeOf,
 } from '../testing';
-import { Contents, Download, DownloadInfo, Downloads, PACK_FORMAT } from './downloads';
+import { Contents, Download, Downloads, PACK_FORMAT } from './downloads';
 import { PACK_READER_LOADER } from './pack-reader';
 
 const URL = 'http://127.0.0.1:3000/v1';
@@ -47,17 +49,7 @@ function put(
   pack: FakePack,
   { time = NOW.getTime() - DAY, images = [] as readonly MadeUpImage[], change = {} } = {},
 ) {
-  const text = JSON.stringify(pack);
-  const info: DownloadInfo = {
-    version: 1,
-    downloaded_at: new Date(time).toISOString(),
-    pack: `pack-${time}.json`,
-    pack_bytes: size(pack),
-    contents: pack.contents,
-  };
-  const folder = `downloads/${pack.contents.area}`;
-  files.files.set(`${folder}/pack-${time}.json`, text);
-  files.files.set(`${folder}/info-${time}.json`, JSON.stringify({ ...info, ...change }));
+  putDownload(files, pack, new Date(time).toISOString(), change);
   for (const { name, blob } of images) files.files.set(`downloads/images/${name}`, blob);
 }
 
@@ -115,8 +107,6 @@ async function download(
   await done;
 }
 
-/** In bytes, and not in characters: a "©" has two. */
-const size = (pack: FakePack) => new Blob([JSON.stringify(pack)]).size;
 const names = ({ files }: FakeDeviceFiles) => [...files.keys()].sort();
 const state = ({ list }: Downloads) => list().map(({ area, state }) => `${area} ${state}`);
 const problem = (downloads: Downloads) => downloads.problem()?.text;
@@ -183,13 +173,13 @@ describe('Downloads', () => {
       version: 1,
       downloaded_at: '2026-12-31T12:00:00.000Z',
       pack: `pack-${time}.json`,
-      pack_bytes: size(pack),
+      pack_bytes: sizeOf(pack),
       contents: pack.contents,
     });
     expect(state(downloads)).toEqual(['a1 complete']);
     expect(downloads.activity()).toBeNull();
     expect(downloads.problem()).toBeNull();
-    expect(downloads.totalBytes()).toBe(size(pack) + 13);
+    expect(downloads.totalBytes()).toBe(sizeOf(pack) + 13);
   });
 
   it('does not ask if no image is missing', async () => {
@@ -502,7 +492,7 @@ describe('Downloads', () => {
     put(files, first, { images: [one, two] });
     put(files, second);
     const { downloads } = await openLoaded(files);
-    const sizes = [first, second].map(size);
+    const sizes = [first, second].map(sizeOf);
     expect(downloads.totalBytes()).toBe(sizes[0] + sizes[1] + 13);
     await downloads.remove('a1');
     expect(state(downloads)).toEqual(['a2 complete']);
