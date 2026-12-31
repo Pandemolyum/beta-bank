@@ -48,6 +48,38 @@ describe('DownloadsPage', () => {
     expect(page.querySelector('app-attribution')).toBeNull();
   });
 
+  it.each([
+    ['reading', 'Reading your downloads…'],
+    ['failed', 'Your downloads could not be read. Start the app again.'],
+  ] as const)(
+    'does not say that nothing is downloaded if it does not know (%s)',
+    async (state, text) => {
+      const downloads = new FakeDownloads();
+      downloads.listState.set(state);
+      const { page, stable } = await render(downloads);
+      expect(clean(page)).toBe(`Downloads ${text}`);
+      // A new download is there all the same.
+      downloads.list.set([fakeDownload({ name: 'Vermont' })]);
+      await stable();
+      expect(clean(page)).toContain(text);
+      expect(clean(page)).toContain('Vermont');
+    },
+  );
+
+  it('shows the progress at a download that got a new ID', async () => {
+    const downloads = three();
+    const activity = {
+      step: 'loading',
+      area: 'old',
+      newArea: 'a2',
+      doneBytes: 1,
+      bytes: 2,
+    } as const;
+    downloads.activity.set(activity);
+    const { buttons } = await render(downloads);
+    expect(texts(buttons(1))).toEqual(['Cancel']);
+  });
+
   it('lists the downloads with their buttons, their sum and the attribution', async () => {
     const { page, buttons } = await render(three());
     const names = [...page.querySelectorAll('.row-name')].map(clean);

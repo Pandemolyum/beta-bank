@@ -1,6 +1,6 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Downloads } from '../core/downloads';
+import { Downloads, isAbout } from '../core/downloads';
 import { DownloadProgress } from './download-progress';
 import { KeepFocus } from './keep-focus';
 import { ANOTHER_RUNS, CANT_READ, missingText } from './labels';
@@ -74,10 +74,11 @@ export class DownloadArea {
   protected readonly download = computed(() =>
     this.downloads.list().find(({ area }) => area === this.area()),
   );
-  protected readonly isRunning = computed(() => this.downloads.activity()?.area === this.area());
+  protected readonly isRunning = computed(() => isAbout(this.downloads.activity(), this.area()));
   /** A download of another area runs. */
   protected readonly isOff = computed(() => this.downloads.activity() !== null);
-  protected readonly isDeleting = signal(false);
+  /** The router can reuse this component for another area, which nobody was asked about. */
+  protected readonly isDeleting = linkedSignal({ source: this.area, computation: () => false });
 
   protected start(): void {
     void this.downloads.start(this.area());

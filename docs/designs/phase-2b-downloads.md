@@ -216,7 +216,7 @@ The folder is `Directory.LibraryNoCloud` of [`@capacitor/filesystem`](https://ca
 *   Each download has its name, the number of climbs, the date, the size, and its state. The newest is first. One that can't be read is last, as "Unknown area" without these numbers.
 *   The buttons are "Update" or "Continue", and "Delete", which asks once more.
 *   The sum at the end counts all packs and images, and each image once.
-*   If there are no downloads, the page explains how to download an area.
+*   If there are no downloads, the page explains how to download an area. As long as the list is not read, or if it can't be read, it says that instead.
 *   The names of areas come from open data, so this page has the attribution too.
 
 **Without a network:**
@@ -552,7 +552,10 @@ export interface Download {
   readonly state: 'complete' | 'incomplete' | 'unreadable';
   readonly missing: { readonly count: number; readonly bytes: number };
 }
-/** `area` is the ID that the app asked for. */
+/**
+ * `area` is the ID that the app asked for. Each one can also have a `newArea`: the ID that the
+ * download has now, if the server has another one. The same for a `Problem`.
+ */
 export type Activity =
   | { readonly step: 'checking'; readonly area: string }
   /** `isUpdate` if there is an older download of this area. */
@@ -568,7 +571,9 @@ export type Activity =
   /** Of all packs and images on the phone. An image that several downloads share counts once. */
   readonly totalBytes: Signal<number>;
   readonly activity: Signal<Activity | null>;
-  readonly problem: Signal<{ readonly area: string; readonly text: string } | null>;
+  readonly problem: Signal<Problem | null>;
+  /** Only after `read`, an empty list means that there are no downloads. */
+  readonly listState: Signal<'reading' | 'read' | 'failed'>;
   /** Reads what is on the phone, and then cleans up. Never throws. Call it once. */
   load(): Promise<void>;
   /** "Download", "Update" and "Continue". Does nothing while another download runs. */
@@ -587,7 +592,7 @@ export interface Found { readonly body: unknown; readonly downloadedAt: string }
 *   **`PACK_READER_LOADER`** uses a dynamic `import()`, so that the code of the package is not a part of the start of the app. The address is `wasm/beta_pack_bg.wasm`, from `document.baseURI`, as for `beta-core`. The pattern of the tokens is that of `BETA_CORE_LOADER` and `PREFERENCES_PLUGIN`.
 *   **`writeBlob` always converts to Base64.** The plugin accepts a Blob only in the browser, so a mistake would pass the browser tests and show only on the phone. The stand-in for the plugin therefore rejects a Blob. `writeText` needs `Encoding.UTF8`. Both need `recursive: true`, which makes the folders.
 *   **The key of a pack** is the path of its file, which never has another content.
-*   **`answer` waits until the list is known,** because the first page can ask before that. It does not wait for the clean-up. After 3 s without a list, it gives `undefined`, so that a plugin that hangs does not block the pages. `start` and `remove` wait for all of `load`.
+*   **`answer` waits until the list is known,** because the first page can ask before that. It does not wait for the clean-up. After 3 s without a list, it gives `undefined`, so that a plugin that hangs does not block the pages. `start` and `remove` wait for all of `load`. "Cancel" ends this wait of `start`.
 *   **IDs are compared in lower case.**
 *   **If the newest download can't be read,** `answer` tries the next one that has the ID, and marks the first one as `unreadable` until it is updated or the app starts again.
 *   **`remove`** deletes the `info` files first, then the folder, and then cleans up. If another download can't be read, the images therefore stay.
@@ -758,7 +763,8 @@ If the data is newer, the counts and sizes can differ. The author explains every
 *   **After an update, older `info` files of the same folder are deleted explicitly,** also those that can't be read, because the new one replaces them. Otherwise one damaged file would stop the cleaning up forever.
 *   **If a download can't be deleted,** the app says "Could not delete the download. Try again." The [table](#when-something-fails) did not have this case.
 *   **Three small additions to the files:** `app/src/app/shared/keep-focus.ts` keeps the focus in place when a tap removes the button. `IMAGE_TYPES` moved from `beta-db` to `beta-pack`, so that the server and the reader share one list of endings. The review agents noted their decisions in `.claude/agent-memory/`.
-*   **The two agents** found nothing that blocks. One found that a crash inside the reader would have stopped all other packs from opening until the next start of the app: this is fixed. Two unlikely cases stay open: the code for the paths above an area is not limited for a made-up pack in which every area has two parents and none leads to the top, and reading a local file has no time limit.
+*   **The two agents** found nothing that blocks. One found that a crash inside the reader would have stopped all other packs from opening until the next start of the app: this is fixed. One unlikely case stays open: the code for the paths above an area is not limited for a made-up pack in which every area has two parents and none leads to the top.
+*   **A code review before the pull request** found six more mistakes, which are fixed, each with a test: "Cancel" was ignored while the pack was written, and while a download waited for the clean-up. The question before deleting stayed open on the page of another area. The page "Downloads" lost the progress if the area got a new ID, and said "Nothing is downloaded yet" if it could not read the list. Reading a local file had no time limit, which is now 10 s. The start loads about 0.7 KB more JavaScript because of the fixes.
 
 ### Notes for later steps
 

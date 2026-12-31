@@ -12,7 +12,7 @@ import {
   putDownload,
   sizeOf,
 } from '../testing';
-import { Contents, Download, Downloads, PACK_FORMAT } from './downloads';
+import { Contents, Download, Downloads, PACK_FORMAT, isAbout } from './downloads';
 import { PACK_READER_LOADER } from './pack-reader';
 
 const URL = 'http://127.0.0.1:3000/v1';
@@ -251,6 +251,89 @@ describe('Downloads', () => {
     expect(names(files)).toEqual(before);
     expect(downloads.list().map(date)).toEqual(['2026-12-30T12:00:00.000Z']);
     expect(state(downloads)).toEqual(['a1 complete']);
+  });
+
+  it('changes nothing if the climber cancels while the pack is written', async () => {
+    const files = new FakeDeviceFiles();
+    put(files, packOf({}));
+    const before = names(files);
+    const { downloads, sendPack } = await openLoaded(files);
+    const write = files.writeText;
+    files.writeText = async (path, text) => {
+      await write(path, text);
+      if (path.includes('pack-')) downloads.cancel();
+    };
+    const done = downloads.start('a1');
+    await sendPack('a1', packOf({ name: 'New' }));
+    await done;
+    expect(names(files)).toEqual(before);
+    expect(downloads.list()[0].info?.contents.name).toBe('Area a1');
+    expect(problem(downloads)).toBeUndefined();
+  });
+
+  it('can be cancelled while it waits for the files', async () => {
+    const files = new FakeDeviceFiles();
+    const list = files.list;
+    let goOn: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => (goOn = resolve));
+    files.list = async (folder) => {
+      await waiting;
+      return list(folder);
+    };
+    const opened = open(files);
+    const { downloads } = opened;
+    const loading = downloads.load();
+    expect(downloads.listState()).toBe('reading');
+    const done = downloads.start('a1');
+    expect(downloads.activity()?.step).toBe('checking');
+    downloads.cancel();
+    await done;
+    expect(downloads.activity()).toBeNull();
+    expect(problem(downloads)).toBeUndefined();
+
+    // The next one works, and nothing was asked for the first one.
+    goOn();
+    await loading;
+    expect(downloads.listState()).toBe('read');
+    await download(opened, packOf({}));
+    expect(state(downloads)).toEqual(['a1 complete']);
+  });
+
+  it('says if the list of downloads can not be read', async () => {
+    const files = new FakeDeviceFiles();
+    put(files, packOf({}));
+    const before = names(files);
+    files.list = async () => Promise.reject(new Error('no permission'));
+    const { downloads } = await openLoaded(files);
+    expect(downloads.listState()).toBe('failed');
+    expect(downloads.list()).toEqual([]);
+    expect(names(files)).toEqual(before);
+  });
+
+  it('is about both IDs as soon as the download has the new one', async () => {
+    const files = new FakeDeviceFiles();
+    put(files, packOf({ area: 'old' }));
+    const { downloads, step, request, sendPack } = await openLoaded(files);
+    const done = downloads.start('old');
+    await sendPack('old', withImages([one], { area: 'new' }));
+    await step('asking');
+    expect(['old', 'new'].map((area) => isAbout(downloads.activity(), area))).toEqual([
+      true,
+      false,
+    ]);
+    downloads.confirm();
+    const loading = await request(`images/${one.name}`);
+    expect(state(downloads)).toEqual(['new incomplete']);
+    for (const area of ['old', 'new']) expect(isAbout(downloads.activity(), area)).toBe(true);
+    expect(isAbout(downloads.activity(), 'a1')).toBe(false);
+    loading.error(new ProgressEvent('error'));
+    await done;
+    expect(downloads.problem()).toEqual({
+      area: 'old',
+      newArea: 'new',
+      text: "Can't reach the server",
+    });
+    expect(isAbout(null, 'new')).toBe(false);
   });
 
   it('lists an incomplete download after a new start, and loads nothing', async () => {

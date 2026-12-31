@@ -1,16 +1,31 @@
 <app-page-heading text="Downloads" />
 @if (!downloads.isAvailable) {
   <p>Downloads need the Android app.</p>
-} @else if (!downloads.list().length) {
-  <p>
-    Nothing is downloaded yet. Open an area and tap "Download this area". Then its pages work
-    without a network.
-  </p>
 } @else {
+  @switch (downloads.listState()) {
+    @case ('reading') {
+      <p role="status">Reading your downloads…</p>
+    }
+    @case ('failed') {
+      <p role="alert">
+        <app-mark>Your downloads could not be read. Start the app again.</app-mark>
+      </p>
+    }
+    @default {
+      @if (!downloads.list().length) {
+        <p>
+          Nothing is downloaded yet. Open an area and tap "Download this area". Then its pages work
+          without a network.
+        </p>
+      }
+    }
+  }
+}
+@if (downloads.list().length) {
   <ul class="rows">
     @for (download of downloads.list(); track download.area) {
       @let activity = downloads.activity();
-      @let isRunning = activity?.area === download.area;
+      @let isRunning = isAbout(activity, download.area);
       @let isOff = activity !== null;
       <li appKeepFocus>
         <app-download-row [download]="download" />

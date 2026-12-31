@@ -17,6 +17,9 @@ export const FILESYSTEM_PLUGIN = new InjectionToken<FilesPlugin | null>('FILESYS
 /** Internal files of the app. No other app can read them. On iOS, iCloud leaves them out. */
 const directory = Directory.LibraryNoCloud;
 
+/** Even a large pack needs less than a second. Without a limit, all others would wait for it. */
+const READ_TIMEOUT_MS = 10_000;
+
 /** The files of the downloads. No other file may use the plugin or read a local address. */
 @Service()
 export class DeviceFiles {
@@ -38,7 +41,8 @@ export class DeviceFiles {
 
   /** From the local address. In the trial, this was 6 to 10 times faster than the plugin. */
   async readText(path: string): Promise<string> {
-    const response = await fetch(await this.localAddress(path));
+    const address = await this.localAddress(path);
+    const response = await fetch(address, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`${path}: ${response.status}`);
     return response.text();
   }

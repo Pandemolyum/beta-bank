@@ -39,24 +39,38 @@ export interface Download {
   readonly missing: { readonly count: number; readonly bytes: number };
 }
 
-/** `area` is the ID that the app asked for. */
-export type Activity =
-  | { readonly step: 'checking'; readonly area: string }
-  /** `isUpdate` if there is an older download of this area. */
-  | {
-      readonly step: 'asking';
-      readonly area: string;
-      readonly isUpdate: boolean;
-      readonly count: number;
-      readonly bytes: number;
-    }
-  /** `doneBytes` of `bytes` are loaded. */
-  | {
-      readonly step: 'loading';
-      readonly area: string;
-      readonly doneBytes: number;
-      readonly bytes: number;
-    };
+/** What an activity or a problem is about. */
+interface About {
+  /** The ID that the app asked for. */
+  readonly area: string;
+  /** The ID that the download has now, if the server has another one for this area. */
+  readonly newArea?: string;
+}
+
+export type Activity = About &
+  (
+    | { readonly step: 'checking' }
+    /** `isUpdate` if there is an older download of this area. */
+    | {
+        readonly step: 'asking';
+        readonly isUpdate: boolean;
+        readonly count: number;
+        readonly bytes: number;
+      }
+    /** `doneBytes` of `bytes` are loaded. */
+    | {
+        readonly step: 'loading';
+        readonly doneBytes: number;
+        readonly bytes: number;
+      }
+  );
+
+export type Problem = About & { readonly text: string };
+
+/** Also if the page or the download has the other one of the two IDs. */
+export function isAbout(item: About | null, area: string): boolean {
+  return item !== null && (item.area === area || item.newArea === area);
+}
 
 export interface Found {
   readonly body: unknown;
@@ -137,15 +151,15 @@ export class Downloads {
 
   private readonly currentActivity = signal<Activity | null>(null);
   readonly activity = this.currentActivity.asReadonly();
-  private readonly currentProblem = signal<{ readonly area: string; readonly text: string } | null>(
-    null,
-  );
+  private readonly currentProblem = signal<Problem | null>(null);
   readonly problem = this.currentProblem.asReadonly();
 
   /** The local address of the folder with the images. */
   private imagesAddress = '';
-  private isKnown = false;
-  /** Ends when the list of downloads is known. */
+  private readonly currentListState = signal<'reading' | 'read' | 'failed'>('reading');
+  /** Only after `read`, an empty list means that there are no downloads. */
+  readonly listState = this.currentListState.asReadonly();
+  /** Ends when the list of downloads is known, or can't be read. */
   private readonly known = deferred();
   /** Something could not be listed, so it is not known what is not needed any more. */
   private isUnsure = false;
@@ -169,11 +183,12 @@ export class Downloads {
         const areas = root.filter(({ name, isFolder }) => isFolder && `${ROOT}/${name}` !== IMAGES);
         const folders = await Promise.all(areas.map(({ name }) => this.readFolder(name)));
         this.folders.set(folders.filter(isDownload));
+        this.currentListState.set('read');
       } catch (error) {
         console.error(error);
         this.isUnsure = true;
+        this.currentListState.set('failed');
       }
-      this.isKnown = true;
       this.known.resolve();
       await this.cleanUp();
     }
@@ -190,7 +205,13 @@ export class Downloads {
     this.abort = () => controller.abort();
     const { promise: confirmed, resolve } = deferred();
     this.agree = resolve;
-    await this.last;
+    try {
+      await Promise.race([this.last, failOn(cancelled)]);
+    } catch {
+      // Nothing has started, and the work before may still clean up.
+      this.currentActivity.set(null);
+      return;
+    }
     let problem: string | undefined;
     try {
       await this.run(area, confirmed, cancelled);
@@ -198,7 +219,8 @@ export class Downloads {
       if (!cancelled.aborted) problem = problemText(error);
     }
     await this.cleanUp();
-    if (problem) this.currentProblem.set({ area, text: problem });
+    const newArea = this.activity()?.newArea;
+    if (problem) this.currentProblem.set({ area, newArea, text: problem });
     this.currentActivity.set(null);
   }
 
@@ -235,10 +257,10 @@ export class Downloads {
    */
   answer(asked: Asked): Found | undefined | Promise<Found | undefined> {
     if (!this.isAvailable) return undefined;
-    if (this.isKnown) return this.find(asked);
+    if (this.listState() !== 'reading') return this.find(asked);
     const timeout = new Promise<void>((resolve) => setTimeout(resolve, LIST_TIMEOUT_MS));
     return Promise.race([this.known.promise, timeout]).then(() =>
-      this.isKnown ? this.find(asked) : undefined,
+      this.listState() !== 'reading' ? this.find(asked) : undefined,
     );
   }
 
@@ -305,15 +327,18 @@ export class Downloads {
       await Promise.race([confirmed, failOn(cancelled)]);
       this.currentActivity.set({ step: 'loading', area, doneBytes: 0, bytes });
     }
-    await saving(this.store(area, pack, contents, downloadedAt));
+    await this.store(area, pack, contents, downloadedAt, cancelled);
 
+    // The download has this ID now, so the pages must find the progress under it too.
+    const newArea = contents.area === area.toLowerCase() ? undefined : contents.area;
     let done = 0;
     for (const image of missing) {
       cancelled.throwIfAborted();
       const progress = (loaded: number) => {
         const doneBytes = done + Math.min(loaded, image.bytes);
-        this.currentActivity.set({ step: 'loading', area, doneBytes, bytes });
+        this.currentActivity.set({ step: 'loading', area, newArea, doneBytes, bytes });
       };
+      progress(0);
       const blob = await this.loadImage(image, progress, cancelled);
       if (!blob) continue;
       await saving(this.files.writeBlob(`${IMAGES}/${image.name}`, blob));
@@ -341,16 +366,20 @@ export class Downloads {
     }
   }
 
-  /** The `info` file is written last, because it makes the download exist. */
+  /**
+   * The `info` file is written last, because it makes the download exist. Until then, the climber
+   * can cancel.
+   */
   private async store(
     asked: string,
     text: string,
     contents: Contents,
     downloadedAt: Date,
+    cancelled: AbortSignal,
   ): Promise<void> {
     const { area } = contents;
     const folder = `${ROOT}/${area}`;
-    const older = (await this.files.list(folder)).map(({ name }) => name);
+    const older = (await saving(this.files.list(folder))).map(({ name }) => name);
     // Higher than all others, also if the clock was changed.
     const time = Math.max(downloadedAt.getTime(), ...older.map((name) => timeOf(name) + 1));
     const pack = `pack-${time}.json`;
@@ -362,8 +391,9 @@ export class Downloads {
       contents,
     };
     const file = `info-${time}.json`;
-    await this.files.writeText(`${folder}/${pack}`, text);
-    await this.files.writeText(`${folder}/${file}`, JSON.stringify(info));
+    await saving(this.files.writeText(`${folder}/${pack}`, text));
+    cancelled.throwIfAborted();
+    await saving(this.files.writeText(`${folder}/${file}`, JSON.stringify(info)));
 
     // From here on, the pages use it. What fails now is only in the way, until the next clean-up.
     const before = this.folders().find((folder) => folder.area === area);
@@ -543,9 +573,9 @@ function deferred(): { readonly promise: Promise<void>; readonly resolve: () => 
   return { promise, resolve };
 }
 
-async function saving(work: Promise<void>): Promise<void> {
+async function saving<Result>(work: Promise<Result>): Promise<Result> {
   try {
-    await work;
+    return await work;
   } catch (error) {
     console.error(error);
     throw new Failure(TEXTS.notSaved);

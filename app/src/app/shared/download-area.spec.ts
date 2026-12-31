@@ -72,6 +72,17 @@ describe('DownloadArea', () => {
     expect(downloads.remove).toHaveBeenCalledExactlyOnceWith('a1');
   });
 
+  it('does not ask about another area after the page has changed', async () => {
+    const change = { state: 'unreadable', info: undefined } as const;
+    const { page, downloads, fixture, tap } = await render(fakeDownload({}, change));
+    downloads.list.update((list) => [...list, fakeDownload({ area: 'a2' }, change)]);
+    await tap('Delete');
+    expect(clean(page)).toContain('Delete this download?');
+    fixture.componentRef.setInput('area', 'a2');
+    await fixture.whenStable();
+    expect(clean(page)).toBe(`${CANT_READ} Update Delete`);
+  });
+
   it('shows only the progress while it runs', async () => {
     const { page, downloads, stable, buttons } = await render(fakeDownload({}, missing(1)));
     downloads.activity.set({ step: 'checking', area: 'a1' });

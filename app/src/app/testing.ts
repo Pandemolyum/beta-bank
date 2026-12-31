@@ -14,6 +14,7 @@ import {
   DownloadInfo,
   Downloads,
   PACK_FORMAT,
+  Problem,
 } from './core/downloads';
 import { PACK_READER_LOADER, PackReaderApi } from './core/pack-reader';
 import { keepAnswers } from './core/server';
@@ -263,7 +264,8 @@ export class FakeDownloads {
   readonly list = signal<readonly Download[]>([]);
   readonly totalBytes = signal(0);
   readonly activity = signal<Activity | null>(null);
-  readonly problem = signal<{ area: string; text: string } | null>(null);
+  readonly problem = signal<Problem | null>(null);
+  readonly listState = signal<ReturnType<Downloads['listState']>>('read');
   readonly start = vi.fn<Downloads['start']>(async () => undefined);
   readonly confirm = vi.fn<Downloads['confirm']>();
   readonly cancel = vi.fn<Downloads['cancel']>();
