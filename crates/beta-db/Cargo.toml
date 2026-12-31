@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 beta-core = { path = "../beta-core" }
+beta-pack = { path = "../beta-pack" }
 # No TLS, because the database is on the same computer.
 sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "macros", "json", "uuid"] }
 uuid = "1"

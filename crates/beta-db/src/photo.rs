@@ -2,27 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use beta_core::photo::{self, CommonsFile, Photo};
+use beta_core::photo::{self, CommonsFile};
+pub use beta_pack::photo::{Image, LoadedPhoto};
 use sqlx::types::Json;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::Error;
-
-/// One size of a photo, and where to load it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    pub url: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct LoadedPhoto {
-    pub photo: Photo,
-    /// From small to large.
-    pub images: Vec<Image>,
-}
 
 /// By file. Leaves out photos that are gone or have no complete credit.
 pub async fn photos(

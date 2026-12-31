@@ -1,0 +1,87 @@
+//! The area tree, and the paths in it.
+
+use std::collections::BTreeMap;
+
+use beta_core::osm_join::What;
+use uuid::Uuid;
+
+/// More paths than this are not sent.
+const MAX_PATHS: usize = 10;
+
+/// A climb or an area directly in an area.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Child {
+    pub id: Uuid,
+    pub what: What,
+    pub wall_order: Option<i64>,
+    pub is_placed: bool,
+}
+
+/// An area in a path. `is_placed` is that of its link to the area before it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    pub id: Uuid,
+    pub is_placed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Above {
+    /// `None` without a tree link.
+    pub is_placed: Option<bool>,
+    /// From the top down to the direct parent.
+    pub paths: Vec<Vec<Step>>,
+}
+
+/// The parents of each area, and if it is placed there. The lowest parent is first.
+type Links = BTreeMap<Uuid, Vec<(Option<Uuid>, bool)>>;
+
+/// The paths above an ID. `links` are those of the ID and of every area above it: a child,
+/// its parent, and `is_placed`, in any order.
+pub fn above(id: Uuid, mut links: Vec<(Uuid, Option<Uuid>, bool)>) -> Above {
+    // An empty parent is last, as in PostgreSQL. The order decides which paths are kept.
+    links.sort_by_key(|(child, parent, _)| (*child, parent.is_none(), *parent));
+    let mut by_child = Links::new();
+    for (child, parent, is_placed) in links {
+        by_child.entry(child).or_default().push((parent, is_placed));
+    }
+    let links = by_child;
+    let mut paths = Vec::new();
+    let own = links.get(&id).map_or(&[][..], Vec::as_slice);
+    for parent in own.iter().filter_map(|(parent, _)| *parent) {
+        walk(&links, parent, &mut vec![id], &mut Vec::new(), &mut paths);
+    }
+    Above {
+        is_placed: own.first().map(|(_, is_placed)| *is_placed),
+        paths,
+    }
+}
+
+/// Adds every path that goes through `area` and then `below`, which has the steps
+/// from the bottom up. `visited` has the same areas, and the start.
+fn walk(
+    links: &Links,
+    area: Uuid,
+    visited: &mut Vec<Uuid>,
+    below: &mut Vec<Step>,
+    paths: &mut Vec<Vec<Step>>,
+) {
+    if visited.contains(&area) {
+        return;
+    }
+    visited.push(area);
+    for (parent, is_placed) in links.get(&area).into_iter().flatten() {
+        if paths.len() == MAX_PATHS {
+            break;
+        }
+        below.push(Step {
+            id: area,
+            is_placed: *is_placed,
+        });
+        match parent {
+            Some(parent) => walk(links, *parent, visited, below, paths),
+            None => paths.push(below.iter().rev().cloned().collect()),
+        }
+        below.pop();
+    }
+    visited.pop();
+}

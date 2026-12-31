@@ -13,7 +13,7 @@
     "test:wasm": "node --test wasm-tests",
     "test:e2e": "playwright test",
     "lint": "eslint . && prettier --check .",
-    "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo clippy -p beta-core --target wasm32-unknown-unknown --locked -- -D warnings && cargo test --workspace --locked",
+    "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo clippy -p beta-core -p beta-pack --target wasm32-unknown-unknown --locked -- -D warnings && cargo test --workspace --locked",
     "coverage:rust": "cargo llvm-cov -p beta-core --locked --fail-under-lines 90 --ignore-filename-regex \"[^a-z_](lib|source|route|area|photo|osm|openbeta)[.]rs$\"",
     "db:start": "node scripts/db.mjs start",
     "db:stop": "node scripts/db.mjs stop",

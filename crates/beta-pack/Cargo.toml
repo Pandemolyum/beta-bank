@@ -1,0 +1,20 @@
+[package]
+name = "beta-pack"
+description = "Turns stored objects into the JSON answers of Beta Bank, on the server and offline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib: the WASM package for the app. rlib: the library the server crates use.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+beta-core = { path = "../beta-core" }
+serde = { version = "1", features = ["derive"] }
+uuid = { version = "1", features = ["serde"] }
+
+[dev-dependencies]
+serde_json = "1"
