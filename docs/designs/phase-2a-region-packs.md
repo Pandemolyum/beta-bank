@@ -163,7 +163,7 @@ An old app applies its old rules to new data, also to warnings. That is [accepte
 *   **A copy belongs to one version of a photo.** The table keeps the upload time that the copy was made for. If the photo has another upload time now, the copy is not used, and the photo has no image in packs until the next successful import.
 *   **An image that can't be loaded** does not stop the import. The report lists it, and the next import tries again.
 *   **An import from a saved answer loads no images.** Commons would send the image of today for the credit of an old answer.
-*   **A photo that is gone from Commons,** or has lost its author or license, is no longer sent, although we still have the file. It may have been deleted for a violation of a copyright.
+*   **A photo that is gone from Commons,** or has lost its author or license, is no longer sent, although we still have the file. It may have been deleted for a violation of a copyright. **Added on 2026-12-31:** the same applies to a photo on which no climb has a line any more, because `import:commons` no longer asks about it, and would not notice that it was deleted.
 *   Images are loaded one after the other, with the [User-Agent](phase-1f-topo-viewer.md#asking-commons) that names our repository.
 
 **The pages online don't change:** they load photos from Commons, up to 3840 pixels wide. Copies serve packs only, so zooming offline is less sharp. For the pages online, our server would have to store and send the largest size too. So Wikimedia still sees the IP address of a phone that is online, and the [note for the privacy policy](PLAN-OVERVIEW.md#phase-5-accounts-and-sync-completes-the-mvp) stays. The copies are not merged with the lines and get no other change than the size that Commons made. The credit already says "May be resized."
@@ -555,7 +555,7 @@ The number of queries does not depend on the size of the area.
 `router(pool: PgPool, photos: PathBuf)` keeps both in one state. With `FromRef`, the handlers of today still get only the `PgPool`.
 
 *   **A pack** is compressed with level 6 if `Accept-Encoding` names `gzip` without `q=0`. The answer then has `Content-Encoding`, and always `Vary: Accept-Encoding`.
-*   **An image is sent if at least one photo with this copy** is not gone, has a complete credit, and has the upload time of the copy. That uses `photo::photos`, so the rule is the same as for all other answers. A name that is not in `photo_copy` never reaches the file system.
+*   **An image is sent if at least one photo with this copy** is not gone, has a complete credit, has the upload time of the copy, and has a line of a climb (added on 2026-12-31). That uses `photo::photos`, so the rule is the same as for all other answers. A name that is not in `photo_copy` never reaches the file system.
 
 #### The reader
 
@@ -667,7 +667,7 @@ No image is committed. The tests of copies use a few bytes, and a stand-in for t
 | 10,001 climbs, made by hand with SQL; 10,000 | 422; 200 |
 | An unknown ID, a climb, and an old ID of an area | 404, 404, the pack of the area with the current ID |
 | With `Accept-Encoding: gzip`, with `gzip;q=0`, and without it | The same content, compressed only in the first case |
-| An image; an unknown name; `../` in the name; a photo that is gone, has lost its author, or has an older version | The bytes with their type; 404 for all others |
+| An image; an unknown name; `../` in the name; a photo that is gone, has lost its author, has an older version, or has no line any more | The bytes with their type; 404 for all others |
 | A row without its file | 500, and the log names the file |
 | `check` with a database without `photo_copy` | An error that names the table |
 | Every object and photo of a pack | Has a source, a license and `synced_at`. Every photo has an author after reading. |
@@ -719,8 +719,8 @@ If the data is newer, the counts and sizes can differ. The author explains every
 *   **`beta-core` has two new constants** with the licenses of OSM and OpenBeta, so that a pack and a record have the same text.
 *   **The Postgres server of Claude Code** is also connected to the database, and `db:restore` stops because of it, as because of our server.
 *   **After a restore,** `db:restore` says to run `import:commons`: an older backup can have a photo that was deleted since then.
-*   **`coverage:rust`** was measured with the LLVM tools of the toolchain, because `cargo-llvm-cov` is not installed on the computer of the author: 99.6% of the lines.
-*   **The two agents** found nothing that blocks.
+*   **`coverage:rust`** gives 99.58% of the lines.
+*   **The two agents** found nothing that blocks. After the review, the author added the rule that an [image](#sending-packs-and-images) needs a photo with a line.
 
 ### Notes for later steps
 

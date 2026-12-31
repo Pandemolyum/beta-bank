@@ -208,12 +208,13 @@ async fn load_copies(
     rows.collect()
 }
 
-/// If a copy may be sent: at least one photo has it as its current version, is not gone, and
-/// has a complete credit.
+/// If a copy may be sent: at least one photo has it as its current version, is not gone, has a
+/// complete credit, and a climb has a line on it. Without a line, the import no longer asks
+/// Commons about the photo, so we would not learn that it was deleted.
 pub async fn is_copy_shown(db: &mut PgConnection, name: &str) -> Result<bool, Error> {
     let files: Vec<String> = sqlx::query_scalar(
         "SELECT file FROM photo_copy c JOIN commons_photo USING (file, uploaded_at)
-         WHERE c.name = $1",
+         WHERE c.name = $1 AND EXISTS (SELECT FROM photo_link l WHERE l.file = c.file)",
     )
     .bind(name)
     .fetch_all(&mut *db)

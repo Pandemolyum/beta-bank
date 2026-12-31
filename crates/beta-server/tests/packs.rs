@@ -11,18 +11,19 @@ use std::path::Path;
 use axum::http::{Method, StatusCode};
 use beta_core::source::OsmKind::{Node, Relation, Way};
 use beta_ingest::commons_store;
+use beta_ingest::overpass;
 use beta_ingest::region::REGIONS;
 use beta_pack::format::{Pack, WhatText};
 use beta_pack::reader::Reader;
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 use shared::common::{
-    OPENBETA_FILE, add, add_member, climb, crag, imported, openbeta_area, openbeta_at,
+    OPENBETA_FILE, add, add_member, climb, crag, imported, imported_in, openbeta_area, openbeta_at,
     openbeta_imported, openbeta_imported_in, region_path, second_openbeta,
 };
 use shared::{
-    MADE_UP_WALL, Reply, both, copied, example, folder, id_of, import_lana_photos, lana, name, osm,
-    request, request_with, server_pool, tag,
+    LANA, MADE_UP_WALL, Reply, both, copied, example, folder, id_of, import_lana_photos, lana,
+    name, osm, request, request_with, server_pool, tag,
 };
 use sqlx::PgPool;
 
@@ -664,6 +665,28 @@ async fn images_are_sent_while_their_photo_can_be_shown(pool: PgPool) {
         let reply = image(name).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND, "{name}");
     }
+
+    // No climb has a line on this photo any more, and later one has again.
+    let (_, squirrel) = names
+        .iter()
+        .find(|(file, _)| file.starts_with("Red Squirrel"))
+        .unwrap();
+    let mut answer = overpass::read(LANA).unwrap();
+    for element in answer.elements.values_mut() {
+        let is_squirrel = element
+            .tags
+            .values()
+            .any(|tag| tag.contains("Red_Squirrel") || tag.contains("Red Squirrel climbing"));
+        if is_squirrel {
+            element
+                .tags
+                .retain(|key, _| !key.starts_with("wikimedia_commons"));
+        }
+    }
+    imported_in(&pool, &REGIONS[1], &answer).await;
+    assert_eq!(image(squirrel).await.status, StatusCode::NOT_FOUND);
+    imported_in(&pool, &REGIONS[1], &overpass::read(LANA).unwrap()).await;
+    assert_eq!(image(squirrel).await.status, StatusCode::OK);
 
     // One photo is gone, one has lost its author, and one was replaced.
     import_lana_photos(&pool, |answer| {
