@@ -10,6 +10,7 @@ use beta_core::photo::PhotoError;
 use beta_core::route::{Count, CountValue, RouteRecord};
 use beta_core::source::Source;
 
+use crate::copies::Saved;
 use crate::openbeta::OtherTotal;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -98,6 +99,8 @@ pub struct PhotoReport {
     pub forbidden: Vec<String>,
     /// Stored, but the server does not send them.
     pub without_credit: Vec<(String, PhotoError)>,
+    /// The new copies. `None` if the import looked for none.
+    pub copies: Option<Saved>,
 }
 
 /// Climbs and areas are counted separately.
@@ -445,7 +448,17 @@ impl fmt::Display for PhotoReport {
             format!("{}: {problem}", escape(file))
         });
         let title = "  without a complete credit, so the app does not show them";
-        list(f, title, without_credit)
+        list(f, title, without_credit)?;
+        let Some(Saved { copies, failed }) = &self.copies else {
+            return Ok(());
+        };
+        let bytes: u64 = copies.iter().map(|copy| u64::from(copy.bytes)).sum();
+        writeln!(f, "\nCopies\n  new {}, with {bytes} bytes", copies.len())?;
+        let failed = failed
+            .iter()
+            .map(|(file, reason)| format!("{}: {}", escape(file), escape(reason)));
+        let title = "  not loaded, so the next import tries again";
+        list(f, title, failed)
     }
 }
 

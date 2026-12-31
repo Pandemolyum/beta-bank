@@ -3,13 +3,13 @@
 use beta_core::source::{OpenBetaKind, OsmKind, Source};
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct License {
     name: &'static str,
     url: &'static str,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Attribution {
     text: &'static str,
     url: &'static str,

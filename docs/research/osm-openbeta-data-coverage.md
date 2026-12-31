@@ -1,6 +1,6 @@
 # What OSM and OpenBeta Contain
 
-*   **Last updated:** 2026-12-27
+*   **Last updated:** 2026-12-31
 *   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), [Phase 1e design](../designs/phase-1e-grade-system-and-units.md), [Phase 1f design](../designs/phase-1f-topo-viewer.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
@@ -326,6 +326,37 @@ All of them meet the goal of 16 ms.
 The slowest frame took 17 ms. With the largest image, the app used 245 MB of memory.
 
 The finished viewer, on the same day and with "North Overhangs base" at 3,840 pixels: 0 of 344 frames slower than 33 ms with simulated touches, zooming up to 8 and moving. When the author zoomed with two fingers and mobile data, 0 of 99 frames.
+
+### Packs
+
+Measured on 2026-12-31 with the finished code of [Phase 2a](../designs/phase-2a-region-packs.md). 1 MB is 1,000,000 bytes, and "compressed" means gzip.
+
+| | Kentucky | Vermont |
+|---|---|---|
+| Areas, climbs and old IDs inside | 303, 3,318 and 1,056 | 10, 38 and 1 |
+| Pack, and compressed | 3.42 and 0.62 MB | 53 and 9 KB |
+| Copies of the photos | None | 4, with 7,095,507 bytes |
+
+| Request, 10 times one after the other, with a debug build of the server | Median | Slowest |
+|---|---|---|
+| The pack of Kentucky | 282 ms | 310 ms |
+| The same, compressed | 498 ms | 547 ms |
+| The pack of "The North Overhangs", also compressed | 19 ms | 42 ms |
+
+While the computer also compiled, Kentucky took 551 ms, and 938 ms compressed, in the median.
+
+**The reader as WASM,** with 535,826 bytes, for the pack of Kentucky:
+
+| | Node 26 on the computer | Pixel 11 Pro, Chrome 159, 3 new pages |
+|---|---|---|
+| Reading it the first time | 30 ms | 43 to 46 ms |
+| Reading it again, 4 times | | 24 to 26 ms |
+| "Long Wall", the largest page | | 0.7 to 1.3 ms |
+| Slowest of all 3,621 answers | | 2.4 ms |
+| Memory after the first reading | 14.9 MB | 14.9 MB |
+| Memory after 5 readings, each freed before the next | | 25.2 MB |
+
+**Sorting code was a large part of the package:** `collect()` into a `BTreeMap` or `BTreeSet` sorts first, and has its own code for each type. Without it, the package went from 684,735 to 535,826 bytes.
 
 ## What other apps do
 

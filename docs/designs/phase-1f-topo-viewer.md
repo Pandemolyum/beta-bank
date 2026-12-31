@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-26
-*   **Last updated:** 2026-12-27
+*   **Last updated:** 2026-12-31
 
 --------------------------------------------------------------------------------
 
@@ -44,7 +44,7 @@ Steps 0 to 6 are those of [this plan](#order-of-work). Steps from 10 on are thos
 **Decided by the author on 2026-12-26:**
 
 *   **The test area is Falls of Lana, Vermont.** This phase changes the database so that it can hold two regions. The app then starts at "USA", with a choice of Kentucky and Vermont, and no longer at Red River Gorge.
-*   **The app loads the photos directly from Commons.** Step 11 decides again for region packs, the downloads for offline use, because they need copies.
+*   **The app loads the photos directly from Commons.** Step 11 decides again for region packs, the downloads for offline use, because they need copies. It [did](phase-2a-region-packs.md#copies-of-the-photos): packs use copies on our server, and the pages online still load from Commons.
 *   **Topos appear on the page of the climb and on the page of its area.**
 *   **If a photo is newer than the last edit of the climb in OSM, its line is shown with a warning.**
 
@@ -314,7 +314,7 @@ On 2026-12-26:
 
 *   **Pros**: A photo that is deleted on Commons stays in the app, and Wikimedia does not see the climbers. Commons itself [recommends](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) copies.
 *   **Cons**: Storage, backups and resizing.
-*   **Reason for Rejection**: Step 11 decides on the sizes and the format for region packs. Copies made now would probably be made again. The app only knows addresses from the server, so a later change does not affect it.
+*   **Reason for Rejection**: Step 11 decides on the sizes and the format for region packs. Copies made now would probably be made again. The app only knows addresses from the server, so a later change does not affect it. Since [Phase 2a](phase-2a-region-packs.md#copies-of-the-photos), the server has copies for packs.
 
 ### Alternative B: The app builds the image address from the name of the file
 
@@ -878,7 +878,7 @@ File 55 adds these to the build plan:
 
 | Step | Note |
 |---|---|
-| 11, region packs | Decide where copies of the photos come from and in which size. A pack must carry the credit. |
+| 11, region packs | Decide where copies of the photos come from and in which size. A pack must carry the credit. Decided in [Phase 2a](phase-2a-region-packs.md#copies-of-the-photos). |
 | 12, downloads | The viewer takes the addresses of images from the answer of the server. For a downloaded area, they must lead to files on the phone. |
 | 14, filters | "Has topo" needs `photo_link` and `commons_photo`: a photo that can't be shown does not count |
 | 19 and 20, drawing | `view.ts` has the calculations for fingers and zoom, and `distance` finds a line. A drawn line should also store the upload time of its photo, so that the warning becomes exact. |

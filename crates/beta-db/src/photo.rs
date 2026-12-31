@@ -1,28 +1,22 @@
-//! Loads photos, and which climbs have a line on them.
+//! Loads photos, their copies, and which climbs have a line on them.
 
 use std::collections::BTreeMap;
 
-use beta_core::photo::{self, CommonsFile, Photo};
+use beta_core::photo::{self, CommonsFile};
+use beta_pack::format::CopyRow;
+pub use beta_pack::photo::{Image, LoadedPhoto};
 use sqlx::types::Json;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::Error;
 
-/// One size of a photo, and where to load it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    pub url: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct LoadedPhoto {
-    pub photo: Photo,
-    /// From small to large.
-    pub images: Vec<Image>,
-}
+/// The types of images that we keep, and the endings of their files.
+pub const IMAGE_TYPES: [(&str, &str); 3] = [
+    ("image/jpeg", "jpg"),
+    ("image/png", "png"),
+    ("image/webp", "webp"),
+];
 
 /// By file. Leaves out photos that are gone or have no complete credit.
 pub async fn photos(
@@ -97,6 +91,46 @@ pub async fn climbs_on(
     Ok(climbs)
 }
 
-fn size(pixels: i32) -> Result<u32, Error> {
-    u32::try_from(pixels).map_err(|_| Error::Data(format!("the size of a photo is {pixels}")))
+/// The copies by file. A copy is current only if it was made from the version of the photo
+/// that we know. The others are left out.
+pub async fn current_copies(
+    db: &mut PgConnection,
+    files: &[String],
+) -> Result<BTreeMap<String, CopyRow>, Error> {
+    let rows: Vec<(String, String, i32, i32, i32)> = sqlx::query_as(
+        "SELECT file, c.name, c.width, c.height, c.bytes
+         FROM photo_copy c JOIN commons_photo USING (file, uploaded_at) WHERE file = ANY($1)",
+    )
+    .bind(files)
+    .fetch_all(db)
+    .await?;
+    let rows = rows.into_iter().map(|(file, name, width, height, bytes)| {
+        let copy = CopyRow {
+            name,
+            width: size(width)?,
+            height: size(height)?,
+            bytes: size(bytes)?,
+        };
+        Ok((file, copy))
+    });
+    rows.collect()
+}
+
+/// If a copy may be sent: at least one photo has it as its current copy, is not gone, has a
+/// complete credit, and a climb has a line on it. Without a line, the import no longer asks
+/// Commons about the photo, so we would not learn that it was deleted.
+pub async fn is_copy_shown(db: &mut PgConnection, name: &str) -> Result<bool, Error> {
+    let files: Vec<String> = sqlx::query_scalar(
+        "SELECT file FROM photo_copy c
+         WHERE name = $1 AND EXISTS (SELECT FROM photo_link l WHERE l.file = c.file)",
+    )
+    .bind(name)
+    .fetch_all(&mut *db)
+    .await?;
+    let files: Vec<String> = current_copies(db, &files).await?.into_keys().collect();
+    Ok(!photos(db, &files).await?.is_empty())
+}
+
+fn size(value: i32) -> Result<u32, Error> {
+    u32::try_from(value).map_err(|_| Error::Data(format!("a photo has the size {value}")))
 }

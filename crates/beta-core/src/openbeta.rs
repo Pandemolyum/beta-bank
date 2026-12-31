@@ -8,6 +8,9 @@ use crate::length::{Covers, Length};
 use crate::route::{Count, Names, ParentLink, Place, PlaceKind, RouteRecord, Style};
 use crate::source::{OpenBetaKind, Source, SourceInfo};
 
+/// Of every object, as an SPDX ID.
+pub const LICENSE: &str = "CC0-1.0";
+
 /// OpenBeta writes this as the order along the wall if nobody has set it. In Red
 /// River Gorge, it is the only order that repeats inside a crag.
 const ORDER_NOT_SET: u32 = 999_999;
@@ -111,7 +114,7 @@ fn info(object: &OpenBetaObject, kind: OpenBetaKind, synced_at: &str) -> SourceI
     SourceInfo {
         source: Source::OpenBeta(kind, object.uuid.clone()),
         version: None,
-        license: "CC0-1.0".to_string(),
+        license: LICENSE.to_string(),
         synced_at: synced_at.to_string(),
         original: object.fields.clone(),
     }

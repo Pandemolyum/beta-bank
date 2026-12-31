@@ -3,7 +3,8 @@ use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs, path};
 
-use beta_ingest::http::{Body, DELAYS, fetch};
+use beta_ingest::copies::{self, Saved};
+use beta_ingest::http::{Body, DELAYS, Server, fetch, fetch_image};
 use beta_ingest::region::{REGIONS, Region};
 use beta_ingest::report::MatchReport;
 use beta_ingest::store;
@@ -15,6 +16,9 @@ const USAGE: &str = "usage: beta-ingest osm|openbeta <region> [--file <answer>] 
        beta-ingest commons <region> [--file <answer>]";
 const NO_DATABASE: &str = "Start it from app/ with: npm run db:start";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// So many images are loaded before their copies are stored. An import that is interrupted
+/// loses only the last ones, and does not ask Commons for the others again.
+const IMAGES_AT_ONCE: usize = 20;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Command {
@@ -118,11 +122,13 @@ fn run(arguments: &Arguments) -> Result<bool, Error> {
     Ok(false)
 }
 
-/// Photos need the database twice: for the names of the files, and for the answers. In
-/// between, the connection is closed, because the download blocks. No check stops this
-/// import, so it returns true.
+/// Photos need the database several times. In between, the connection is closed, because
+/// each download blocks. Returns false if only the copies failed.
 fn import_commons(address: &str, arguments: &Arguments) -> Result<bool, Error> {
     let region = arguments.region;
+    let folder = env::var_os("BETA_PHOTOS").filter(|folder| !folder.is_empty());
+    let folder = folder.ok_or("BETA_PHOTOS is not set. Use npm run import:commons")?;
+    let folder = path::absolute(folder)?;
     let mut files = with_database(address, async |pool| {
         commons_store::files(pool, region).await
     })?;
@@ -155,8 +161,52 @@ fn import_commons(address: &str, arguments: &Arguments) -> Result<bool, Error> {
     });
     let mut report = result.map_err(|error| format!("{error}\nAnswer: {}", file.display()))?;
     report.file = Some(file.display().to_string());
+    if arguments.file.is_some() {
+        println!("\n{report}\nNo image was loaded, because the answer is a saved one.\nImported.");
+        return Ok(true);
+    }
+    let copies = copy_images(address, region, &folder);
+    let problem = match copies {
+        Ok(copies) => {
+            report.copies = Some(copies);
+            None
+        }
+        Err(error) => Some(error),
+    };
     println!("\n{report}\nImported.");
-    Ok(true)
+    if let Some(error) = &problem {
+        eprintln!("The credits are saved, but not all copies of the images: {error}");
+    }
+    Ok(problem.is_none())
+}
+
+/// Loads the images that are missing in the folder.
+fn copy_images(address: &str, region: &Region, folder: &Path) -> Result<Saved, Error> {
+    let wanted = with_database(address, async |pool| {
+        copies::wanted(pool, region, folder).await
+    })?;
+    if wanted.is_empty() {
+        return Ok(Saved::default());
+    }
+    println!("Loading {} images into {}", wanted.len(), folder.display());
+    let mut all = Saved::default();
+    for wanted in wanted.chunks(IMAGES_AT_ONCE) {
+        let saved = copies::save_all(wanted, folder, |url| {
+            fetch_image(
+                &Server {
+                    url,
+                    ..commons::SERVER
+                },
+                &DELAYS,
+            )
+        })?;
+        with_database(address, async |pool| {
+            copies::store(pool, &saved.copies).await
+        })?;
+        all.copies.extend(saved.copies);
+        all.failed.extend(saved.failed);
+    }
+    Ok(all)
 }
 
 /// The absolute path and the text of a saved answer.

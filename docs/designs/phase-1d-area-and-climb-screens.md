@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-25
-*   **Last updated:** 2026-12-26
+*   **Last updated:** 2026-12-31
 
 --------------------------------------------------------------------------------
 
@@ -351,7 +351,7 @@ On 2026-12-25:
 
 *   **Pros**: Closer to offline use, where there is no server.
 *   **Cons**: Whole records must cross into WASM. In an [earlier test](../research/import-storage-and-sync-notes.md#types-across-the-wasm-boundary) this made the package grow from 27 KB to 90 KB or more.
-*   **Reason for Rejection**: Online use gains nothing from the larger package. The rules are in `beta-core` in any case, so step 11 can still move them to the app when it decides what a region pack contains.
+*   **Reason for Rejection**: Online use gains nothing from the larger package. The rules are in `beta-core` in any case, so step 11 can still move them to the app when it decides what a region pack contains. **Decided on 2026-12-31:** the server still applies them online, and the app applies them [to packs](phase-2a-region-packs.md#one-version-of-each-rule).
 
 ### Alternative B: Angular Material or Ionic
 
@@ -831,7 +831,7 @@ File 42 adds these to the build plan:
 | Step | Note |
 |---|---|
 | 9, grade system | `Route::list_grade` gives the grade to convert in lists. Lengths without a unit are shown in metres. |
-| 11, region packs | Decide who applies the [rules](#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM. |
+| 11, region packs | Decide who applies the [rules](#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM. Decided in [Phase 2a](phase-2a-region-packs.md): the app with WASM, and the answers cross as JSON text. |
 | 12, downloads | The answers kept for 5 minutes are no offline storage. Replace them. |
 | 16, ticks | The app stores IDs from here on. If an ID leads to an answer with [another `id`](phase-1b-openbeta-import.md#how-ids-stay-the-same), store the new one. |
 | 25, accounts | The released app needs the address of the server, over HTTPS. `Access-Control-Allow-Origin: *` is only right as long as no answer depends on a login. |

@@ -13,13 +13,13 @@ use beta_core::route::{
 };
 use beta_core::source::{Source, SourceInfo};
 use beta_core::topo::{Marker, Point};
-use beta_db::load::Loaded;
-use beta_db::photo::LoadedPhoto;
-use beta_db::tree::{Above, Child};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License, source_url};
+use crate::object::Loaded;
+use crate::photo::LoadedPhoto;
+use crate::tree::{Above, Child};
 
 #[derive(Serialize)]
 pub struct Answer<'a> {

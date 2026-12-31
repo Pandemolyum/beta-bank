@@ -1,6 +1,6 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2026-12-27
+> Status: draft · Last updated: 2026-12-31
 >
 > Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
@@ -99,6 +99,8 @@ B1 and B3 have worked **online only** since 2026-12-25 ([design](designs/phase-1
 | O5 | Outbox for offline edits that syncs automatically when the phone is back online | MVP |
 | O6 | Approach info: parking and crag coordinates, approach description and an optional GPX track; "Navigate" opens the system map app | v1 |
 
+For O1, the server can send [packs](designs/phase-2a-region-packs.md) since 2026-12-31. The app does not download them yet.
+
 ### 3.3 Topos and drawing on the phone
 
 | # | Feature | Tier |
@@ -166,21 +168,28 @@ S1 has worked since 2026-12-26 ([design](designs/phase-1e-grade-system-and-units
 │   │     • offline search index                                    │
 │   │     • sync engine (outbox, delta merge, conflict resolution)  │
 │   │                                                               │
-│   └── Local storage: SQLite (Capacitor plugin) + filesystem       │
-│        for images and PMTiles                                     │
+│   ├── Reader of packs → WASM (`beta-pack` crate), loaded only     │
+│   │     for a downloaded area                                     │
+│   │                                                               │
+│   └── Local storage: filesystem for packs, images and PMTiles,    │
+│        SQLite (Capacitor plugin) for what the climber writes      │
 └───────────────────────────────┬───────────────────────────────────┘
                                 │ HTTPS (REST), delta sync
 ┌───────────────────────────────┴───────────────────────────────────┐
 │ Backend (Rust, e.g. Axum) + PostgreSQL/PostGIS + object storage   │
-│   • shares the `beta-core` crate (same validation & grade logic)  │
+│   • shares the crates `beta-core` (same validation & grade        │
+│     logic) and `beta-pack` (same answers)                         │
 │   • ingest workers: OSM (Overpass/extracts), OpenBeta (API)       │
-│   • builds region "packs" (data + resized images + tiles)         │
+│   • sends region "packs" (source data) and copies of the photos;  │
+│     map tiles will be separate files                              │
 │   • user data: accounts, ticks, private beta, votes, moderation   │
 │   • publishing proxy: OSM API, Wikimedia Commons API (OAuth 2)    │
 └───────────────────────────────────────────────────────────────────┘
 ```
 
-Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-db` (loads climbs and areas from the database), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The ingest crate imports OSM ([design](designs/phase-1a-osm-import.md)) and OpenBeta ([design](designs/phase-1b-openbeta-import.md)). It uses the API of OpenBeta and not the Parquet export, because only the API has area IDs and the order of routes along the wall (decided 2026-12-24). The server crate has the [read API](designs/phase-1c-read-api.md#the-api). It is REST and not GraphQL, because three kinds of request don't need a query language (decided 2026-12-24). Region packs and the publishing proxy come later.
+Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-pack` (from stored objects to the JSON answers, and the format and the reader of packs; shared by app and server), `crates/beta-db` (loads climbs, areas and packs from the database), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The ingest crate imports OSM ([design](designs/phase-1a-osm-import.md)) and OpenBeta ([design](designs/phase-1b-openbeta-import.md)). It uses the API of OpenBeta and not the Parquet export, because only the API has area IDs and the order of routes along the wall (decided 2026-12-24). The server crate has the [read API](designs/phase-1c-read-api.md#the-api). It is REST and not GraphQL, because three kinds of request don't need a query language (decided 2026-12-24). It also sends [region packs](designs/phase-2a-region-packs.md) (decided 2026-12-31). The publishing proxy comes later.
+
+A pack is one JSON text with the source data of an area and of everything in it. The phone will keep it as one file and not as rows in SQLite (decided 2026-12-31): the reader needs all objects of a climb together, and reads the largest area of today in less than 100 ms. Images and, later, map tiles are separate files. The copies of the photos are in a folder of the server today, and can move to object storage, because their files are named after their content.
 
 Splitting the work between Angular and WASM: Angular handles all UI and drawing interaction. Rust/WASM holds the logic that must be identical on the phone and on the server, plus the CPU-heavy work (images, search, sync).
 
@@ -243,11 +252,11 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **A photo is shown only with a complete credit** (decided 2026-12-26): its author and the name of its license are known. The author is `Attribution` or else `Artist`, as plain text. The server never sends any other photo ([rules](designs/phase-1f-topo-viewer.md#the-credit)).
 - **A line gets a warning if its photo is newer than the last edit of the climb in OSM** (decided 2026-12-26), because it may be in the wrong place. The rule misses a replaced photo if someone edited the climb later for another reason ([details](designs/phase-1f-topo-viewer.md#when-a-line-may-be-in-the-wrong-place)).
 - **Markers on a line are "Not confirmed"** (decided 2026-12-26), such as bolts and anchors, because nobody can confirm them yet.
-- **The app loads photos directly from Wikimedia Commons** (decided 2026-12-26), so Wikimedia sees the IP address of each climber. Step 11 decides again for region packs.
-- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. There are two exceptions, both with the WASM package (decided 2026-12-26): the app converts grades and lengths for display itself, and it asks how far a tap is from each line on a photo. Step 11 of the [plan](designs/PLAN-OVERVIEW.md#phase-2-offline-the-core-promise) decides who applies them offline.
+- **The app loads photos directly from Wikimedia Commons** (decided 2026-12-26), so Wikimedia sees the IP address of each climber. **Packs use copies on our server** (decided 2026-12-31), at most 1920 pixels wide, because a photo that is replaced on Commons would not fit the lines and the credit in the pack. A copy is only used for the version of the photo that it was made from, and never after the photo is gone ([rules](designs/phase-2a-region-packs.md#copies-of-the-photos)).
+- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. There are two exceptions, both with the WASM package (decided 2026-12-26): the app converts grades and lengths for display itself, and it asks how far a tap is from each line on a photo. **Offline, the app applies them** (decided 2026-12-31): a pack has the untouched source data, and a second WASM package with the code of the server reads it. So an update of the app also improves packs that are already on the phone. An old app applies its old rules to new data, also to warnings.
 - Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
 
-The database stores the original data and not the records, because they can be read from it at any time (tables for [OSM](designs/phase-1a-osm-import.md#tables), [OpenBeta](designs/phase-1b-openbeta-import.md#tables) and [photos](designs/phase-1f-topo-viewer.md#the-tables), decided 2026-12-24 and 2026-12-26):
+The database stores the original data and not the records, because they can be read from it at any time (tables for [OSM](designs/phase-1a-osm-import.md#tables), [OpenBeta](designs/phase-1b-openbeta-import.md#tables), [photos](designs/phase-1f-topo-viewer.md#the-tables) and their [copies](designs/phase-2a-region-packs.md#the-table-photo_copy), decided from 2026-12-24 to 2026-12-31):
 
 ```
 import_run       { id, region, source, data_time, imported_at }
@@ -262,6 +271,7 @@ tree_link        { child, parent?, wall_order?, is_placed, region? }
 photo_link       { file, climb, region }
 commons_photo    { file, uploaded_at, width, height, images, metadata,
                    synced_at, missing_since? }
+photo_copy       { file, uploaded_at, name, width, height, bytes }
 ```
 
 The table [`tree_link`](designs/phase-1c-read-api.md#the-table-tree_link) is calculated from the others: which area contains which areas and climbs. An import replaces only the links of its own region, and those of the areas above it, which have no region because several regions share them (decided 2026-12-26). The table `photo_link` says which climb has a line on which photo. The import of OSM makes it, because the name of a file has several forms.

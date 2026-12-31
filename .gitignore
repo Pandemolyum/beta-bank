@@ -54,6 +54,10 @@ pkg/
 wasm-pack.log
 *.wasm.map
 
+# Backups of the database, and copies of photos
+/backups/
+/data/
+
 # Editors / OS
 .idea/
 .vscode/*

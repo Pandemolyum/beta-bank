@@ -292,7 +292,7 @@ The rest of the import stays, because it needs only a list of OSM objects. The c
 
 It listens only on `127.0.0.1` and is limited to 512 MB of memory. Its data is in a Docker volume at `/var/lib/postgresql`. Images before PostgreSQL 18 used `/var/lib/postgresql/data`: with that path, the data would be lost together with the container.
 
-Until step 16, the database can be deleted and imported again, which creates new IDs. **It needs backups before anyone stores a tick, or before our IDs reach a phone in a region pack** (step 11). The [notes for later steps](#notes-for-later-steps) go into the build plan.
+Until step 16, the database can be deleted and imported again, which creates new IDs. **It needs backups before anyone stores a tick, or before our IDs reach a phone in a region pack** (step 11). **Added on 2026-12-31:** [`db:backup` and `db:restore`](phase-2a-region-packs.md#backups) save and restore it. The [notes for later steps](#notes-for-later-steps) go into the build plan.
 
 ### What we have already tried
 
@@ -843,7 +843,7 @@ File 23 adds these to the build plan:
 |---|---|
 | 6, OpenBeta import | Replace only the links of its own source. Decide if an OpenBeta object can be the main object of an ID, because an ID has only one. |
 | 7, read API | Decide how a server loads a `Route`, and in which crate. Decide where the links between areas and climbs are kept, and guard every walk up the area tree against loops. If a climb still has objects in OSM, don't show values from its missing ones. An ID whose main object is a part of another climb is another name for that climb: answer with the climb, and don't list it twice. |
-| 11, region packs | Our IDs may reach phones here, so the database needs backups from then on. |
+| 11, region packs | Our IDs may reach phones here, so the database needs backups from then on. Done in [Phase 2a](phase-2a-region-packs.md#backups). |
 | 16, ticks | Before the first tick: backups; a rule for climbs that are deleted and drawn again (the same name and a short distance, if the old main object is gone and only one climb fits, also if the new climb already has an ID); a report of changed names; and a way for phones to learn that an old ID leads to another climb. "Creep Show" is two climbs with the same name, 45 m apart, so choose the distance with care. |
 | Second region | Check that the boxes don't overlap, and that 300 m fits. Add a column for the region to `osm_object`, see [When an object is gone](#when-an-object-is-gone). Check if a source stores accents as separate characters: such an "Été" is not the same as one with combined letters, and is the same as "Ete". Normalizing the names needs a Unicode table, so it waits until real data has the problem. |
 
