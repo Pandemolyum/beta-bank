@@ -9,7 +9,8 @@ use beta_core::route::Route;
 use beta_core::source::{OpenBetaKind, OsmKind, Source};
 pub use beta_pack::object::Loaded;
 use beta_pack::object::{self, Links, Objects, OpenBetaId, Stored};
-use sqlx::{PgConnection, Row};
+use sqlx::postgres::PgRow;
+use sqlx::{AssertSqlSafe, PgConnection, Row};
 use uuid::Uuid;
 
 use crate::Error;
@@ -17,12 +18,26 @@ use crate::object::{columns, load_members, openbeta_object, osm_element, what_te
 
 /// The ID that counts, or `None` if there is no such climb or area.
 pub async fn resolve(db: &mut PgConnection, id: Uuid, what: What) -> Result<Option<Uuid>, Error> {
+    let known: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM climbing_id WHERE id = $1 AND what = $2")
+            .bind(id)
+            .bind(what_text(what))
+            .fetch_all(&mut *db)
+            .await?;
+    Ok(resolve_all(db, &known).await?.remove(&id))
+}
+
+/// The IDs that count, by ID. Takes climbs and areas. Unknown IDs are left out.
+pub async fn resolve_all(
+    db: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<BTreeMap<Uuid, Uuid>, Error> {
     // Each step goes to an ID that was not visited yet, so a loop ends.
-    let id = sqlx::query_scalar(
-        "WITH RECURSIVE follow (id, seen) AS (
-             SELECT id, ARRAY[id] FROM climbing_id WHERE id = $1 AND what = $2
+    let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+        "WITH RECURSIVE follow (start, id, seen) AS (
+             SELECT id, id, ARRAY[id] FROM climbing_id WHERE id = ANY($1)
              UNION ALL
-             SELECT p.id, f.seen || p.id FROM follow f
+             SELECT f.start, p.id, f.seen || p.id FROM follow f
              JOIN source_link m ON m.id = f.id AND m.is_main
              CROSS JOIN LATERAL (
                  SELECT id FROM source_link
@@ -30,13 +45,12 @@ pub async fn resolve(db: &mut PgConnection, id: Uuid, what: What) -> Result<Opti
              ) p
              WHERE NOT p.id = ANY (f.seen)
          )
-         SELECT id FROM follow ORDER BY cardinality(seen) DESC LIMIT 1",
+         SELECT DISTINCT ON (start) start, id FROM follow ORDER BY start, cardinality(seen) DESC",
     )
-    .bind(id)
-    .bind(what_text(what))
-    .fetch_optional(db)
+    .bind(ids)
+    .fetch_all(db)
     .await?;
-    Ok(id)
+    Ok(rows.into_iter().collect())
 }
 
 /// In the order of `ids`. IDs without objects are left out.
@@ -63,18 +77,16 @@ async fn load(
     ids: &[Uuid],
 ) -> Result<(BTreeMap<Uuid, Links>, Objects), Error> {
     let links = load_links(db, ids).await?;
-    let osm = load_osm(db, links.values().flat_map(|links| &links.osm)).await?;
-    let lines = load_current_lines(db, osm.keys()).await?;
+    let mut osm = load_osm(db, links.values().flat_map(|links| &links.osm)).await?;
+    osm.extend(load_current_lines(db, osm.keys()).await?);
     let openbeta = load_openbeta(db, links.values().flat_map(|links| &links.openbeta)).await?;
-    let objects = Objects {
-        osm,
-        lines,
-        openbeta,
-    };
-    Ok((links, objects))
+    Ok((links, Objects { osm, openbeta }))
 }
 
-async fn load_links(db: &mut PgConnection, ids: &[Uuid]) -> Result<BTreeMap<Uuid, Links>, Error> {
+pub(crate) async fn load_links(
+    db: &mut PgConnection,
+    ids: &[Uuid],
+) -> Result<BTreeMap<Uuid, Links>, Error> {
     let rows: Vec<(Uuid, String, bool)> =
         sqlx::query_as("SELECT id, source, is_main FROM source_link WHERE id = ANY($1)")
             .bind(ids)
@@ -84,98 +96,91 @@ async fn load_links(db: &mut PgConnection, ids: &[Uuid]) -> Result<BTreeMap<Uuid
     for (id, text, is_main) in rows {
         let links = links.entry(id).or_default();
         let source = Source::parse(&text);
-        match &source {
-            Some(Source::Osm(kind, number)) => {
-                links.osm.insert((*kind, *number));
-            }
-            Some(Source::OpenBeta(kind, uuid)) => {
-                links.openbeta.insert((*kind, uuid.clone()));
-            }
-            Some(Source::Commons(_) | Source::User(_)) | None => {
-                return Err(Error::Data(format!("unknown source: {text}")));
-            }
-        }
-        if is_main {
-            links.main = source;
+        if !source.is_some_and(|source| links.add(source, is_main)) {
+            return Err(Error::Data(format!("unknown source: {text}")));
         }
     }
     Ok(links)
 }
 
+/// The columns that [`stored_osm`] reads.
+const OSM_COLUMNS: &str =
+    "kind, osm_id, version, ST_Y(place) AS latitude, ST_X(place) AS longitude,
+     tags, node_ids,
+     to_char(synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS synced_at,
+     to_char(missing_since AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS missing_since,
+     to_char(edited_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS edited_at";
+
+/// Without the members.
+fn stored_osm(row: &PgRow) -> Result<(OsmId, Stored<OsmElement>), Error> {
+    let object = osm_element(row)?;
+    let stored = Stored {
+        synced_at: row.try_get("synced_at")?,
+        missing_since: row.try_get("missing_since")?,
+        edited_at: Some(row.try_get("edited_at")?),
+        object,
+    };
+    Ok((stored.object.id(), stored))
+}
+
 /// With the members of the relations.
-async fn load_osm(
+pub(crate) async fn load_osm(
     db: &mut PgConnection,
     ids: impl Iterator<Item = &OsmId>,
 ) -> Result<BTreeMap<OsmId, Stored<OsmElement>>, Error> {
     let ids: BTreeSet<&OsmId> = ids.collect();
     let (kinds, numbers) = columns(ids)?;
-    let rows = sqlx::query(
-        "SELECT kind, osm_id, version, ST_Y(place) AS latitude, ST_X(place) AS longitude,
-                tags, node_ids,
-                to_char(synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                    AS synced_at,
-                to_char(missing_since AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                    AS missing_since,
-                to_char(edited_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
-                    AS edited_at
+    let query = format!(
+        "SELECT {OSM_COLUMNS}
          FROM osm_object JOIN unnest($1::text[], $2::bigint[]) AS a (kind, osm_id)
-         USING (kind, osm_id)",
-    )
-    .bind(kinds)
-    .bind(numbers)
-    .fetch_all(&mut *db)
-    .await?;
-    let mut elements = BTreeMap::new();
-    let mut times: BTreeMap<OsmId, (String, Option<String>, String)> = BTreeMap::new();
-    for row in &rows {
-        let element = osm_element(row)?;
-        let missing_since = row.try_get("missing_since")?;
-        let (synced_at, edited_at) = (row.try_get("synced_at")?, row.try_get("edited_at")?);
-        times.insert(element.id(), (synced_at, missing_since, edited_at));
-        elements.insert(element.id(), element);
+         USING (kind, osm_id)"
+    );
+    // The text has no input.
+    let rows = sqlx::query(AssertSqlSafe(query))
+        .bind(kinds)
+        .bind(numbers)
+        .fetch_all(&mut *db)
+        .await?;
+    let rows = rows.iter().map(stored_osm);
+    let mut stored: BTreeMap<OsmId, Stored<OsmElement>> = rows.collect::<Result<_, _>>()?;
+    let relations = stored
+        .iter()
+        .filter(|((kind, _), _)| *kind == OsmKind::Relation);
+    let mut relations = relations
+        .map(|(id, stored)| (*id, stored.object.clone()))
+        .collect();
+    load_members(db, &mut relations).await?;
+    for (id, relation) in relations {
+        if let Some(stored) = stored.get_mut(&id) {
+            stored.object = relation;
+        }
     }
-    load_members(db, &mut elements).await?;
-    let stored = elements.into_iter().zip(times.into_values());
-    Ok(stored
-        .map(|((id, object), (synced_at, missing_since, edited_at))| {
-            let stored = Stored {
-                object,
-                synced_at,
-                missing_since,
-                edited_at: Some(edited_at),
-            };
-            (id, stored)
-        })
-        .collect())
+    Ok(stored)
 }
 
 /// The lines in the relations among `ids` that are not gone, also those that are
 /// not linked. A line in a relation that is not one of them was not read.
-async fn load_current_lines(
+pub(crate) async fn load_current_lines(
     db: &mut PgConnection,
     ids: impl Iterator<Item = &OsmId>,
-) -> Result<BTreeMap<OsmId, OsmElement>, Error> {
+) -> Result<BTreeMap<OsmId, Stored<OsmElement>>, Error> {
     let relations = ids.filter(|(kind, _)| *kind == OsmKind::Relation);
     let (_, relations) = columns(relations)?;
-    let rows = sqlx::query(
-        "SELECT kind, osm_id, version, ST_Y(place) AS latitude, ST_X(place) AS longitude,
-                tags, node_ids
+    let query = format!(
+        "SELECT {OSM_COLUMNS}
          FROM osm_object
          WHERE missing_since IS NULL AND kind = 'way' AND osm_id IN (
              SELECT osm_id FROM osm_member WHERE relation_id = ANY($1) AND kind = 'way'
-         )",
-    )
-    .bind(relations)
-    .fetch_all(db)
-    .await?;
-    let elements = rows.iter().map(|row| {
-        let element = osm_element(row)?;
-        Ok((element.id(), element))
-    });
-    elements.collect()
+         )"
+    );
+    let rows = sqlx::query(AssertSqlSafe(query))
+        .bind(relations)
+        .fetch_all(db)
+        .await?;
+    rows.iter().map(stored_osm).collect()
 }
 
-async fn load_openbeta(
+pub(crate) async fn load_openbeta(
     db: &mut PgConnection,
     keys: impl Iterator<Item = &OpenBetaId>,
 ) -> Result<BTreeMap<OpenBetaId, Stored<OpenBetaObject>>, Error> {

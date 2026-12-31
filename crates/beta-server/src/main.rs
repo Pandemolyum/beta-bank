@@ -1,4 +1,5 @@
 use std::env;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use beta_server::{check, pool, router};
@@ -32,6 +33,8 @@ async fn run() -> Result<(), String> {
     let options: PgConnectOptions = database
         .parse()
         .map_err(|error| format!("can't read DATABASE_URL: {error}"))?;
+    let photos = env::var_os("BETA_PHOTOS").filter(|folder| !folder.is_empty());
+    let photos = photos.ok_or("BETA_PHOTOS is not set. Use npm run server")?;
     let address = env::var("BETA_LISTEN").unwrap_or_else(|_| DEFAULT_ADDRESS.to_string());
 
     let pool = pool(options);
@@ -44,7 +47,7 @@ async fn run() -> Result<(), String> {
         .map_err(|error| format!("can't listen on {address}: {error}"))?;
     let address = listener.local_addr().map_err(|error| error.to_string())?;
     println!("Listening on http://{address}/v1/areas");
-    axum::serve(listener, router(pool))
+    axum::serve(listener, router(pool, PathBuf::from(photos)))
         .await
         .map_err(|error| error.to_string())
 }

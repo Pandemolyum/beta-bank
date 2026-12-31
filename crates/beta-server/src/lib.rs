@@ -1,13 +1,15 @@
 //! Answers questions about areas and climbs, as JSON over HTTP.
 //!
-//! The design is in `docs/designs/phase-1c-read-api.md`, and that of the photos in
-//! `docs/designs/phase-1f-topo-viewer.md`.
+//! The design is in `docs/designs/phase-1c-read-api.md`, that of the photos in
+//! `docs/designs/phase-1f-topo-viewer.md`, and that of the packs in
+//! `docs/designs/phase-2a-region-packs.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::{FromRef, Path, State};
 use axum::http::HeaderValue;
 use axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN;
 use axum::middleware::map_response;
@@ -25,8 +27,10 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 mod error;
+mod packs;
 
 use error::Error;
+use packs::PhotoFolder;
 
 const MAX_CONNECTIONS: u32 = 5;
 /// How long a request waits for a connection.
@@ -55,20 +59,49 @@ pub async fn check(pool: &PgPool) -> Result<bool, beta_db::Error> {
     sqlx::query("SELECT FROM photo_link CROSS JOIN commons_photo LIMIT 0")
         .execute(pool)
         .await?;
+    sqlx::query("SELECT FROM photo_copy LIMIT 0")
+        .execute(pool)
+        .await?;
     Ok(has_tree)
 }
 
-pub fn router(pool: PgPool) -> Router {
+/// Each request takes the part that it needs.
+#[derive(Clone)]
+struct AppState {
+    pool: PgPool,
+    photos: PhotoFolder,
+}
+
+impl FromRef<AppState> for PgPool {
+    fn from_ref(state: &AppState) -> PgPool {
+        state.pool.clone()
+    }
+}
+
+impl FromRef<AppState> for PhotoFolder {
+    fn from_ref(state: &AppState) -> PhotoFolder {
+        state.photos.clone()
+    }
+}
+
+/// `photos` is the folder with the copies.
+pub fn router(pool: PgPool, photos: PathBuf) -> Router {
+    let state = AppState {
+        pool,
+        photos: PhotoFolder(photos),
+    };
     Router::new()
         .route("/v1/areas", get(top_areas))
         .route("/v1/areas/{id}", get(area))
         .route("/v1/routes/{id}", get(route))
         .route("/v1/photos/{file}", get(photo))
+        .route("/v1/packs/{area}", get(packs::pack))
+        .route("/v1/images/{name}", get(packs::image))
         .fallback(async || Error::NotFound)
         .method_not_allowed_fallback(async || Error::MethodNotAllowed)
         // After the fallbacks, so that errors have the header too.
         .layer(map_response(allow_every_origin))
-        .with_state(pool)
+        .with_state(state)
 }
 
 /// Every web page may read the answers. That is right only as long as no answer

@@ -9,9 +9,13 @@ use serde::Serialize;
 pub enum Error {
     NotFound,
     MethodNotAllowed,
+    /// For a pack.
+    TooLarge,
     /// The database does not answer. Trying again can help.
     Unavailable(beta_db::Error),
     Internal(beta_db::Error),
+    /// The database names a file that is not there. Has its name and the reason.
+    MissingFile(String),
 }
 
 #[derive(Serialize)]
@@ -25,6 +29,7 @@ impl From<beta_db::Error> for Error {
             beta_db::Error::Database(database) if is_unavailable(database) => {
                 Error::Unavailable(error)
             }
+            beta_db::Error::TooLarge => Error::TooLarge,
             beta_db::Error::Database(_) | beta_db::Error::Data(_) => Error::Internal(error),
         }
     }
@@ -65,6 +70,7 @@ impl IntoResponse for Error {
         let (status, text) = match &self {
             Error::NotFound => (StatusCode::NOT_FOUND, "not found"),
             Error::MethodNotAllowed => (StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
+            Error::TooLarge => (StatusCode::UNPROCESSABLE_ENTITY, "the area is too large"),
             Error::Unavailable(reason) => {
                 eprintln!("503: {reason:?}");
                 let text = "the database is not available";
@@ -72,6 +78,10 @@ impl IntoResponse for Error {
             }
             Error::Internal(reason) => {
                 eprintln!("500: {reason:?}");
+                (StatusCode::INTERNAL_SERVER_ERROR, "internal error")
+            }
+            Error::MissingFile(reason) => {
+                eprintln!("500: {reason}. Run import:commons");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal error")
             }
         };

@@ -15,6 +15,9 @@ use crate::route::{
 use crate::source::{OsmKind, Source, SourceInfo};
 use crate::topo::TopoPath;
 
+/// Of every object, as an SPDX ID.
+pub const LICENSE: &str = "ODbL-1.0";
+
 type Tags = BTreeMap<String, String>;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -118,7 +121,7 @@ fn info(object: &OsmObject, synced_at: &str) -> SourceInfo {
     SourceInfo {
         source: Source::Osm(object.kind, object.id),
         version: Some(object.version.to_string()),
-        license: "ODbL-1.0".to_string(),
+        license: LICENSE.to_string(),
         synced_at: synced_at.to_string(),
         original: object.tags.clone(),
     }

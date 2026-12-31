@@ -3,57 +3,31 @@
 //!
 //! The answers are `import.json` and `openbeta.json` of `beta-ingest`.
 
-#[path = "../../beta-ingest/tests/common/mod.rs"]
-mod common;
+mod shared;
 
 use std::collections::BTreeSet;
 
-use axum::body::{Body, to_bytes};
-use axum::http::{HeaderMap, Method, Request, StatusCode};
-use beta_core::osm_join::OsmId;
-use beta_core::photo::CommonsFile;
+use axum::http::{Method, StatusCode};
 use beta_core::source::OsmKind::{Node, Relation, Way};
-use beta_ingest::commons::{self, CommonsAnswer, Image, StoredPhoto};
 use beta_ingest::commons_store;
-use beta_ingest::overpass::{self, Answer};
+use beta_ingest::overpass;
 use beta_ingest::region::REGIONS;
-use beta_server::{check, router};
-use common::{
-    OPENBETA_FILE, add, add_member, at, climb, crag, file, imported, imported_in, links, main_id,
-    openbeta_area, openbeta_at, openbeta_imported, region_path, seconds,
-};
+use beta_pack::format::Pack;
+use beta_server::check;
 use serde_json::{Value, json};
+use shared::common::{
+    self, OPENBETA_FILE, add, add_member, at, climb, crag, imported, imported_in, openbeta_area,
+    openbeta_at, openbeta_imported, region_path,
+};
+use shared::{
+    API_FILES, BASE, LANA, MADE_UP_WALL, THE_BOX, both, copied, example, folder, id_of,
+    import_lana_photos, lana, name, osm, request, server_pool, tag, with_numbers,
+};
 use sqlx::PgPool;
-use tower::ServiceExt;
 
 const LEFT: &str = "osm/way/13";
-const MADE_UP_WALL: &str = "osm/relation/102";
 
 // ---------- Requests ----------
-
-/// With the settings of the real server.
-fn server_pool(pool: &PgPool) -> PgPool {
-    beta_server::pool(pool.connect_options().as_ref().clone())
-}
-
-struct Reply {
-    status: StatusCode,
-    headers: HeaderMap,
-    text: String,
-}
-
-async fn request(server: &PgPool, method: Method, address: &str) -> Reply {
-    let request = Request::builder().method(method).uri(address);
-    let request = request.body(Body::empty()).unwrap();
-    let response = router(server.clone()).oneshot(request).await.unwrap();
-    let (parts, body) = response.into_parts();
-    let body = to_bytes(body, usize::MAX).await.unwrap();
-    Reply {
-        status: parts.status,
-        headers: parts.headers,
-        text: String::from_utf8(body.to_vec()).unwrap(),
-    }
-}
 
 /// A successful answer. Checks what every one of them must have.
 async fn get(server: &PgPool, address: &str) -> Value {
@@ -131,37 +105,6 @@ async fn check_error(server: &PgPool, method: Method, address: &str, status: u16
     assert_eq!(reply.text, format!(r#"{{"error":"{text}"}}"#), "{address}");
 }
 
-// ---------- Data ----------
-
-/// `import.json`, and a crag without a link that has one climb.
-fn osm(day: u32) -> Answer {
-    let mut answer = at(day, file());
-    add(&mut answer, (Node, 200), "route_bottom", &[]);
-    add(&mut answer, (Relation, 201), "crag", &[]);
-    name(&mut answer, (Relation, 201), "Far Wall");
-    add_member(&mut answer, (Relation, 201), (Node, 200));
-    answer
-}
-
-fn name(answer: &mut Answer, id: OsmId, name: &str) {
-    tag(answer, id, "name", name);
-}
-
-fn tag(answer: &mut Answer, id: OsmId, key: &str, value: &str) {
-    let element = answer.elements.get_mut(&id).unwrap();
-    element.tags.insert(key.to_string(), value.to_string());
-}
-
-async fn both(pool: &PgPool) -> PgPool {
-    imported(pool, &osm(1)).await;
-    openbeta_imported(pool, &openbeta_at(1, OPENBETA_FILE)).await;
-    server_pool(pool)
-}
-
-async fn id_of(pool: &PgPool, source: &str) -> String {
-    main_id(&links(pool).await, source)
-}
-
 /// The texts of one field in a list.
 fn all(list: &Value, key: &str) -> Vec<String> {
     let list = list.as_array().unwrap().iter();
@@ -233,140 +176,6 @@ async fn lists_have_a_fixed_order(pool: PgPool) {
 
 // ---------- Whole answers ----------
 
-/// The app uses the same files in its tests.
-const API_FILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/api/");
-
-/// Made-up data for `fixtures/api/`, with each part of the screens that Red River
-/// Gorge does not have.
-fn example() -> (Answer, String, CommonsAnswer) {
-    let mut answer = osm(1);
-    let made_up_wall = (Relation, 102);
-    tag(
-        &mut answer,
-        made_up_wall,
-        "climbing:hazard:loose_rock",
-        "yes",
-    );
-    for (key, value) in [
-        ("climbing:grade:yds_class", "5.9"),
-        ("climbing:bolts", "8"),
-        ("climbing:anchor", "bolted"),
-        ("climbing:hazard:unstable_anchor", "yes"),
-        ("climbing:hazard:long_runout", "8"),
-    ] {
-        tag(&mut answer, (Relation, 101), key, value);
-    }
-    tag(
-        &mut answer,
-        (Way, 11),
-        "climbing:hazard:missing_anchor",
-        "yes",
-    );
-    add(&mut answer, (Node, 202), "route_bottom", &[]);
-    name(&mut answer, (Node, 202), "Nobody Graded This");
-    add_member(&mut answer, made_up_wall, (Node, 202));
-    name(&mut answer, (Node, 200), "Far Climb");
-    add(&mut answer, (Relation, 203), "crag", &[]);
-    name(&mut answer, (Relation, 203), "Empty Wall");
-    // The upper part of both lines is the same.
-    for (id, key, value) in [
-        (
-            (Relation, 101),
-            "wikimedia_commons",
-            "File:Made-up_Wall.jpg",
-        ),
-        (
-            (Relation, 101),
-            "wikimedia_commons:path",
-            "0.2,0.9|0.4,0.6B|0.5,0.4P:|0.5,0.2S|0.5,0.05A",
-        ),
-        (
-            (Relation, 101),
-            "wikimedia_commons:2",
-            "File:Long, from below.jpg",
-        ),
-        (
-            (Relation, 101),
-            "wikimedia_commons:2:path",
-            "0.3,0.95|0.6,0.1",
-        ),
-        ((Way, 14), "wikimedia_commons", "File:made-up Wall.jpg"),
-        (
-            (Way, 14),
-            "wikimedia_commons:path",
-            "0.8,0.9|0.7,0.75X|0.6,0.6U|0.5,0.4|0.5,0.2|0.5,0.05",
-        ),
-    ] {
-        tag(&mut answer, id, key, value);
-    }
-    let photos = CommonsAnswer {
-        fetched_at: seconds(1),
-        photos: vec![
-            photo("Made-up Wall.jpg", "2025-12-01T10:00:00Z", (4000, 3000)),
-            // After the last edit of "Long".
-            photo("Long, from below.jpg", "2026-01-03T10:00:00Z", (1500, 2000)),
-        ],
-        missing: Vec::new(),
-    };
-
-    let mut openbeta: Value = serde_json::from_str(OPENBETA_FILE).unwrap();
-    let areas = openbeta["data"]["bulkAreas"].as_array_mut().unwrap();
-    let mut climbs = areas
-        .iter_mut()
-        .flat_map(|area| area["climbs"].as_array_mut().unwrap());
-    let long = climbs.find(|c| c["uuid"] == *climb(4)).unwrap();
-    long["name"] = json!("The Long (closed)");
-    long["safety"] = json!("R");
-    long["fa"] = json!("Somebody, 1999");
-    long["content"]["description"] = json!("Follow the crack.\nThen go left.");
-    (answer, openbeta.to_string(), photos)
-}
-
-/// The addresses don't exist.
-fn photo(file: &str, uploaded_at: &str, (width, height): (u32, u32)) -> StoredPhoto {
-    let mut widths: Vec<u32> = [960, 1920, 3840].map(|w| width.min(w)).into();
-    widths.dedup();
-    let page = file.replace(' ', "_");
-    let images = widths.into_iter().map(|image| Image {
-        width: image,
-        height: height * image / width,
-        url: format!("https://thumb.wikimedia.org/made-up/{image}px-{page}"),
-    });
-    let metadata = [
-        ("Artist", r#"<a href="//example.org">Nobody &amp; Sons</a>"#),
-        ("LicenseShortName", "CC BY-SA 4.0"),
-        (
-            "LicenseUrl",
-            "https://creativecommons.org/licenses/by-sa/4.0",
-        ),
-    ];
-    StoredPhoto {
-        file: file.to_string(),
-        photo: CommonsFile {
-            title: format!("File:{file}"),
-            timestamp: uploaded_at.to_string(),
-            width,
-            height,
-            metadata: metadata
-                .map(|(key, value)| (key.to_string(), value.to_string()))
-                .into(),
-        },
-        images: images.collect(),
-    }
-}
-
-/// Puts a number in place of each of our IDs, in the order of the main objects. So
-/// the links between the files stay.
-async fn with_numbers(pool: &PgPool, answer: &Value) -> Value {
-    let mut text = answer.to_string();
-    let links = links(pool).await.into_iter();
-    let mains = links.filter(|(_, is_main)| *is_main);
-    for (number, ((_, id), _)) in (1..).zip(mains) {
-        text = text.replace(&id, &format!("00000000-0000-0000-0000-{number:012}"));
-    }
-    serde_json::from_str(&text).unwrap()
-}
-
 #[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
 #[ignore = "needs a database"]
 async fn whole_answers_are_those_of_the_files(pool: PgPool) {
@@ -400,15 +209,30 @@ async fn whole_answers_are_those_of_the_files(pool: PgPool) {
         };
         let answer = get(&server, &format!("{address}{id}")).await;
         let answer = with_numbers(&pool, &answer).await;
-        let path = format!("{API_FILES}{file}");
-        if std::env::var_os("BETA_WRITE_FIXTURES").is_some() {
-            let text = serde_json::to_string_pretty(&answer).unwrap();
-            std::fs::write(&path, text + "\n").unwrap();
-        } else {
-            let expected = std::fs::read_to_string(&path).unwrap();
-            let expected: Value = serde_json::from_str(&expected).unwrap();
-            assert_eq!(answer, expected, "{file}. See fixtures/README.md.");
-        }
+        check_file(file, &answer);
+    }
+
+    // The pack of the region. Its lists are sorted by our IDs, so they are sorted again.
+    copied(&pool, &REGIONS[0], &folder("whole_answers")).await;
+    let [_, _, region] = region_path();
+    let id = id_of(&pool, &region).await;
+    let reply = request(&server, Method::GET, &format!("/v1/packs/{id}")).await;
+    let pack: Value = serde_json::from_str(&reply.text).unwrap();
+    let mut pack: Pack = serde_json::from_value(with_numbers(&pool, &pack).await).unwrap();
+    pack.sort();
+    check_file("pack.json", &serde_json::to_value(pack).unwrap());
+}
+
+/// Compares an answer with a file, or writes the file.
+fn check_file(file: &str, answer: &Value) {
+    let path = format!("{API_FILES}{file}");
+    if std::env::var_os("BETA_WRITE_FIXTURES").is_some() {
+        let text = serde_json::to_string_pretty(answer).unwrap();
+        std::fs::write(&path, text + "\n").unwrap();
+    } else {
+        let expected = std::fs::read_to_string(&path).unwrap();
+        let expected: Value = serde_json::from_str(&expected).unwrap();
+        assert_eq!(*answer, expected, "{file}. See fixtures/README.md.");
     }
 }
 
@@ -473,26 +297,6 @@ async fn unreadable_values_and_strange_names_are_sent_as_they_are(pool: PgPool) 
 }
 
 // ---------- Photos ----------
-
-const LANA: &str = include_str!("../../../fixtures/osm/falls-of-lana.json");
-const LANA_PHOTOS: &str = include_str!("../../../fixtures/commons/falls-of-lana.json");
-const THE_BOX: &str = "osm/way/1076870451";
-const BASE: &str = "/v1/photos/North%20Overhangs%20base.jpg";
-
-/// The real climbs and photos of Falls of Lana.
-async fn lana(pool: &PgPool) -> PgPool {
-    imported_in(pool, &REGIONS[1], &overpass::read(LANA).unwrap()).await;
-    import_lana_photos(pool, |_| {}).await;
-    server_pool(pool)
-}
-
-async fn import_lana_photos(pool: &PgPool, edit: impl Fn(&mut CommonsAnswer)) {
-    let mut answer = commons::read(LANA_PHOTOS).unwrap();
-    edit(&mut answer);
-    commons_store::import(pool, &REGIONS[1], &answer)
-        .await
-        .unwrap();
-}
 
 /// The answer to a request for a climb.
 async fn climb_answer(pool: &PgPool, server: &PgPool, source: &str) -> Value {
@@ -829,6 +633,10 @@ async fn the_start_checks_the_tree(pool: PgPool) {
     beta_ingest::MIGRATOR.run_to(5, &pool).await.unwrap();
     let error = check(&server).await.unwrap_err();
     assert!(error.to_string().contains("photo_link"), "{error}");
+    // The one before that had no copies.
+    beta_ingest::MIGRATOR.run_to(6, &pool).await.unwrap();
+    let error = check(&server).await.unwrap_err();
+    assert!(error.to_string().contains("photo_copy"), "{error}");
 
     beta_ingest::MIGRATOR.run(&pool).await.unwrap();
     assert!(!check(&server).await.unwrap());

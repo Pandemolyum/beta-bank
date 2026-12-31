@@ -1,13 +1,15 @@
 //! Turns rows of the database into the types of `beta-core`.
 //!
 //! The design is in `docs/designs/phase-1c-read-api.md`, and that of the photos in
-//! `docs/designs/phase-1f-topo-viewer.md`. The tables are in
+//! `docs/designs/phase-1f-topo-viewer.md`. That of the packs is in
+//! `docs/designs/phase-2a-region-packs.md`. The tables are in
 //! `crates/beta-ingest/migrations/`.
 
 use std::fmt;
 
 pub mod load;
 pub mod object;
+pub mod pack;
 pub mod photo;
 pub mod tree;
 
@@ -16,6 +18,8 @@ pub enum Error {
     Database(sqlx::Error),
     /// The database has something that the imports never write.
     Data(String),
+    /// The area has more climbs than a pack may have.
+    TooLarge,
 }
 
 impl fmt::Display for Error {
@@ -23,6 +27,7 @@ impl fmt::Display for Error {
         match self {
             Error::Database(error) => error.fmt(f),
             Error::Data(problem) => f.write_str(problem),
+            Error::TooLarge => f.write_str("the area is too large"),
         }
     }
 }
@@ -31,7 +36,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Database(error) => Some(error),
-            Error::Data(_) => None,
+            Error::Data(_) | Error::TooLarge => None,
         }
     }
 }

@@ -7,7 +7,7 @@ use beta_core::openbeta::{OpenBetaObject, read_area, read_climb};
 use beta_core::osm::{self, OsmObject, OsmRecord};
 use beta_core::osm_join::{OsmElement, OsmId, What, group_from_links, objects};
 use beta_core::route::{Route, RouteRecord};
-use beta_core::source::{OpenBetaKind, Source};
+use beta_core::source::{OpenBetaKind, OsmKind, Source};
 use uuid::Uuid;
 
 /// A climb or an area. `missing_since` is empty if at least one object is current.
@@ -25,10 +25,9 @@ pub type OpenBetaId = (OpenBetaKind, String);
 
 /// Stored objects of any number of IDs.
 pub struct Objects {
+    /// Also the current lines in the relations among them, linked or not. A line in a
+    /// relation that is not one of these was not read.
     pub osm: BTreeMap<OsmId, Stored<OsmElement>>,
-    /// The lines in the relations among `osm` that are not gone, also those that are not
-    /// linked. A line in a relation that is not one of them was not read.
-    pub lines: BTreeMap<OsmId, OsmElement>,
     pub openbeta: BTreeMap<OpenBetaId, Stored<OpenBetaObject>>,
 }
 
@@ -48,6 +47,21 @@ pub struct Links {
     pub main: Option<Source>,
     pub osm: BTreeSet<OsmId>,
     pub openbeta: BTreeSet<OpenBetaId>,
+}
+
+impl Links {
+    /// Returns false for a source that no climb or area is linked to.
+    pub fn add(&mut self, source: Source, is_main: bool) -> bool {
+        match &source {
+            Source::Osm(kind, number) => self.osm.insert((*kind, *number)),
+            Source::OpenBeta(kind, uuid) => self.openbeta.insert((*kind, uuid.clone())),
+            Source::Commons(_) | Source::User(_) => return false,
+        };
+        if is_main {
+            self.main = Some(source);
+        }
+        true
+    }
 }
 
 /// `None` if the ID has no object that is a climb.
@@ -140,11 +154,11 @@ fn objects_of(
     what: What,
     stored: &Objects,
 ) -> (Vec<Object>, BTreeMap<Source, String>) {
-    let Objects {
-        osm,
-        lines,
-        openbeta,
-    } = stored;
+    let Objects { osm, openbeta } = stored;
+    let current_line = |id: &OsmId| {
+        let line = osm.get(id).filter(|_| id.0 == OsmKind::Way)?;
+        line.missing_since.is_none().then(|| line.object.clone())
+    };
     let mut osm: Vec<&Stored<OsmElement>> = links.osm.iter().filter_map(|id| osm.get(id)).collect();
     let mut openbeta: Vec<(OpenBetaKind, &Stored<OpenBetaObject>)> = links
         .openbeta
@@ -180,7 +194,7 @@ fn objects_of(
         let linked: BTreeSet<OsmId> = osm.iter().map(|o| o.object.id()).collect();
         let members = osm.iter().flat_map(|o| &o.object.members);
         let elements: BTreeMap<OsmId, OsmElement> = members
-            .filter_map(|id| Some((*id, lines.get(id)?.clone())))
+            .filter_map(|id| Some((*id, current_line(id)?)))
             .chain(osm.iter().map(|o| (o.object.id(), o.object.clone())))
             .collect();
         let group = group_from_links(what, first.object.id(), &linked, &elements);
