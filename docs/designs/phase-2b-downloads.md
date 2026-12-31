@@ -335,7 +335,7 @@ On 2026-12-31, with a temporary app on an emulator with Android API 37 and WebVi
 
 Commit after each step, once its checks pass. All commands run from `app/`, and [`README.md`](../../README.md#commands) explains them.
 
-**New dependency:** `@capacitor/filesystem` `~9.0.0` (MIT), the official plugin of Capacitor. It brings `@capacitor/synapse`, and `ionfilesystem-android` in the Android app.
+**New dependency:** `@capacitor/filesystem` `~9.0.0` (MIT), the official plugin of Capacitor. It brings `@capacitor/synapse`, and `ionfilesystem-android` in the Android app. Both are under the MIT license too (`package.json` of `@capacitor/synapse` says ISC, but its license file has the text of MIT).
 
 ### Target Files to Create/Modify
 
@@ -745,6 +745,20 @@ Start with the database of [Phase 2a](phase-2a-region-packs.md#verification-plan
 | The agents [`licensing-reviewer`](../../.claude/agents/licensing-reviewer.md) and [`wasm-boundary-reviewer`](../../.claude/agents/wasm-boundary-reviewer.md) | No open problems |
 
 If the data is newer, the counts and sizes can differ. The author explains every difference.
+
+**Result on 2026-12-31:** everything is as expected ([measurements](../research/osm-openbeta-data-coverage.md#downloads)), with one limit missed, and with these additions:
+
+*   **The start of the app loads 29,510 bytes more JavaScript,** 375,938 in place of 346,428. The limit was 15 KB. It is the code for the downloads, the button on the page of an area, and parts of RxJS and of the plugin. Accepted by the author, because the limit was there to protect the start time: its median is 31 ms longer, and 50 ms are allowed.
+*   **What nobody had tried before works on a real phone:** airplane mode, closing the app during a download, and the simulated platform of the browser tests with our app, also on Chromium 119.
+*   **2 minutes in the background:** the download survived, but it did not go on. Android paused the app after the home button, and the download went on by itself, without a tap, as soon as the app was open again. After about 20 more minutes, with the screen off, the app started again from the beginning. The download was then incomplete, and "Continue" loaded only the missing photo.
+*   **Closing the app:** the download ends with the page of the app, and no part of a file stays.
+*   **The backup** has 0.12 MB with 46 MB in `downloads/`. After a restore, the chosen grade system was there again, and no download.
+*   **The size of the APK** must be compared after a clean build. A repeated build leaves gaps in the file, up to 3.5 MB here.
+*   **The package `beta-pack`** first had more than 10 KB more. Plain loops and vectors in `contents` in place of chains of iterators and new types of maps saved 8 KB.
+*   **After an update, older `info` files of the same folder are deleted explicitly,** also those that can't be read, because the new one replaces them. Otherwise one damaged file would stop the cleaning up forever.
+*   **If a download can't be deleted,** the app says "Could not delete the download. Try again." The [table](#when-something-fails) did not have this case.
+*   **Three small additions to the files:** `app/src/app/shared/keep-focus.ts` keeps the focus in place when a tap removes the button. `IMAGE_TYPES` moved from `beta-db` to `beta-pack`, so that the server and the reader share one list of endings. The review agents noted their decisions in `.claude/agent-memory/`.
+*   **The two agents** found nothing that blocks. One found that a crash inside the reader would have stopped all other packs from opening until the next start of the app: this is fixed. Two unlikely cases stay open: the code for the paths above an area is not limited for a made-up pack in which every area has two parents and none leads to the top, and reading a local file has no time limit.
 
 ### Notes for later steps
 

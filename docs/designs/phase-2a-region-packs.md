@@ -9,7 +9,7 @@
 
 ## Overview
 
-This design lets the server send the data of an area as one download, a **pack**: its climbs, the areas in it, and the lines and credits of its photos. The images are separate downloads. It covers step 11 of the [build plan](PLAN-OVERVIEW.md#phase-2-offline-the-core-promise). The app does not use packs yet: downloading and storing them is step 12.
+This design lets the server send the data of an area as one download, a **pack**: its climbs, the areas in it, and the lines and credits of its photos. The images are separate downloads. It covers step 11 of the [build plan](PLAN-OVERVIEW.md#phase-2-offline-the-core-promise). Downloading and storing them in the app is step 12, in [Phase 2b](phase-2b-downloads.md).
 
 A pack holds the **source data**, as OpenStreetMap (OSM), OpenBeta and Wikimedia Commons sent it, and not the finished answers of the server. A new WebAssembly (WASM) package reads a pack and gives the same answers as the server, without a network. So an update of the app also improves packs that are already on the phone.
 
@@ -143,7 +143,7 @@ A new crate, **`beta-pack`**, gets the code between the stored objects and the J
 *   **Old IDs** that lead to something inside, with their current ID. Kentucky has 1,056.
 *   **Photos** that have a complete credit and are not gone, as in the answers of the server. A photo without a [current copy](#copies-of-the-photos) has no image in the pack.
 
-**The reader answers only for what is inside.** An area above is only partly in the pack: "USA" would show one state. For those, and for climbs from elsewhere, it gives no answer. Step 12 decides what the app shows then.
+**The reader answers only for what is inside.** An area above is only partly in the pack: "USA" would show one state. For those, and for climbs from elsewhere, it gives no answer. Step 12 decides what the app shows then. It [did](phase-2b-downloads.md#what-the-climber-sees): the page comes from the server, or says that it is not in the downloads.
 
 ### If the app and the server have different versions
 
@@ -724,7 +724,7 @@ If the data is newer, the counts and sizes can differ. The author explains every
 
 ### Notes for later steps
 
-File 45 adds these to the build plan:
+File 45 adds these to the build plan. The design of [Phase 2b](phase-2b-downloads.md) has the decisions of step 12:
 
 | Step | Note |
 |---|---|

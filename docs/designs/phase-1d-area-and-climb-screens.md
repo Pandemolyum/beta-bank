@@ -11,7 +11,7 @@
 
 This design adds the first screens with climbing data to the app. A climber can walk from an area down to a single climb, and read what [OpenStreetMap](https://www.openstreetmap.org/copyright) (OSM) and [OpenBeta](https://openbeta.io/) say about it. It covers step 8 of the [build plan](PLAN-OVERVIEW.md#phase-1-read-only-data-path): the area hierarchy ([B1](../FEATURES.md#31-browse-and-discover)) and the climb page ([B3](../FEATURES.md#31-browse-and-discover)).
 
-The screens work **online only**. They get their data from the [read API](phase-1c-read-api.md) of Phase 1c, on the development computer. Downloads follow in [step 12](PLAN-OVERVIEW.md#phase-2-offline-the-core-promise).
+The screens work **online only**. They get their data from the [read API](phase-1c-read-api.md) of Phase 1c, on the development computer. Downloads follow in [step 12](PLAN-OVERVIEW.md#phase-2-offline-the-core-promise). **Added on 2026-12-31:** they [work](phase-2b-downloads.md).
 
 To see them, start the database and the server as in [Phase 1c](phase-1c-read-api.md#overview), and then the app. All commands run from `app/`, and [`README.md`](../../README.md) explains them:
 
@@ -832,7 +832,7 @@ File 42 adds these to the build plan:
 |---|---|
 | 9, grade system | `Route::list_grade` gives the grade to convert in lists. Lengths without a unit are shown in metres. |
 | 11, region packs | Decide who applies the [rules](#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM. Decided in [Phase 2a](phase-2a-region-packs.md): the app with WASM, and the answers cross as JSON text. |
-| 12, downloads | The answers kept for 5 minutes are no offline storage. Replace them. |
+| 12, downloads | The answers kept for 5 minutes are no offline storage. Replace them. Decided in [Phase 2b](phase-2b-downloads.md#where-an-answer-comes-from): downloads are the offline storage, and the kept answers stay, because the back button needs them online. |
 | 16, ticks | The app stores IDs from here on. If an ID leads to an answer with [another `id`](phase-1b-openbeta-import.md#how-ids-stay-the-same), store the new one. |
 | 25, accounts | The released app needs the address of the server, over HTTPS. `Access-Control-Allow-Origin: *` is only right as long as no answer depends on a login. |
 | 30, near me | The app starts at the climber's position if it is known, and otherwise at the start area (decided by the author on 2026-12-25) |

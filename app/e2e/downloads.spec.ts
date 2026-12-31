@@ -175,7 +175,8 @@ test('a deleted download is gone, also after the app started again', async ({ pa
   await button(page, 'Delete').click();
   await expect(page.getByText('Nothing is downloaded yet.')).toBeVisible();
   await expect(heading(page)).toBeFocused();
-  expect(await storedFiles(page)).toEqual(new Map());
+  // The photos go last, after the download has left the list.
+  await expect.poll(async () => (await storedFiles(page)).size).toBe(0);
 
   asked.length = 0;
   await start(page);

@@ -28,8 +28,11 @@ const OLD_DAYS = 30;
       margin-top: var(--space-small);
     }
 
-    a {
-      margin-left: 0.375rem;
+    p {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 0.375rem;
     }
   `,
 })

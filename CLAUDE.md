@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, the rules for photo credits, and those that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports two regions, Red River Gorge and Falls of Lana, from OSM and OpenBeta into PostGIS, and the credits and copies of their photos from Wikimedia Commons. `beta-server` answers read-only requests for areas, climbs and photos, and sends an area as one pack for offline use. `beta-pack` makes the answers from stored objects, on the server and from a pack. The app shows them, from the start area down to a climb, draws the climbs as lines on their photos, and converts grades and lengths to what the climber chose in the settings. It works online only and needs the server: it does not download packs yet (step 12 of the build plan).
+Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, the rules for photo credits, and those that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports two regions, Red River Gorge and Falls of Lana, from OSM and OpenBeta into PostGIS, and the credits and copies of their photos from Wikimedia Commons. `beta-server` answers read-only requests for areas, climbs and photos, and sends an area as one pack for offline use. `beta-pack` makes the answers from stored objects, on the server and from a pack. The app shows them, from the start area down to a climb, draws the climbs as lines on their photos, and converts grades and lengths to what the climber chose in the settings. The Android app can download an area with its photos and then shows it without a network. Everything else needs the server. There is no map and no search yet (steps 13 and 14 of the build plan).
 
 - [`README.md`](README.md): tools to install, all commands, and the manual Android check.
 - [`docs/FEATURES.md`](docs/FEATURES.md): the spec (vision, data sources and licensing, features by tier, architecture, data model, open questions). Read it before design decisions.
@@ -12,13 +12,13 @@ Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on 
 
 ## Commands
 
-Run from `app/`. `build`, `start` and `test` rebuild the WASM package `beta-core` first, and not `beta-pack`, which the app does not load yet; `npx ng ...` rebuilds none.
+Run from `app/`. `build`, `start` and `test` rebuild both WASM packages first; `npx ng ...` rebuilds none.
 
 | Command | What it does |
 |---|---|
 | `npm run setup` | First-time setup: npm packages, test browser, WASM packages |
-| `npm run build` | WASM package `beta-core`, then the production web app |
-| `npm start` | WASM package `beta-core`, then the development server |
+| `npm run build` | WASM packages, then the production web app |
+| `npm start` | WASM packages, then the development server |
 | `npm run wasm` | WASM packages only: `beta-core`, and `beta-pack`, the reader of packs |
 | `npm run lint` | ESLint and Prettier for `app/` |
 | `npm run check:rust` | rustfmt, clippy (native and WASM) and native tests |
