@@ -109,6 +109,36 @@ describe('PackReaders', () => {
     expect(() => readers.answer('1', AREA, '', load)).toThrow(PackProblem);
   });
 
+  it('opens other packs after one has crashed, although that one can not be freed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const crash = () => {
+      throw new WebAssembly.RuntimeError('unreachable');
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: PACK_READER_LOADER,
+          useValue: async () => (text: string, images: string) => ({
+            ...fakePackReader(text, images),
+            // As wasm-bindgen: the crash never gives the object back.
+            ...(text.includes('Broken') ? { area: crash, contents: crash, free: crash } : {}),
+          }),
+        },
+      ],
+    });
+    const readers = TestBed.inject(PackReaders);
+    const answer = (name: string) =>
+      Promise.resolve(readers.answer(name, AREA, '', async () => pack(name)));
+    expect(await kindOf(readers.contents(pack('Broken')))).toBe('damaged');
+    expect(await kindOf(answer('Broken'))).toBe('damaged');
+    expect(await answer('Two')).toBe('{"name":"Two"}');
+    // The same for a pack that is updated or deleted.
+    expect(await kindOf(answer('Broken'))).toBe('damaged');
+    expect(() => readers.forget('Broken')).not.toThrow();
+    expect(await answer('Two')).toBe('{"name":"Two"}');
+    vi.restoreAllMocks();
+  });
+
   it('passes on that the text can not be loaded', async () => {
     const { readers } = create();
     const answer = readers.answer('1', AREA, '', () => Promise.reject(new Error('404')));

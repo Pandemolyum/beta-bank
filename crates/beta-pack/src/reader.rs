@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::answer::{self, AreaParts, Photos, areas_with_first_climbs, files, sorted_routes};
 use crate::collect::{to_map, to_set};
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License};
-use crate::format::{FORMAT, OpenBetaRow, OsmRow, Pack};
+use crate::format::{FORMAT, IMAGE_TYPES, OpenBetaRow, OsmRow, Pack};
 use crate::object::{self, Links, Loaded, Objects};
 use crate::photo::LoadedPhoto;
 use crate::tree::{self, Above, Child, child_ids};
@@ -341,7 +341,7 @@ fn is_image_name(name: &str) -> bool {
     name.split_once('.').is_some_and(|(digits, ending)| {
         digits.len() == 64
             && digits.bytes().all(is_digit)
-            && matches!(ending, "jpg" | "png" | "webp")
+            && IMAGE_TYPES.iter().any(|(_, known)| *known == ending)
     })
 }
 

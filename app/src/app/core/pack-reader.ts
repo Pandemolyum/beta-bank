@@ -65,7 +65,7 @@ export class PackReaders {
       if (contents === undefined) throw new PackProblem('damaged');
       return JSON.parse(contents);
     } finally {
-      reader.free();
+      free(reader);
     }
   }
 
@@ -84,8 +84,7 @@ export class PackReaders {
     const answer = this.last.then(async () => {
       if (this.current?.key !== key) {
         const [read, pack] = await Promise.all([this.load(), load()]);
-        this.current?.reader.free();
-        this.current = undefined;
+        this.close();
         this.current = { key, reader: open(read, pack, images) };
       }
       return ask(this.current.reader, asked);
@@ -97,13 +96,17 @@ export class PackReaders {
   /** The pack with this key has been deleted or replaced. */
   forget(key: string): void {
     const drop = () => {
-      if (this.current?.key !== key) return;
-      this.current.reader.free();
-      this.current = undefined;
+      if (this.current?.key === key) this.close();
     };
     drop();
     // It can be on its way into memory.
     this.last = this.last.then(drop);
+  }
+
+  private close(): void {
+    const reader = this.current?.reader;
+    this.current = undefined;
+    if (reader) free(reader);
   }
 
   private async load(): Promise<Read> {
@@ -124,6 +127,15 @@ function open(read: Read, pack: string, images: string): PackReaderApi {
 
 function ask(reader: PackReaderApi, { kind, id }: Asked): string | undefined {
   return call(() => reader[kind](id));
+}
+
+/** Never throws: a reader that has crashed can't be freed, and must not block the other packs. */
+function free(reader: PackReaderApi): void {
+  try {
+    reader.free();
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 /** Every error of the package becomes a `PackProblem`. */

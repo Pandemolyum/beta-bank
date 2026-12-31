@@ -4,19 +4,13 @@ use std::collections::BTreeMap;
 
 use beta_core::photo::{self, CommonsFile};
 use beta_pack::format::CopyRow;
+pub use beta_pack::format::IMAGE_TYPES;
 pub use beta_pack::photo::{Image, LoadedPhoto};
 use sqlx::types::Json;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::Error;
-
-/// The types of images that we keep, and the endings of their files.
-pub const IMAGE_TYPES: [(&str, &str); 3] = [
-    ("image/jpeg", "jpg"),
-    ("image/png", "png"),
-    ("image/webp", "webp"),
-];
 
 /// By file. Leaves out photos that are gone or have no complete credit.
 pub async fn photos(
