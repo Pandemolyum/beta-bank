@@ -481,7 +481,7 @@ pub fn fetch_image(server: &Server, delays: &[Duration]) -> Result<FetchedImage,
 pub struct Wanted { pub file: String, pub uploaded_at: String, pub image: beta_db::photo::Image }
 /// A row of `photo_copy`.
 pub struct SavedCopy { pub file: String, pub uploaded_at: String, pub name: String, pub width: u32, pub height: u32, pub bytes: u32 }
-/// Photos of the region without a current copy, or whose file is not in the folder.
+/// Photos of the region without a current copy, or whose file is not in the folder with all its bytes.
 pub async fn wanted(pool: &PgPool, region: &Region, folder: &Path) -> Result<Vec<Wanted>, Error>;
 /// Checks the type and writes the file. `fetch` is `fetch_image`, or a stand-in in the tests.
 pub fn save(wanted: &Wanted, folder: &Path, fetch: impl Fn(&str) -> Result<FetchedImage, Error>) -> Result<SavedCopy, Error>;
@@ -491,8 +491,8 @@ pub async fn store(pool: &PgPool, copies: &[SavedCopy]) -> Result<(), Error>;
 1.  After the import has written `commons_photo`, `wanted` reads what is missing. It uses `commons_store::files` and `beta_db::photo::photos`, which already leaves out photos that are gone or have no complete credit.
 2.  The connection is closed while images are loaded, as it is during the other requests.
 3.  Only `image/jpeg`, `image/png` and `image/webp` are accepted, with the endings `.jpg`, `.png` and `.webp`. An image must not be empty. Anything else, and an image that is too large, is an entry in the report.
-4.  The file is written under a temporary name in the same folder and then renamed. A file that exists already is kept. The import creates the folder. If a file can't be written, the import stops.
-5.  `store` writes all rows in one transaction, and replaces the row of an older version. A row whose photo got another upload time since then is harmless, because it is not sent.
+4.  The file is written under a temporary name in the same folder and then renamed. A file that exists already with the same length is kept. The import creates the folder. If a file can't be written, the import stops.
+5.  `store` writes the rows in one transaction, and replaces those of older versions. **Changed on 2026-12-31:** the images are loaded and stored in groups of 20, so an interrupted import does not load all of them again. A row whose photo got another upload time since then is harmless, because it is not sent.
 
 `import:commons -- <region> --file <answer>` [loads no images](#copies-of-the-photos). If something fails after point 1, the message says that the credits are saved and the copies are not. Without `BETA_PHOTOS`, `import:commons` and the server stop with a message, as without `DATABASE_URL`. The other imports don't read it.
 
@@ -639,7 +639,7 @@ No image is committed. The tests of copies use a few bytes, and a stand-in for t
 |---|---|
 | Import with 4 photos | 4 files and 4 rows. The name is the SHA-256 value of the content. |
 | Import again | No image is loaded |
-| A file was deleted from the folder | Only this image is loaded again |
+| A file was deleted from the folder, or is cut off | Only this image is loaded again |
 | Import from a saved answer | No image is loaded |
 | A photo has a new upload time | Its image is loaded, the row is replaced, and the old file stays |
 | The same, but the download fails | The report has the photo, the exit code is 0, and the photo is in the pack without a copy |

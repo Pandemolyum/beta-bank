@@ -58,13 +58,13 @@ impl fmt::Display for NotWritten {
 
 impl std::error::Error for NotWritten {}
 
-/// Photos of the region without a current copy, or whose file is not in the folder. Leaves
-/// out photos that are gone or have no complete credit.
+/// Photos of the region without a current copy, or whose file is not in the folder with all
+/// its bytes. Leaves out photos that are gone or have no complete credit.
 pub async fn wanted(pool: &PgPool, region: &Region, folder: &Path) -> Result<Vec<Wanted>, Error> {
     let files = files(pool, region).await?;
     let photos = photos(&mut *pool.acquire().await?, &files).await?;
-    let current: Vec<(String, String)> = sqlx::query_as(
-        "SELECT c.file, c.name FROM photo_copy c JOIN commons_photo p USING (file, uploaded_at)
+    let current: Vec<(String, String, i32)> = sqlx::query_as(
+        "SELECT c.file, c.name, c.bytes FROM photo_copy c JOIN commons_photo p USING (file, uploaded_at)
          WHERE c.file = ANY($1)",
     )
     .bind(&files)
@@ -72,7 +72,10 @@ pub async fn wanted(pool: &PgPool, region: &Region, folder: &Path) -> Result<Vec
     .await?;
     let has_copy = |file: &str| {
         let mut current = current.iter();
-        current.any(|(other, name)| other == file && folder.join(name).is_file())
+        current.any(|(other, name, bytes)| {
+            let is_complete = |bytes| has_length(&folder.join(name), bytes);
+            other == file && u64::try_from(*bytes).is_ok_and(is_complete)
+        })
     };
     let missing = photos.into_iter().filter(|(file, _)| !has_copy(file));
     Ok(missing
@@ -84,6 +87,11 @@ pub async fn wanted(pool: &PgPool, region: &Region, folder: &Path) -> Result<Vec
             })
         })
         .collect())
+}
+
+/// A file can be cut off, for example if the folder was copied and that was interrupted.
+fn has_length(file: &Path, bytes: u64) -> bool {
+    fs::metadata(file).is_ok_and(|found| found.is_file() && found.len() == bytes)
 }
 
 /// The largest image that is not too wide. A narrow original is one of the images.
@@ -148,12 +156,12 @@ pub fn save(
     })
 }
 
-/// The file appears under its name only once it is complete. One that exists has the same
-/// content, because of its name.
+/// The file appears under its name only once it is complete. One that exists with this length
+/// has the same content, because of its name. A cut-off one is replaced.
 fn write(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     fs::create_dir_all(folder)?;
     let file = folder.join(name);
-    if file.is_file() {
+    if has_length(&file, bytes.len() as u64) {
         return Ok(());
     }
     let part = folder.join(format!("{name}.part"));

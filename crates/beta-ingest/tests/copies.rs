@@ -133,6 +133,16 @@ async fn every_photo_gets_one_copy(pool: PgPool) {
     let (again, asked) = copy(&pool, &folder).await;
     assert_eq!((again.copies.len(), asked), (1, vec![BASE.to_string()]));
     assert_eq!(names(&folder), expected);
+
+    // The same if it is there, but cut off.
+    let content = fs::read(folder.join(name)).unwrap();
+    for part in [&content[..5], b""] {
+        fs::write(folder.join(name), part).unwrap();
+        let (_, asked) = copy(&pool, &folder).await;
+        assert_eq!(asked, [BASE]);
+        assert_eq!(fs::read(folder.join(name)).unwrap(), content);
+    }
+    assert_eq!(names(&folder), expected);
 }
 
 #[sqlx::test]

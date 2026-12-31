@@ -16,6 +16,9 @@ const USAGE: &str = "usage: beta-ingest osm|openbeta <region> [--file <answer>] 
        beta-ingest commons <region> [--file <answer>]";
 const NO_DATABASE: &str = "Start it from app/ with: npm run db:start";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// So many images are loaded before their copies are stored. An import that is interrupted
+/// loses only the last ones, and does not ask Commons for the others again.
+const IMAGES_AT_ONCE: usize = 20;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Command {
@@ -172,7 +175,7 @@ fn import_commons(address: &str, arguments: &Arguments) -> Result<bool, Error> {
     };
     println!("\n{report}\nImported.");
     if let Some(error) = &problem {
-        eprintln!("The credits are saved, but the copies of the images are not: {error}");
+        eprintln!("The credits are saved, but not all copies of the images: {error}");
     }
     Ok(problem.is_none())
 }
@@ -186,19 +189,24 @@ fn copy_images(address: &str, region: &Region, folder: &Path) -> Result<Saved, E
         return Ok(Saved::default());
     }
     println!("Loading {} images into {}", wanted.len(), folder.display());
-    let saved = copies::save_all(&wanted, folder, |url| {
-        fetch_image(
-            &Server {
-                url,
-                ..commons::SERVER
-            },
-            &DELAYS,
-        )
-    })?;
-    with_database(address, async |pool| {
-        copies::store(pool, &saved.copies).await
-    })?;
-    Ok(saved)
+    let mut all = Saved::default();
+    for wanted in wanted.chunks(IMAGES_AT_ONCE) {
+        let saved = copies::save_all(wanted, folder, |url| {
+            fetch_image(
+                &Server {
+                    url,
+                    ..commons::SERVER
+                },
+                &DELAYS,
+            )
+        })?;
+        with_database(address, async |pool| {
+            copies::store(pool, &saved.copies).await
+        })?;
+        all.copies.extend(saved.copies);
+        all.failed.extend(saved.failed);
+    }
+    Ok(all)
 }
 
 /// The absolute path and the text of a saved answer.
