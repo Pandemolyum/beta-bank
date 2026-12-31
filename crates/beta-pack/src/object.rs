@@ -10,6 +10,8 @@ use beta_core::route::{Route, RouteRecord};
 use beta_core::source::{OpenBetaKind, OsmKind, Source};
 use uuid::Uuid;
 
+use crate::collect::{to_map, to_set};
+
 /// A climb or an area. `missing_since` is empty if at least one object is current.
 /// Otherwise it has the time for every object. UTC, as in `SourceInfo::synced_at`.
 #[derive(Clone, Debug, PartialEq)]
@@ -143,7 +145,7 @@ fn make<R, T>(
     Some(Loaded {
         item: make(id.to_string(), records),
         missing_since,
-        edited_at: edited_at.collect(),
+        edited_at: to_map(edited_at),
     })
 }
 
@@ -191,26 +193,23 @@ fn objects_of(
 
     let mut found = Vec::new();
     if let Some((first, _)) = osm.split_first() {
-        let linked: BTreeSet<OsmId> = osm.iter().map(|o| o.object.id()).collect();
+        let linked = to_set(osm.iter().map(|o| o.object.id()));
         let members = osm.iter().flat_map(|o| &o.object.members);
-        let elements: BTreeMap<OsmId, OsmElement> = members
-            .filter_map(|id| Some((*id, current_line(id)?)))
-            .chain(osm.iter().map(|o| (o.object.id(), o.object.clone())))
-            .collect();
+        let elements = to_map(
+            members
+                .filter_map(|id| Some((*id, current_line(id)?)))
+                .chain(osm.iter().map(|o| (o.object.id(), o.object.clone()))),
+        );
         let group = group_from_links(what, first.object.id(), &linked, &elements);
-        let synced_at: BTreeMap<OsmId, &str> = osm
-            .iter()
-            .map(|o| (o.object.id(), o.synced_at.as_str()))
-            .collect();
+        let synced_at = to_map(osm.iter().map(|o| (o.object.id(), o.synced_at.as_str())));
         for object in objects(&group, &elements) {
             let time = |object: &OsmObject| {
                 let time = synced_at.get(&(object.kind, object.id));
                 time.copied().unwrap_or(&first.synced_at).to_string()
             };
             let pitches = object.members.iter();
-            let pitches = pitches
-                .map(|pitch| (Source::Osm(pitch.kind, pitch.id), time(pitch)))
-                .collect();
+            let pitches = pitches.map(|pitch| (Source::Osm(pitch.kind, pitch.id), time(pitch)));
+            let pitches = to_map(pitches);
             let time = time(&object);
             found.push(Object::Osm(object, time, pitches));
         }

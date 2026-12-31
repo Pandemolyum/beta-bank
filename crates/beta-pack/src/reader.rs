@@ -13,6 +13,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::answer::{self, AreaParts, Photos, areas_with_first_climbs, files, sorted_routes};
+use crate::collect::{to_map, to_set};
 use crate::format::{FORMAT, OpenBetaRow, OsmRow, Pack, PhotoRow};
 use crate::object::{self, Links, Loaded, Objects, Stored};
 use crate::photo::{Image, LoadedPhoto};
@@ -73,9 +74,7 @@ impl Reader {
         }
         let pack: Pack = serde_json::from_str(pack)?;
         let inside = pack.inside.into_iter();
-        let inside: BTreeMap<Uuid, What> = inside
-            .filter_map(|(id, what)| Some((id, what.read()?)))
-            .collect();
+        let inside = to_map(inside.filter_map(|(id, what)| Some((id, what.read()?))));
 
         let mut tree = pack.tree;
         tree.sort();
@@ -103,15 +102,11 @@ impl Reader {
         }
         Ok(Reader {
             inside,
-            old_ids: pack.old_ids.into_iter().collect(),
+            old_ids: to_map(pack.old_ids),
             links: read_links(pack.links),
             objects: Objects {
-                osm: pack.osm.into_iter().filter_map(read_osm).collect(),
-                openbeta: pack
-                    .openbeta
-                    .into_iter()
-                    .filter_map(read_openbeta)
-                    .collect(),
+                osm: to_map(pack.osm.into_iter().filter_map(read_osm)),
+                openbeta: to_map(pack.openbeta.into_iter().filter_map(read_openbeta)),
             },
             children,
             parents,
@@ -126,14 +121,11 @@ impl Reader {
         let above = self.above(id);
         let children = self.children(id).to_vec();
         let climb_counts = self.climb_counts(&children);
-        let in_areas: BTreeMap<Uuid, Vec<Child>> =
-            areas_with_first_climbs(&children, &climb_counts)
-                .into_iter()
-                .map(|area| (area, self.children(area).to_vec()))
-                .collect();
+        let in_areas = areas_with_first_climbs(&children, &climb_counts).into_iter();
+        let in_areas = to_map(in_areas.map(|area| (area, self.children(area).to_vec())));
         let of_kind = |children: &[Child], what: What| -> BTreeSet<Uuid> {
             let children = children.iter().filter(|child| child.what == what);
-            children.map(|child| child.id).collect()
+            to_set(children.map(|child| child.id))
         };
         let mut areas = self.areas_in(&above);
         for id in of_kind(&children, What::Area).into_iter().chain([id]) {
@@ -217,7 +209,7 @@ impl Reader {
         let areas = children.iter().filter(|child| child.what == What::Area);
         let counts = areas.map(|area| {
             let mut count = 0;
-            let mut visited = BTreeSet::from([area.id]);
+            let mut visited = to_set([area.id]);
             let mut next = vec![area.id];
             while let Some(id) = next.pop() {
                 for child in self.children(id) {
@@ -229,7 +221,7 @@ impl Reader {
             }
             (area.id, count)
         });
-        counts.filter(|(_, count)| *count > 0).collect()
+        to_map(counts.filter(|(_, count)| *count > 0))
     }
 
     fn load_route(&self, id: Uuid) -> Option<Loaded<Route>> {
@@ -241,23 +233,20 @@ impl Reader {
     }
 
     fn areas_in(&self, above: &Above) -> BTreeMap<Uuid, Loaded<Area>> {
-        let steps: BTreeSet<Uuid> = above.paths.iter().flatten().map(|step| step.id).collect();
+        let steps = to_set(above.paths.iter().flatten().map(|step| step.id));
         let steps = steps.into_iter();
-        steps
-            .filter_map(|id| Some((id, self.load_area(id)?)))
-            .collect()
+        to_map(steps.filter_map(|id| Some((id, self.load_area(id)?))))
     }
 
     fn photos(&self, files: Vec<String>) -> Photos {
-        let photos = files
-            .iter()
-            .filter_map(|file| Some((file.clone(), self.photos.get(file)?.clone())))
-            .collect();
-        let climbs_on: BTreeMap<String, Vec<Uuid>> = files
-            .iter()
-            .filter_map(|file| Some((file.clone(), self.climbs_on.get(file)?.clone())))
-            .collect();
-        let ids: BTreeSet<Uuid> = climbs_on.values().flatten().copied().collect();
+        let photos = files.iter();
+        let photos =
+            to_map(photos.filter_map(|file| Some((file.clone(), self.photos.get(file)?.clone()))));
+        let climbs_on = files.iter();
+        let climbs_on = to_map(
+            climbs_on.filter_map(|file| Some((file.clone(), self.climbs_on.get(file)?.clone()))),
+        );
+        let ids = to_set(climbs_on.values().flatten().copied());
         let climbs = ids.into_iter().filter_map(|id| self.load_route(id));
         let climbs = climbs.collect();
         Photos::new(files, photos, climbs_on, climbs)

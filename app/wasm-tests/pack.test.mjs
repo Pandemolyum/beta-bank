@@ -1,0 +1,83 @@
+// Reads the pack in fixtures/api/ with the WASM package, and compares its answers with those of
+// the server in the same folder.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { before, test } from 'node:test';
+import init, { coreVersion, PackReader } from '../src/wasm/beta-pack/beta_pack.js';
+
+const IMAGES = 'https://example.org/images/';
+
+const read = (path) => readFileSync(new URL(path, import.meta.url));
+const fixture = (name) => read(`../../fixtures/api/${name}.json`).toString();
+
+before(async () => {
+  // Pass the bytes, because the generated loader can't fetch a file in Node.
+  await init({ module_or_path: read('../src/wasm/beta-pack/beta_pack_bg.wasm') });
+});
+
+/** Calls `check` with a reader and frees it, also if the check fails. */
+function withReader(check) {
+  const reader = PackReader.read(fixture('pack'), IMAGES);
+  try {
+    check(reader);
+  } finally {
+    reader.free();
+  }
+}
+
+/** Takes the images out of every photo, and returns them by file. */
+function takeImages(answer) {
+  const photos = answer.photo ? [answer.photo] : (answer.area ?? answer.route).photos;
+  const images = new Map(photos.map((photo) => [photo.file, photo.images]));
+  for (const photo of photos) photo.images = [];
+  return images;
+}
+
+test('the answers are those of the server, apart from the images', () => {
+  const copies = new Map(JSON.parse(fixture('pack')).photos.map(({ file, copy }) => [file, copy]));
+  assert.equal(copies.size, 2);
+  withReader((reader) => {
+    for (const [name, ask] of [
+      ['region', ({ area }) => reader.area(area.id)],
+      ['long-wall', ({ area }) => reader.area(area.id)],
+      ['crag', ({ area }) => reader.area(area.id)],
+      ['climb', ({ route }) => reader.route(route.id)],
+      ['photo', ({ photo }) => reader.photo(photo.file)],
+    ]) {
+      const expected = JSON.parse(fixture(name));
+      const text = ask(expected);
+      assert.ok(text, `${name}: no answer`);
+      const answer = JSON.parse(text);
+      for (const [file, images] of takeImages(answer)) {
+        const { name, width, height } = copies.get(file);
+        assert.deepEqual(images, [{ width, height, url: IMAGES + name }]);
+      }
+      takeImages(expected);
+      assert.deepEqual(answer, expected, name);
+    }
+  });
+});
+
+test('there is no answer for what is not inside', () => {
+  withReader((reader) => {
+    // An area above is only partly in the pack.
+    const [above] = JSON.parse(fixture('pack')).around[0];
+    const { route } = JSON.parse(fixture('climb'));
+    assert.equal(reader.area(above), undefined);
+    assert.equal(reader.area(route.id), undefined);
+    assert.equal(reader.route('x'), undefined);
+    assert.equal(reader.photo('x.jpg'), undefined);
+  });
+});
+
+test('a pack that is not understood is an error', () => {
+  const newer = JSON.stringify({ ...JSON.parse(fixture('pack')), format: 2 });
+  assert.throws(() => PackReader.read(newer, IMAGES), { message: 'other format: 2' });
+  for (const damaged of ['', '<html>', fixture('pack').slice(0, -10)]) {
+    assert.throws(() => PackReader.read(damaged, IMAGES), { message: /^damaged: / });
+  }
+});
+
+test('the package also has the exports of beta-core', () => {
+  assert.match(coreVersion(), /^\d+\.\d+\.\d+$/);
+});

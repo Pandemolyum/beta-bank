@@ -17,3 +17,7 @@ serde = { version = "1", features = ["derive"] }
 # Without `float_roundtrip`, reading a number can change its last digit.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 uuid = { version = "1", features = ["serde"] }
+
+# Selected by build target, as in beta-core. Its panic hook works here too.
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+wasm-bindgen = "0.2"

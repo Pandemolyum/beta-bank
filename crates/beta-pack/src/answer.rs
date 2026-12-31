@@ -9,6 +9,7 @@ use beta_core::route::Route;
 use beta_core::tree::list_key;
 use uuid::Uuid;
 
+use crate::collect::to_map;
 pub use crate::json::Answer;
 use crate::json::{self, AreaEntry, AreaJson, Content, PhotoJson, RouteEntry, RouteJson};
 use crate::object::Loaded;
@@ -73,8 +74,8 @@ pub fn area(parts: &AreaParts) -> Option<Answer<'_>> {
     } = parts;
     let first_climbs = in_areas
         .iter()
-        .map(|(id, children)| (*id, first_names(children, routes)))
-        .collect();
+        .map(|(id, children)| (*id, first_names(children, routes)));
+    let first_climbs = to_map(first_climbs);
     let loaded = areas.get(id)?;
     let area = AreaJson {
         id: loaded.item.id(),
@@ -153,10 +154,11 @@ impl Photos {
             files,
             photos,
             climbs_on,
-            climbs: climbs
-                .filter(|climb| climb.missing_since.is_empty())
-                .map(|climb| (climb.item.id().to_string(), climb))
-                .collect(),
+            climbs: to_map(
+                climbs
+                    .filter(|climb| climb.missing_since.is_empty())
+                    .map(|climb| (climb.item.id().to_string(), climb)),
+            ),
         }
     }
 
@@ -208,10 +210,7 @@ pub fn sorted_routes<'a, 'c>(
     children: &'c [Child],
     routes: &'a [Loaded<Route>],
 ) -> Vec<(&'c Child, &'a Loaded<Route>)> {
-    let by_id: BTreeMap<String, &Child> = children
-        .iter()
-        .map(|child| (child.id.to_string(), child))
-        .collect();
+    let by_id = to_map(children.iter().map(|child| (child.id.to_string(), child)));
     let mut found: Vec<(&Child, &Loaded<Route>)> = routes
         .iter()
         .filter_map(|route| Some((*by_id.get(route.item.id())?, route)))

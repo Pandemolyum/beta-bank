@@ -1,12 +1,27 @@
-// Builds crates/beta-core into app/src/wasm/beta-core. The only place that calls wasm-pack.
+// Builds crates/beta-core and crates/beta-pack into app/src/wasm/. The only place that calls
+// wasm-pack.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const appDir = join(import.meta.dirname, '..');
 const repoDir = join(appDir, '..');
-// Absolute, because wasm-pack resolves a relative path from the crate folder.
-const outDir = join(appDir, 'src', 'wasm', 'beta-core');
+
+/**
+ * The app loads the first one at its start, and the second one only for a downloaded area. The
+ * second one contains the first, so it is built for size. `z` is smaller than `s`, but slower.
+ */
+const PACKAGES = [
+  { name: 'beta-core', settings: {} },
+  {
+    name: 'beta-pack',
+    settings: {
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 's',
+      CARGO_PROFILE_RELEASE_LTO: 'true',
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1',
+    },
+  },
+];
 
 function fail(message) {
   console.error(`build-wasm: ${message}`);
@@ -38,22 +53,30 @@ function currentCommit() {
   return changes ? `${commit}-dirty` : commit;
 }
 
+/** Returns the line to print at the end. */
+function buildPackage({ name, settings }, commit) {
+  // Absolute, because wasm-pack resolves a relative path from the crate folder.
+  const outDir = join(appDir, 'src', 'wasm', name);
+  const build = spawnSync(
+    'wasm-pack',
+    ['build', join(repoDir, 'crates', name), '--target', 'web', '--out-dir', outDir],
+    { stdio: 'inherit', env: { ...process.env, ...settings, BETA_COMMIT: commit } },
+  );
+  if (build.status !== 0) fail(`wasm-pack failed for ${name}`);
+
+  // The grade tables are inside both .wasm files, and their license requires its notice in every
+  // copy. angular.json puts the files of beta-core in the web build, which is also what the
+  // Android app contains. Those of beta-pack follow with their first use.
+  copyFileSync(
+    join(repoDir, 'crates', 'beta-core', 'data', 'sandbag', 'LICENSE'),
+    join(outDir, 'sandbag-LICENSE.txt'),
+  );
+  const file = `${name.replace('-', '_')}_bg.wasm`;
+  const { size } = statSync(join(outDir, file));
+  return `build-wasm: ${file} is ${(size / 1024).toFixed(1)} KB (commit ${commit})`;
+}
+
 checkWasmPack();
-
 const commit = currentCommit();
-const build = spawnSync(
-  'wasm-pack',
-  ['build', join(repoDir, 'crates', 'beta-core'), '--target', 'web', '--out-dir', outDir],
-  { stdio: 'inherit', env: { ...process.env, BETA_COMMIT: commit } },
-);
-if (build.status !== 0) fail('wasm-pack failed');
-
-// The grade tables are inside the .wasm file, and their license requires its notice in every copy.
-// angular.json puts both files in the web build, which is also what the Android app contains.
-copyFileSync(
-  join(repoDir, 'crates', 'beta-core', 'data', 'sandbag', 'LICENSE'),
-  join(outDir, 'sandbag-LICENSE.txt'),
-);
-
-const { size } = statSync(join(outDir, 'beta_core_bg.wasm'));
-console.log(`build-wasm: beta_core_bg.wasm is ${(size / 1024).toFixed(1)} KB (commit ${commit})`);
+const lines = PACKAGES.map((item) => buildPackage(item, commit));
+console.log(lines.join('\n'));
