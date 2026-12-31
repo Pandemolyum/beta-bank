@@ -28,7 +28,7 @@ pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Err
     let Some(area) = resolve(db, area, What::Area).await? else {
         return Ok(None);
     };
-    let inside = load_inside(db, area).await?;
+    let mut inside = load_inside(db, area).await?;
     let is_climb = |what: &What| *what == What::Route;
     let climbs: Vec<Uuid> = inside
         .iter()
@@ -72,13 +72,16 @@ pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Err
         return Ok(None);
     }
 
+    inside.retain(|id, _| is_current(id));
+    around.retain(|id, _| is_current(id));
+
     let mut pack = Pack::new(area);
-    let current = |ids: &BTreeMap<Uuid, What>| {
-        let ids = ids.iter().filter(|(id, _)| is_current(id));
+    let rows = |ids: &BTreeMap<Uuid, What>| {
+        let ids = ids.iter();
         ids.map(|(id, what)| (*id, (*what).into())).collect()
     };
-    pack.inside = current(&inside);
-    pack.around = current(&around);
+    pack.inside = rows(&inside);
+    pack.around = rows(&around);
     pack.old_ids = load_old_ids(db, &inside).await?;
     pack.tree = sqlx::query_as(
         "SELECT child, parent, wall_order, is_placed FROM tree_link WHERE child = ANY($1)",

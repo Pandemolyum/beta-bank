@@ -447,6 +447,32 @@ async fn an_old_id_that_leads_to_another_old_id(pool: PgPool) {
 
 #[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
 #[ignore = "needs a database"]
+async fn an_old_id_of_a_climb_without_objects(pool: PgPool) {
+    let server = both(&pool).await;
+    let old = id_of(&pool, &format!("openbeta/climb/{}", climb(1))).await;
+    let current = id_of(&pool, "osm/way/13").await;
+    // With its top, node 9. The imports take such a climb out of the tree. Here, it stays there,
+    // so the server still lists it, and the pack does not.
+    execute(
+        &pool,
+        "UPDATE osm_object SET missing_since = now() WHERE osm_id IN (13, 9)",
+        &[],
+    )
+    .await;
+    execute(
+        &pool,
+        "UPDATE openbeta_object SET missing_since = now() WHERE uuid = $1::uuid",
+        &[&climb(1)],
+    )
+    .await;
+    let (pack, reader) = load(&server, &region_id(&pool, 0).await).await;
+    assert!(!pack.inside.iter().any(|(id, _)| id.to_string() == current));
+    assert!(!pack.old_ids.iter().any(|(id, _)| id.to_string() == old));
+    assert_eq!((reader.route(&old), reader.route(&current)), (None, None));
+}
+
+#[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
+#[ignore = "needs a database"]
 async fn a_loop_in_the_tree(pool: PgPool) {
     let server = both(&pool).await;
     let region = region_id(&pool, 0).await;
