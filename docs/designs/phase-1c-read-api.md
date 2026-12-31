@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-24
-*   **Last updated:** 2026-12-27
+*   **Last updated:** 2026-12-31
 
 --------------------------------------------------------------------------------
 
@@ -140,7 +140,7 @@ Contains information from [OpenStreetMap](https://www.openstreetmap.org/copyrigh
 | `beta-ingest` | The imports, and the migrations of the database | Stores the tree. Its conversion of rows moves to `beta-db`. |
 | `beta-server` | The server. A stub until now. | HTTP, the JSON format and the attribution |
 
-This answers the question of the [build plan](PLAN-OVERVIEW.md#phase-1-read-only-data-path) in which crate a `Route` is loaded. The region packs of step 11 need the same loading.
+This answers the question of the [build plan](PLAN-OVERVIEW.md#phase-1-read-only-data-path) in which crate a `Route` is loaded. The region packs of step 11 need the same loading. **Changed on 2026-12-31:** `beta-db` keeps the queries, and the code that puts the objects together is in [`beta-pack`](phase-2a-region-packs.md#one-version-of-each-rule), as is the JSON format.
 
 ### How the tree is made
 
@@ -318,7 +318,7 @@ On 2026-12-24:
 
 *   **Pros**: The app reads it with `beta-core` as WASM, so a better parser also helps climbs that are already on the phone. No tag is left out.
 *   **Cons**: Step 8 must first bring whole records through WASM. No other client can use the answers.
-*   **Reason for Rejection**: Online, the next request has the better values in any case. Step 11 can still choose this for downloads, because these stay on the phone.
+*   **Reason for Rejection**: Online, the next request has the better values in any case. Step 11 can still choose this for downloads, because these stay on the phone. It [did](phase-2a-region-packs.md#alternative-a-a-pack-has-the-finished-answers-of-the-server).
 
 ### Alternative D: The server uses `beta-ingest` as a library
 
@@ -920,7 +920,7 @@ File 35 adds these to the build plan:
 |---|---|
 | 8, first screen | **Before it shows a climb: read the hazard tags of OSM,** such as `climbing:hazard:long_runout`, in `beta-core`, and send them. Decide how the app reaches the server: CORS or a proxy for development, and `adb reverse` for the phone. Decide how to show what is not placed, and climbs that are gone. The API has `is_placed` and `missing_since` for this. The tree starts at the country, so decide which area the app opens first. Add the number of climbs in an area if the screen needs it. |
 | 10, topo viewer | Import the photo credits from Commons, and add photos and topo lines to the API. **Red River Gorge has no photo in OSM,** so choose another area for testing, or add photos first. |
-| 11, region packs | Decide whether a pack has the values that the server read, or the untouched source data. With values, a better parser only helps after a new download. |
+| 11, region packs | Decide whether a pack has the values that the server read, or the untouched source data. With values, a better parser only helps after a new download. Decided in [Phase 2a](phase-2a-region-packs.md): the source data. |
 | 25, accounts | Before the server is open to others: TLS, limits for requests, and a database user that can only read |
 | Second region | `tree_link` needs the region of each child first. Today each import replaces the whole table. Areas above several regions belong to all of them. A region without OpenBeta data has no tree. |
 

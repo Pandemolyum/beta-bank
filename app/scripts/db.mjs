@@ -156,7 +156,9 @@ function restore([path]) {
   console.log(
     `db: restored ${file} with ${count} IDs.\n` +
       `The database from before is now ${before}. If you don't need it any more:\n` +
-      `  docker exec ${NAME} dropdb -U postgres ${before}`,
+      `  docker exec ${NAME} dropdb -U postgres ${before}\n` +
+      `Now run import:commons for each region: since the backup, a photo can have been deleted or\n` +
+      `replaced on Commons.`,
   );
 }
 

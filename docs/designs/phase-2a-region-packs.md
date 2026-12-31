@@ -710,6 +710,18 @@ Start with the database of [Phase 1f](phase-1f-topo-viewer.md#verification-plan)
 
 If the data is newer, the counts and sizes can differ. The author explains every difference.
 
+**Result on 2026-12-31:** everything is as expected ([measurements](../research/osm-openbeta-data-coverage.md#packs)), with these differences and additions:
+
+*   **What nobody had tried before works:** swapping the names of the real database, a crag in two areas, the made-up OpenBeta data for the real climbs of Falls of Lana, and `beta-core` with its start function inside the second package.
+*   **The package of `beta-pack`** first had 684,735 bytes, more than the limit. `collect()` into maps and sets was the reason, because it adds sorting code for each type. The new file `crates/beta-pack/src/collect.rs` avoids it. The package now has 535,826 bytes, less than in the trial.
+*   **The reader on the phone** needs 43 to 46 ms for the first reading of Kentucky, and 14.9 MB. After five readings it has 25.2 MB, because the memory of a WASM package never shrinks.
+*   **`sha2` is used without its default features.** They would add the package `const-oid` to `Cargo.lock`.
+*   **`beta-core` has two new constants** with the licenses of OSM and OpenBeta, so that a pack and a record have the same text.
+*   **The Postgres server of Claude Code** is also connected to the database, and `db:restore` stops because of it, as because of our server.
+*   **After a restore,** `db:restore` says to run `import:commons`: an older backup can have a photo that was deleted since then.
+*   **`coverage:rust`** was measured with the LLVM tools of the toolchain, because `cargo-llvm-cov` is not installed on the computer of the author: 99.6% of the lines.
+*   **The two agents** found nothing that blocks.
+
 ### Notes for later steps
 
 File 45 adds these to the build plan:
