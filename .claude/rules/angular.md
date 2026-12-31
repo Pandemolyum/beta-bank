@@ -13,7 +13,7 @@ paths:
 - Only `BetaCore` creates objects from `beta-core`. They live in Rust's memory, so it copies each result into a plain read-only object and calls `free()` at once.
 - A photo's author is HTML on Commons. Only `beta-core` reads it, and the API sends plain text. Never insert it into the page as HTML.
 - Every photo has its credit (`PhotoCredit`) wherever it is shown, and its lines stay a separate layer over the image (`PhotoLines`).
-- Test with `npm test`, which builds the WASM packages first. Check lint and formatting (angular-eslint + Prettier) with `npm run lint`.
+- Test with `npm test`, which builds the WASM package `beta-core` first. Check lint and formatting (angular-eslint + Prettier) with `npm run lint`.
 - Requests go only through the `Server` service (`src/app/core/server.ts`). Its types are in `api-types.ts`, and the tests use the answers in `fixtures/api/`. The only exception are the images of photos: the app loads them directly from Wikimedia, from the addresses in the answers, with `crossorigin="anonymous"` and `referrerpolicy="no-referrer"`. It never builds such an address itself, and no test loads a real photo.
 - Fixed texts of the API are `string`, because the server can be newer than the app. Give every `@switch` or `switch` over one a default case that shows the text itself, and every fixed text a label in `src/app/shared/labels.ts`.
 - Offline-first: every screen in the MVP must work with no network. Until step 12 of the build plan, the area and climb screens need the server. Don't add features that silently require connectivity; online-only features (weather, publishing) must degrade gracefully.

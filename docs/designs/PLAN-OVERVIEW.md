@@ -50,7 +50,7 @@ Each step builds on the ones before it, and every step leaves you with something
     - The app asks before it loads the images, with the sum of their sizes from the pack. If the climber should see the size before any download, add a request for it.
     - If an image gives 404, its photo was replaced or is gone: load the pack again. The viewer and the preview read `images[0]`: they must handle an empty list.
     - Show the age of a pack, because a deleted photo or a new hazard changes only with a new download.
-    - Add the second WASM package to `angular.json`, with its license notice, and load it only for a downloaded area.
+    - Add the second WASM package to `angular.json`, with its license notice, and load it only for a downloaded area. Build it in `prebuild`, `prestart` and `pretest` too: they build only `beta-core` today.
     - Lists can now prefer a grade that was recorded in the chosen system. This changes `beta-core`, and then also the pages online.
 13. **B2 Map view** with offline vector tiles. The tiles of an area are a separate file next to its pack.
 14. **B4 Offline search and filters.** The search index lives in `beta-core`. The climber chooses the filter in their [own grade system](phase-1e-grade-system-and-units.md). The filter must compare rows of the table and not converted texts. "Has topo" needs the tables [`photo_link` and `commons_photo`](phase-1f-topo-viewer.md#the-tables): a photo that can't be shown does not count. Offline, the index can be made from a pack on the phone and stored as a file. A search over several downloads must not load all packs: Kentucky needs [15 MB of memory](../research/osm-openbeta-data-coverage.md#packs).

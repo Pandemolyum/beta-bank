@@ -12,13 +12,13 @@ Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on 
 
 ## Commands
 
-Run from `app/`. `build`, `start` and `test` rebuild the WASM packages first; `npx ng ...` does not.
+Run from `app/`. `build`, `start` and `test` rebuild the WASM package `beta-core` first, and not `beta-pack`, which the app does not load yet; `npx ng ...` rebuilds none.
 
 | Command | What it does |
 |---|---|
 | `npm run setup` | First-time setup: npm packages, test browser, WASM packages |
-| `npm run build` | WASM packages, then the production web app |
-| `npm start` | WASM packages, then the development server |
+| `npm run build` | WASM package `beta-core`, then the production web app |
+| `npm start` | WASM package `beta-core`, then the development server |
 | `npm run wasm` | WASM packages only: `beta-core`, and `beta-pack`, the reader of packs |
 | `npm run lint` | ESLint and Prettier for `app/` |
 | `npm run check:rust` | rustfmt, clippy (native and WASM) and native tests |
@@ -32,7 +32,7 @@ Run from `app/`. `build`, `start` and `test` rebuild the WASM packages first; `n
 | `npm run check:packs` | Compares every answer from packs with the running server; run it after importing a new region |
 | `npm run test:db` | Tests of `beta-ingest`, `beta-db` and `beta-server` that need the database; run `npm run db:start` first |
 | `npm test` | Angular unit tests |
-| `npm run test:wasm` | Calls the WASM packages from Node |
+| `npm run test:wasm` | Calls the WASM packages from Node; run `npm run wasm` first |
 | `npm run test:e2e` | Checks the last production build in Chromium; run `npm run build` first. `E2E_CHROMIUM=<program>` uses another Chromium. |
 | `npm run android:apk` | Debug APK from the last production build |
 | `npm run android:run -- --target <id>` | Runs the last production build on a device |

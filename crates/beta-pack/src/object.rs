@@ -64,6 +64,15 @@ impl Links {
         }
         true
     }
+
+    /// If at least one object is not gone. Objects that are gone don't count then.
+    pub fn is_current(&self, objects: &Objects) -> bool {
+        let osm = self.osm.iter().filter_map(|id| objects.osm.get(id));
+        let openbeta = self.openbeta.iter();
+        let mut openbeta = openbeta.filter_map(|id| objects.openbeta.get(id));
+        osm.map(|o| &o.missing_since).any(Option::is_none)
+            || openbeta.any(|o| o.missing_since.is_none())
+    }
 }
 
 /// `None` if the ID has no object that is a climb.
@@ -168,9 +177,7 @@ fn objects_of(
         .filter_map(|key| Some((key.0, openbeta.get(key)?)))
         .collect();
     let mut missing_since = BTreeMap::new();
-    let is_any_current = osm.iter().any(|o| o.missing_since.is_none())
-        || openbeta.iter().any(|(_, o)| o.missing_since.is_none());
-    if is_any_current {
+    if links.is_current(stored) {
         osm.retain(|o| o.missing_since.is_none());
         openbeta.retain(|(_, o)| o.missing_since.is_none());
     } else {

@@ -1,5 +1,5 @@
-// Builds crates/beta-core and crates/beta-pack into app/src/wasm/. The only place that calls
-// wasm-pack.
+// Builds crates/beta-core and crates/beta-pack into app/src/wasm/, or only the packages that are
+// named. The only place that calls wasm-pack.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -76,7 +76,12 @@ function buildPackage({ name, settings }, commit) {
   return `build-wasm: ${file} is ${(size / 1024).toFixed(1)} KB (commit ${commit})`;
 }
 
+const names = process.argv.slice(2);
+const unknown = names.find((name) => !PACKAGES.some((item) => item.name === name));
+if (unknown) fail(`there is no package "${unknown}"`);
+const packages = PACKAGES.filter(({ name }) => names.length === 0 || names.includes(name));
+
 checkWasmPack();
 const commit = currentCommit();
-const lines = PACKAGES.map((item) => buildPackage(item, commit));
+const lines = packages.map((item) => buildPackage(item, commit));
 console.log(lines.join('\n'));

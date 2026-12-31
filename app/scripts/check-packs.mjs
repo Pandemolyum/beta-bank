@@ -97,11 +97,11 @@ async function check(id, name, memory) {
       readerTime += performance.now() - start;
       if (expected.status !== 200) {
         differences.push(`${path}: the server gives HTTP ${expected.status}`);
-      } else if (found === undefined || withoutImages(found) !== withoutImages(expected.text)) {
-        differences.push(
-          difference(path, withoutImages(expected.text), found && withoutImages(found)),
-        );
+        continue;
       }
+      const wanted = withoutImages(expected.text);
+      const answered = found && withoutImages(found);
+      if (answered !== wanted) differences.push(difference(path, wanted, answered));
     }
   };
   await Promise.all(Array.from({ length: REQUESTS_AT_ONCE }, work));

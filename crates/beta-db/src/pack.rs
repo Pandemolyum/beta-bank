@@ -3,21 +3,18 @@
 //! The number of queries does not depend on the size of the area. The design is in
 //! `docs/designs/phase-2a-region-packs.md`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use beta_core::openbeta;
-use beta_core::osm;
-use beta_core::osm_join::{OsmElement, OsmId, What};
-use beta_core::source::Source;
-use beta_pack::format::{CopyRow, OpenBetaRow, OsmRow, Pack, PhotoRow};
-use beta_pack::object::{Links, OpenBetaId, Stored};
+use beta_core::osm_join::What;
+use beta_pack::format::{OpenBetaRow, OsmRow, Pack, PhotoRow};
+use beta_pack::object::Objects;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::Error;
 use crate::load::{load_current_lines, load_links, load_openbeta, load_osm, resolve, resolve_all};
 use crate::object::read_what;
-use crate::photo::{climbs_on, photos};
+use crate::photo::{climbs_on, current_copies, photos};
 
 /// About three times Red River Gorge.
 pub const MAX_CLIMBS: usize = 10_000;
@@ -29,10 +26,9 @@ pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Err
         return Ok(None);
     };
     let mut inside = load_inside(db, area).await?;
-    let is_climb = |what: &What| *what == What::Route;
     let climbs: Vec<Uuid> = inside
         .iter()
-        .filter(|(_, what)| is_climb(what))
+        .filter(|(_, what)| **what == What::Route)
         .map(|(id, _)| *id)
         .collect();
     if climbs.len() > MAX_CLIMBS {
@@ -49,10 +45,14 @@ pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Err
     let files: Vec<String> = photos.keys().cloned().collect();
     let climbs_on = climbs_on(db, &files).await?;
 
-    let mut around: BTreeMap<Uuid, What> = load_above(db, &inside).await?;
-    let in_tree: Vec<Uuid> = inside.keys().chain(around.keys()).copied().collect();
-    around.extend(climbs_on.values().flatten().map(|id| (*id, What::Route)));
-    around.retain(|id, _| !inside.contains_key(id));
+    let above = load_above(db, &inside).await?;
+    let in_tree: Vec<Uuid> = inside.keys().chain(&above).copied().collect();
+    let climbs = climbs_on.values().flatten().map(|id| (*id, What::Route));
+    let areas = above.iter().map(|id| (*id, What::Area));
+    let mut around: BTreeMap<Uuid, What> = areas
+        .chain(climbs)
+        .filter(|(id, _)| !inside.contains_key(id))
+        .collect();
 
     let ids: Vec<Uuid> = inside.keys().chain(around.keys()).copied().collect();
     let links = load_links(db, &ids).await?;
@@ -61,12 +61,12 @@ pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Err
     osm.extend(load_current_lines(db, osm.keys()).await?);
     let mut openbeta = load_openbeta(db, links.values().flat_map(|links| &links.openbeta)).await?;
     openbeta.retain(|_, stored| stored.missing_since.is_none());
+    let objects = Objects { osm, openbeta };
     // A climb that is gone from all sources is in no pack.
     let is_current = |id: &Uuid| {
-        links.get(id).is_some_and(|links| {
-            links.osm.iter().any(|id| osm.contains_key(id))
-                || links.openbeta.iter().any(|id| openbeta.contains_key(id))
-        })
+        links
+            .get(id)
+            .is_some_and(|links| links.is_current(&objects))
     };
     if !is_current(&area) {
         return Ok(None);
@@ -89,28 +89,23 @@ pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Err
     .bind(&in_tree)
     .fetch_all(&mut *db)
     .await?;
-    let mut copies = load_copies(db, &files).await?;
+    let mut copies = current_copies(db, &files).await?;
     for (file, loaded) in photos {
-        let photo = loaded.photo;
-        let climbs = climbs_on.get(&file).into_iter().flatten();
-        pack.photos.push(PhotoRow {
-            uploaded_at: photo.info.version.unwrap_or_default(),
-            synced_at: photo.info.synced_at,
-            width: photo.width,
-            height: photo.height,
-            metadata: photo.info.original,
-            climbs: climbs.filter(|id| is_current(id)).copied().collect(),
-            copy: copies.remove(&file),
-            file,
-        });
+        let climbs = climbs_on.get(&file).into_iter().flatten().copied();
+        let climbs = climbs.filter(is_current).collect();
+        let copy = copies.remove(&file);
+        pack.photos
+            .push(PhotoRow::new(file, loaded.photo, climbs, copy));
     }
-    pack.links = links
-        .iter()
-        .filter(|(id, _)| is_current(id))
-        .flat_map(|(id, links)| link_rows(*id, links))
+    for (id, links) in links.iter().filter(|(id, _)| is_current(id)) {
+        pack.add_links(*id, links);
+    }
+    let osm = objects.osm.into_iter();
+    pack.osm = osm.map(|(id, stored)| OsmRow::new(id, stored)).collect();
+    let openbeta = objects.openbeta.into_iter();
+    pack.openbeta = openbeta
+        .map(|(id, stored)| OpenBetaRow::new(id, stored))
         .collect();
-    pack.osm = osm.into_iter().map(osm_row).collect();
-    pack.openbeta = openbeta.into_iter().map(openbeta_row).collect();
     pack.sort();
     Ok(Some(pack))
 }
@@ -133,12 +128,9 @@ async fn load_inside(db: &mut PgConnection, area: Uuid) -> Result<BTreeMap<Uuid,
 }
 
 /// All areas above any of these IDs, because a crag can be in two areas.
-async fn load_above(
-    db: &mut PgConnection,
-    ids: &BTreeMap<Uuid, What>,
-) -> Result<BTreeMap<Uuid, What>, Error> {
+async fn load_above(db: &mut PgConnection, ids: &BTreeMap<Uuid, What>) -> Result<Vec<Uuid>, Error> {
     let ids: Vec<Uuid> = ids.keys().copied().collect();
-    let above: Vec<Uuid> = sqlx::query_scalar(
+    let above = sqlx::query_scalar(
         "WITH RECURSIVE above (id) AS (
              SELECT parent FROM tree_link WHERE child = ANY($1) AND parent IS NOT NULL
              UNION
@@ -150,7 +142,7 @@ async fn load_above(
     .bind(ids)
     .fetch_all(db)
     .await?;
-    Ok(above.into_iter().map(|id| (id, What::Area)).collect())
+    Ok(above)
 }
 
 /// Every ID that leads to one of these, with that one.
@@ -179,88 +171,4 @@ async fn load_old_ids(
     Ok(current
         .filter(|(_, current)| inside.contains_key(current))
         .collect())
-}
-
-/// By file. Only copies of the current versions.
-async fn load_copies(
-    db: &mut PgConnection,
-    files: &[String],
-) -> Result<BTreeMap<String, CopyRow>, Error> {
-    let rows: Vec<(String, String, i32, i32, i32)> = sqlx::query_as(
-        "SELECT file, c.name, c.width, c.height, c.bytes
-         FROM photo_copy c JOIN commons_photo USING (file, uploaded_at) WHERE file = ANY($1)",
-    )
-    .bind(files)
-    .fetch_all(db)
-    .await?;
-    let number = |value: i32| {
-        u32::try_from(value).map_err(|_| Error::Data(format!("a copy has the size {value}")))
-    };
-    let rows = rows.into_iter().map(|(file, name, width, height, bytes)| {
-        let copy = CopyRow {
-            name,
-            width: number(width)?,
-            height: number(height)?,
-            bytes: number(bytes)?,
-        };
-        Ok((file, copy))
-    });
-    rows.collect()
-}
-
-/// If a copy may be sent: at least one photo has it as its current version, is not gone, has a
-/// complete credit, and a climb has a line on it. Without a line, the import no longer asks
-/// Commons about the photo, so we would not learn that it was deleted.
-pub async fn is_copy_shown(db: &mut PgConnection, name: &str) -> Result<bool, Error> {
-    let files: Vec<String> = sqlx::query_scalar(
-        "SELECT file FROM photo_copy c JOIN commons_photo USING (file, uploaded_at)
-         WHERE c.name = $1 AND EXISTS (SELECT FROM photo_link l WHERE l.file = c.file)",
-    )
-    .bind(name)
-    .fetch_all(&mut *db)
-    .await?;
-    Ok(!photos(db, &files).await?.is_empty())
-}
-
-fn link_rows(id: Uuid, links: &Links) -> impl Iterator<Item = (String, Uuid, bool)> {
-    let osm = links.osm.iter().map(|(kind, id)| Source::Osm(*kind, *id));
-    let openbeta = links.openbeta.iter();
-    let openbeta = openbeta.map(|(kind, uuid)| Source::OpenBeta(*kind, uuid.clone()));
-    let sources: BTreeSet<Source> = osm.chain(openbeta).collect();
-    let sources = sources.into_iter();
-    sources.map(move |source| (source.to_string(), id, links.main.as_ref() == Some(&source)))
-}
-
-fn osm_row(((kind, id), stored): (OsmId, Stored<OsmElement>)) -> OsmRow {
-    let object = stored.object;
-    let members = object.members.into_iter();
-    OsmRow {
-        kind: kind.into(),
-        id,
-        version: object.version,
-        edited_at: stored.edited_at.unwrap_or_default(),
-        latitude: object.latitude,
-        longitude: object.longitude,
-        tags: object.tags,
-        nodes: object.nodes,
-        members: members.map(|(kind, id)| (kind.into(), id)).collect(),
-        license: osm::LICENSE.to_string(),
-        synced_at: stored.synced_at,
-    }
-}
-
-fn openbeta_row(
-    ((kind, uuid), stored): (OpenBetaId, Stored<openbeta::OpenBetaObject>),
-) -> OpenBetaRow {
-    let object = stored.object;
-    OpenBetaRow {
-        kind: kind.into(),
-        uuid,
-        parent: object.parent,
-        latitude: object.latitude,
-        longitude: object.longitude,
-        fields: object.fields,
-        license: openbeta::LICENSE.to_string(),
-        synced_at: stored.synced_at,
-    }
 }

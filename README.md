@@ -33,11 +33,11 @@ Run these from `app/`.
 | Command | What it does |
 |---|---|
 | `npm run setup` | Installs npm packages and the Chromium test browser, and builds the WASM packages |
-| `npm start` | Builds the WASM packages, then starts the development server on `http://localhost:4200` |
-| `npm run build` | Builds the WASM packages, then the production web app |
-| `npm run wasm` | Builds only the two WASM packages: `beta-core`, and `beta-pack`, which reads packs and which the app does not load yet |
-| `npm test` | Builds the WASM packages, then runs the Angular unit tests once |
-| `npm run test:wasm` | Calls the WASM packages from Node |
+| `npm start` | Builds the WASM package `beta-core`, then starts the development server on `http://localhost:4200` |
+| `npm run build` | Builds the WASM package `beta-core`, then the production web app |
+| `npm run wasm` | Builds only the two WASM packages: `beta-core`, and `beta-pack`, which reads packs and which the app does not load yet. `-- <name>` builds one of them. |
+| `npm test` | Builds the WASM package `beta-core`, then runs the Angular unit tests once |
+| `npm run test:wasm` | Calls the WASM packages from Node. Run `npm run wasm` first after a change of the Rust code. |
 | `npm run test:e2e` | Checks the last production build in Chromium |
 | `npm run lint` | Checks code and formatting in `app/` |
 | `npm run check:rust` | Checks Rust formatting, runs clippy for both targets, and runs the native tests |

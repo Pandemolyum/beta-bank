@@ -3,25 +3,21 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE, VARY};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponse, Response};
-use beta_db::pack;
+use beta_db::{pack, photo};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use sqlx::PgPool;
 
 use crate::error::Error;
-use crate::{Part, begin, read_id};
+use crate::{Part, begin, read_id, read_text};
 
 const GZIP: &str = "gzip";
 /// Of 9. A higher one needs much more time for a few percent.
 const LEVEL: u32 = 6;
-
-/// The folder with the copies of the photos.
-#[derive(Clone)]
-pub struct PhotoFolder(pub PathBuf);
 
 /// The source data of an area and of everything in it.
 pub async fn pack(
@@ -34,13 +30,12 @@ pub async fn pack(
     let pack = pack::load(&mut tx, id).await?;
     tx.commit().await?;
     let pack = pack.ok_or(Error::NotFound)?;
-    let internal = |error: String| Error::Internal(beta_db::Error::Data(error));
     let text = pack
         .to_json()
-        .map_err(|error| internal(error.to_string()))?;
+        .map_err(|error| Error::Internal(error.to_string()))?;
     let is_compressed = accepts_gzip(&headers);
     let body = if is_compressed {
-        compress(text.as_bytes()).map_err(|error| internal(error.to_string()))?
+        compress(text.as_bytes()).map_err(|error| Error::Internal(error.to_string()))?
     } else {
         text.into_bytes()
     };
@@ -79,31 +74,25 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
     })
 }
 
-/// One copy of a photo.
+/// One copy of a photo. `folder` has all of them.
 pub async fn image(
     State(pool): State<PgPool>,
-    State(PhotoFolder(folder)): State<PhotoFolder>,
+    State(folder): State<PathBuf>,
     name: Part,
 ) -> Result<Response, Error> {
-    let Path(name) = name.map_err(|_| Error::NotFound)?;
-    // PostgreSQL can't read such a text.
-    if name.contains('\0') {
-        return Err(Error::NotFound);
-    }
+    let name = read_text(name)?;
     let mut tx = begin(&pool).await?;
-    let is_shown = pack::is_copy_shown(&mut tx, &name).await?;
+    let is_shown = photo::is_copy_shown(&mut tx, &name).await?;
     tx.commit().await?;
     // Any other name never reaches the file system.
     if !is_shown {
         return Err(Error::NotFound);
     }
-    // The endings that the import writes.
-    let content_type = match name.rsplit_once('.') {
-        Some((_, "jpg")) => "image/jpeg",
-        Some((_, "png")) => "image/png",
-        Some((_, "webp")) => "image/webp",
-        _ => return Err(Error::MissingFile(format!("{name}: unknown type"))),
-    };
+    let ending = name.rsplit_once('.').map(|(_, ending)| ending);
+    let mut types = photo::IMAGE_TYPES.iter();
+    let (content_type, _) = types
+        .find(|(_, other)| Some(*other) == ending)
+        .ok_or_else(|| Error::MissingFile(format!("{name}: unknown type")))?;
     let file = folder.join(&name);
     let bytes = tokio::fs::read(&file)
         .await

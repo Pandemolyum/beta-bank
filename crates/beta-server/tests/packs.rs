@@ -10,7 +10,6 @@ use std::path::Path;
 
 use axum::http::{Method, StatusCode};
 use beta_core::source::OsmKind::{Node, Relation, Way};
-use beta_ingest::commons_store;
 use beta_ingest::overpass;
 use beta_ingest::region::REGIONS;
 use beta_pack::format::{Pack, WhatText};
@@ -18,12 +17,13 @@ use beta_pack::reader::Reader;
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 use shared::common::{
-    OPENBETA_FILE, add, add_member, climb, crag, imported, imported_in, openbeta_area, openbeta_at,
-    openbeta_imported, openbeta_imported_in, region_path, second_openbeta,
+    LANA_CLIMBS, OPENBETA_FILE, add, add_member, climb, crag, folder, import_lana_photos, imported,
+    imported_in, openbeta_area, openbeta_at, openbeta_imported, openbeta_imported_in, region_path,
+    replace_photo, second_openbeta,
 };
 use shared::{
-    LANA, MADE_UP_WALL, Reply, both, copied, example, folder, id_of, import_lana_photos, lana,
-    name, osm, request, request_with, server_pool, tag,
+    MADE_UP_WALL, Reply, both, copied, example, id_of, import_example, lana, name, osm, region_id,
+    request, request_with, server_pool, tag,
 };
 use sqlx::PgPool;
 
@@ -170,21 +170,11 @@ async fn same_for_each_area(server: &PgPool, area: &str) -> Pack {
 
 // ---------- Data ----------
 
-async fn region_id(pool: &PgPool, region: usize) -> String {
-    let path = REGIONS[region].openbeta_path;
-    id_of(pool, &openbeta_area(path.last().unwrap())).await
-}
-
 /// The made-up region of `fixtures/api/`, with copies of its photos.
 async fn made_up(pool: &PgPool, folder: &Path) -> PgPool {
-    let (osm, openbeta, photos) = example();
-    imported(pool, &osm).await;
-    openbeta_imported(pool, &openbeta_at(1, &openbeta)).await;
-    commons_store::import(pool, &REGIONS[0], &photos)
-        .await
-        .unwrap();
+    let server = import_example(pool, &example()).await;
     copied(pool, &REGIONS[0], folder).await;
-    server_pool(pool)
+    server
 }
 
 /// The real climbs and photos of Falls of Lana. OpenBeta is made up, because without it there
@@ -246,19 +236,19 @@ async fn both_regions_from_the_top(pool: PgPool) {
 #[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
 #[ignore = "needs a database"]
 async fn a_crag_in_two_areas(pool: PgPool) {
-    let mut answer = osm(1);
+    let mut climbs = osm(1);
     for (id, title) in [(301, "North"), (302, "South")] {
-        add(&mut answer, (Relation, id), "area", &[]);
-        name(&mut answer, (Relation, id), title);
-        add_member(&mut answer, (Relation, id), (Relation, 201));
+        add(&mut climbs, (Relation, id), "area", &[]);
+        name(&mut climbs, (Relation, id), title);
+        add_member(&mut climbs, (Relation, id), (Relation, 201));
     }
     tag(
-        &mut answer,
+        &mut climbs,
         (Relation, 302),
         "climbing:hazard:loose_rock",
         "yes",
     );
-    imported(&pool, &answer).await;
+    imported(&pool, &climbs).await;
     openbeta_imported(&pool, &openbeta_at(1, OPENBETA_FILE)).await;
     let server = server_pool(&pool);
     let [north, south] = [301, 302].map(|id| format!("osm/relation/{id}"));
@@ -268,15 +258,12 @@ async fn a_crag_in_two_areas(pool: PgPool) {
     // The other area is only around, with its hazard.
     let around = |id: &str| pack.around.iter().any(|(other, _)| other.to_string() == id);
     assert!(around(&south) && !around(&north));
-    for (source, is_climb) in [(FAR_WALL, false), ("osm/node/200", true)] {
-        let id = id_of(&pool, source).await;
-        let text = if is_climb {
-            reader.route(&id)
-        } else {
-            reader.area(&id)
-        };
+    for (source, what, item) in [
+        (FAR_WALL, WhatText::Area, "area"),
+        ("osm/node/200", WhatText::Route, "route"),
+    ] {
+        let text = answer(&reader, what, id_of(&pool, source).await);
         let answer: Value = serde_json::from_str(&text.unwrap()).unwrap();
-        let item = if is_climb { "route" } else { "area" };
         let paths = answer[item]["paths"].as_array().unwrap();
         assert_eq!(paths.len(), 2);
         // USA, Kentucky and the region are above both.
@@ -295,20 +282,15 @@ async fn a_crag_in_two_areas(pool: PgPool) {
 #[ignore = "needs a database"]
 async fn a_photo_with_a_climb_from_another_area(pool: PgPool) {
     let copies = folder("a_photo_with_a_climb_from_another_area");
-    let (mut answer, openbeta, photos) = example();
+    let mut data = example();
     for (key, value) in [
         ("wikimedia_commons", "File:Made-up Wall.jpg"),
         ("wikimedia_commons:path", "0.9,0.9|0.9,0.1"),
     ] {
-        tag(&mut answer, (Node, 200), key, value);
+        tag(&mut data.0, (Node, 200), key, value);
     }
-    imported(&pool, &answer).await;
-    openbeta_imported(&pool, &openbeta_at(1, &openbeta)).await;
-    commons_store::import(&pool, &REGIONS[0], &photos)
-        .await
-        .unwrap();
+    let server = import_example(&pool, &data).await;
     copied(&pool, &REGIONS[0], &copies).await;
-    let server = server_pool(&pool);
     let (pack, reader) = same(&server, &id_of(&pool, FAR_WALL).await).await;
     assert_eq!(counts(&pack), (1, 1, 1));
     let photo: Value = serde_json::from_str(&reader.photo("Made-up Wall.jpg").unwrap()).unwrap();
@@ -369,11 +351,7 @@ async fn photos_without_a_current_copy(pool: PgPool) {
     copied(&pool, &REGIONS[1], &folder("photos_without_a_current_copy")).await;
     import_lana_photos(&pool, |answer| {
         answer.fetched_at += 60;
-        for photo in &mut answer.photos {
-            if photo.file.starts_with("North") {
-                photo.photo.timestamp = "2026-12-28T00:00:00Z".to_string();
-            }
-        }
+        replace_photo(answer, "North Overhangs base.jpg");
     })
     .await;
     let (pack, _) = same(&server, &region).await;
@@ -524,13 +502,12 @@ async fn two_packs_of_the_same_data(pool: PgPool) {
     assert!(first.starts_with(r#"{"format":1,"license":{"name":"ODbL-1.0","#));
     assert!(first.contains("© OpenStreetMap contributors") && first.contains(r#""OpenBeta""#));
     // The rows are in another place in the table.
-    for table in ["osm_object", "tree_link", "source_link", "photo_link"] {
-        let query = match table {
-            "osm_object" => "UPDATE osm_object SET version = version WHERE osm_id % 2 = 0",
-            "tree_link" => "UPDATE tree_link SET is_placed = is_placed WHERE wall_order IS NULL",
-            "source_link" => "UPDATE source_link SET is_main = is_main WHERE is_main",
-            _ => "UPDATE photo_link SET file = file WHERE file LIKE 'L%'",
-        };
+    for query in [
+        "UPDATE osm_object SET version = version WHERE osm_id % 2 = 0",
+        "UPDATE tree_link SET is_placed = is_placed WHERE wall_order IS NULL",
+        "UPDATE source_link SET is_main = is_main WHERE is_main",
+        "UPDATE photo_link SET file = file WHERE file LIKE 'L%'",
+    ] {
         execute(&pool, query, &[]).await;
     }
     assert_eq!(get(&server, &address).await.text, first);
@@ -671,7 +648,7 @@ async fn images_are_sent_while_their_photo_can_be_shown(pool: PgPool) {
         .iter()
         .find(|(file, _)| file.starts_with("Red Squirrel"))
         .unwrap();
-    let mut answer = overpass::read(LANA).unwrap();
+    let mut answer = overpass::read(LANA_CLIMBS).unwrap();
     for element in answer.elements.values_mut() {
         let is_squirrel = element
             .tags
@@ -685,7 +662,7 @@ async fn images_are_sent_while_their_photo_can_be_shown(pool: PgPool) {
     }
     imported_in(&pool, &REGIONS[1], &answer).await;
     assert_eq!(image(squirrel).await.status, StatusCode::NOT_FOUND);
-    imported_in(&pool, &REGIONS[1], &overpass::read(LANA).unwrap()).await;
+    imported_in(&pool, &REGIONS[1], &overpass::read(LANA_CLIMBS).unwrap()).await;
     assert_eq!(image(squirrel).await.status, StatusCode::OK);
 
     // One photo is gone, one has lost its author, and one was replaced.
@@ -698,10 +675,9 @@ async fn images_are_sent_while_their_photo_can_be_shown(pool: PgPool) {
         for photo in &mut answer.photos {
             if photo.file.starts_with("Otter") {
                 photo.photo.metadata.remove("Artist").unwrap();
-            } else if photo.file.starts_with("North") {
-                photo.photo.timestamp = "2026-12-28T00:00:00Z".to_string();
             }
         }
+        replace_photo(answer, "North Overhangs base.jpg");
     })
     .await;
     for (file, name) in &names {
@@ -715,12 +691,8 @@ async fn images_are_sent_while_their_photo_can_be_shown(pool: PgPool) {
     }
 
     // The row is there, but not its file.
-    let (_, name) = names
-        .iter()
-        .find(|(file, _)| file.starts_with("Red"))
-        .unwrap();
-    fs::remove_file(copies.join(name)).unwrap();
-    let reply = image(name).await;
+    fs::remove_file(copies.join(squirrel)).unwrap();
+    let reply = image(squirrel).await;
     assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(reply.text, r#"{"error":"internal error"}"#);
 }

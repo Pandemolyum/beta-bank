@@ -20,8 +20,9 @@ use beta_core::area::Area;
 use beta_core::osm_join::What;
 use beta_db::load::{self, Loaded, resolve};
 use beta_db::photo::{climbs_on, photos};
-use beta_db::tree::{Child, above, children, climb_counts, start};
+use beta_db::tree::{above, children, climb_counts, start};
 use beta_pack::answer::{self, AreaParts, Photos, areas_with_first_climbs, files, sorted_routes};
+use beta_pack::tree::child_ids;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -30,7 +31,6 @@ mod error;
 mod packs;
 
 use error::Error;
-use packs::PhotoFolder;
 
 const MAX_CONNECTIONS: u32 = 5;
 /// How long a request waits for a connection.
@@ -56,10 +56,7 @@ pub async fn check(pool: &PgPool) -> Result<bool, beta_db::Error> {
     let has_tree = sqlx::query_scalar("SELECT EXISTS (SELECT FROM tree_link)");
     let has_tree = has_tree.fetch_one(pool).await?;
     // The newest tables. A database that has them also has all others.
-    sqlx::query("SELECT FROM photo_link CROSS JOIN commons_photo LIMIT 0")
-        .execute(pool)
-        .await?;
-    sqlx::query("SELECT FROM photo_copy LIMIT 0")
+    sqlx::query("SELECT FROM photo_link CROSS JOIN commons_photo CROSS JOIN photo_copy LIMIT 0")
         .execute(pool)
         .await?;
     Ok(has_tree)
@@ -69,7 +66,7 @@ pub async fn check(pool: &PgPool) -> Result<bool, beta_db::Error> {
 #[derive(Clone)]
 struct AppState {
     pool: PgPool,
-    photos: PhotoFolder,
+    photos: PathBuf,
 }
 
 impl FromRef<AppState> for PgPool {
@@ -78,18 +75,15 @@ impl FromRef<AppState> for PgPool {
     }
 }
 
-impl FromRef<AppState> for PhotoFolder {
-    fn from_ref(state: &AppState) -> PhotoFolder {
+impl FromRef<AppState> for PathBuf {
+    fn from_ref(state: &AppState) -> PathBuf {
         state.photos.clone()
     }
 }
 
 /// `photos` is the folder with the copies.
 pub fn router(pool: PgPool, photos: PathBuf) -> Router {
-    let state = AppState {
-        pool,
-        photos: PhotoFolder(photos),
-    };
+    let state = AppState { pool, photos };
     Router::new()
         .route("/v1/areas", get(top_areas))
         .route("/v1/areas/{id}", get(area))
@@ -186,11 +180,7 @@ async fn route(State(pool): State<PgPool>, id: Part) -> Result<Response, Error> 
 
 /// A photo that no climb has a line on is unknown.
 async fn photo(State(pool): State<PgPool>, file: Part) -> Result<Response, Error> {
-    let Path(file) = file.map_err(|_| Error::NotFound)?;
-    // PostgreSQL can't read such a text.
-    if file.contains('\0') {
-        return Err(Error::NotFound);
-    }
+    let file = read_text(file)?;
     let mut tx = begin(&pool).await?;
     let photos = load_photos(&mut tx, vec![file]).await?;
     tx.commit().await?;
@@ -214,15 +204,19 @@ async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres>, Error> {
     Ok(pool.begin_with(begin).await?)
 }
 
+/// PostgreSQL can't read a text with the character U+0000, so there is nothing with it.
+fn read_text(part: Part) -> Result<String, Error> {
+    let Path(text) = part.map_err(|_| Error::NotFound)?;
+    if text.contains('\0') {
+        return Err(Error::NotFound);
+    }
+    Ok(text)
+}
+
 /// Any text that is not a UUID is an ID that does not exist.
 fn read_id(id: Part) -> Result<Uuid, Error> {
     let Path(id) = id.map_err(|_| Error::NotFound)?;
     Uuid::parse_str(&id).map_err(|_| Error::NotFound)
-}
-
-fn child_ids(children: &[Child], what: What) -> impl Iterator<Item = Uuid> {
-    let children = children.iter().filter(move |child| child.what == what);
-    children.map(|child| child.id)
 }
 
 async fn load_areas(

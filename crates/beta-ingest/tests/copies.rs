@@ -7,34 +7,23 @@ mod common;
 
 use std::cell::RefCell;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
-use beta_ingest::commons::{CommonsAnswer, read};
+use beta_ingest::commons::CommonsAnswer;
 use beta_ingest::copies::{Saved, SavedCopy, Wanted, save, save_all, store, wanted};
 use beta_ingest::http::FetchedImage;
 use beta_ingest::region::{REGIONS, Region};
-use beta_ingest::{Error, commons_store, overpass};
-use common::{count, imported_in};
+use beta_ingest::{Error, overpass};
+use common::{LANA_CLIMBS, count, folder, import_lana_photos, imported_in, replace_photo};
 use sqlx::PgPool;
 
-const OSM: &str = include_str!("../../../fixtures/osm/falls-of-lana.json");
-const COMMONS: &str = include_str!("../../../fixtures/commons/falls-of-lana.json");
 const LANA: &Region = &REGIONS[1];
 
 const BASE: &str = "North Overhangs base.jpg";
 const BOX: &str = "The Box at Lana.jpg";
 
 // ---------- Helpers ----------
-
-/// An empty folder that does not exist yet.
-fn folder(test: &str) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
-    if folder.exists() {
-        fs::remove_dir_all(&folder).unwrap();
-    }
-    folder
-}
 
 /// The names of the files, sorted.
 fn names(folder: &Path) -> Vec<String> {
@@ -55,21 +44,16 @@ fn jpeg(bytes: &[u8]) -> Result<FetchedImage, Error> {
 
 /// The climbs, and then the photos `minutes` later than in the file, after `edit`.
 async fn photos_imported(pool: &PgPool, minutes: u64, edit: impl Fn(&mut CommonsAnswer)) {
-    let mut answer = read(COMMONS).unwrap();
-    answer.fetched_at += minutes * 60;
-    edit(&mut answer);
-    commons_store::import(pool, LANA, &answer).await.unwrap();
+    import_lana_photos(pool, |answer| {
+        answer.fetched_at += minutes * 60;
+        edit(answer);
+    })
+    .await;
 }
 
 async fn lana(pool: &PgPool) {
-    imported_in(pool, LANA, &overpass::read(OSM).unwrap()).await;
+    imported_in(pool, LANA, &overpass::read(LANA_CLIMBS).unwrap()).await;
     photos_imported(pool, 0, |_| {}).await;
-}
-
-fn replace(answer: &mut CommonsAnswer, file: &str) {
-    let mut photos = answer.photos.iter_mut();
-    let photo = photos.find(|photo| photo.file == file).unwrap();
-    photo.photo.timestamp = "2026-12-28T00:00:00Z".to_string();
 }
 
 /// Loads what is missing, as the command does. The content of an image is its address.
@@ -153,7 +137,7 @@ async fn a_new_version_gets_a_new_copy(pool: PgPool) {
     copy(&pool, &folder).await;
     let before = rows(&pool).await;
 
-    photos_imported(&pool, 1, |answer| replace(answer, BASE)).await;
+    photos_imported(&pool, 1, |answer| replace_photo(answer, BASE)).await;
     let failing = |_: &str| -> Result<FetchedImage, Error> { Err("no network\u{1b}".into()) };
     let (saved, asked) = copy_with(&pool, &folder, failing).await;
     assert_eq!(asked, [BASE]);
@@ -175,7 +159,7 @@ async fn a_new_version_gets_a_new_copy(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs a database"]
 async fn photos_that_cannot_be_shown_get_no_copy(pool: PgPool) {
-    imported_in(&pool, LANA, &overpass::read(OSM).unwrap()).await;
+    imported_in(&pool, LANA, &overpass::read(LANA_CLIMBS).unwrap()).await;
     photos_imported(&pool, 0, |answer| {
         for photo in &mut answer.photos {
             if photo.file == BASE {
@@ -202,7 +186,7 @@ async fn photos_that_cannot_be_shown_get_no_copy(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs a database"]
 async fn a_saved_answer_loads_no_image(pool: PgPool) {
-    imported_in(&pool, LANA, &overpass::read(OSM).unwrap()).await;
+    imported_in(&pool, LANA, &overpass::read(LANA_CLIMBS).unwrap()).await;
     let folder = folder("a_saved_answer_loads_no_image");
     let name: String = sqlx::query_scalar("SELECT current_database()::text")
         .fetch_one(&pool)

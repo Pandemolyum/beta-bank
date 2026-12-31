@@ -17,6 +17,12 @@ pub struct Child {
     pub is_placed: bool,
 }
 
+/// Those of one kind.
+pub fn child_ids(children: &[Child], what: What) -> impl Iterator<Item = Uuid> {
+    let children = children.iter().filter(move |child| child.what == what);
+    children.map(|child| child.id)
+}
+
 /// An area in a path. `is_placed` is that of its link to the area before it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {

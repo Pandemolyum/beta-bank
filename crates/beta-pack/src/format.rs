@@ -4,12 +4,17 @@
 
 use std::collections::BTreeMap;
 
-use beta_core::osm_join::What;
-use beta_core::source::{OpenBetaKind, OsmKind};
+use beta_core::openbeta::{self, OpenBetaObject};
+use beta_core::osm;
+use beta_core::osm_join::{OsmElement, OsmId, What};
+use beta_core::photo::{self, CommonsFile, Photo};
+use beta_core::source::{OpenBetaKind, OsmKind, Source};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License};
+use crate::object::{Links, OpenBetaId, Stored};
+use crate::photo::{Image, LoadedPhoto};
 
 /// Goes up if an older reader would show something wrong or leave out a warning.
 pub const FORMAT: u64 = 1;
@@ -169,8 +174,136 @@ impl Pack {
         }
     }
 
+    /// Adds the links of an ID.
+    pub fn add_links(&mut self, id: Uuid, links: &Links) {
+        let osm = links.osm.iter().map(|(kind, id)| Source::Osm(*kind, *id));
+        let openbeta = links.openbeta.iter();
+        let openbeta = openbeta.map(|(kind, uuid)| Source::OpenBeta(*kind, uuid.clone()));
+        let is_main = |source: &Source| links.main.as_ref() == Some(source);
+        let sources = osm.chain(openbeta);
+        self.links
+            .extend(sources.map(|source| (source.to_string(), id, is_main(&source))));
+    }
+
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string(self)
+    }
+}
+
+impl OsmRow {
+    /// The object must not be gone.
+    pub fn new((kind, id): OsmId, stored: Stored<OsmElement>) -> OsmRow {
+        let object = stored.object;
+        let members = object.members.into_iter();
+        OsmRow {
+            kind: kind.into(),
+            id,
+            version: object.version,
+            edited_at: stored.edited_at.unwrap_or_default(),
+            latitude: object.latitude,
+            longitude: object.longitude,
+            tags: object.tags,
+            nodes: object.nodes,
+            members: members.map(|(kind, id)| (kind.into(), id)).collect(),
+            license: osm::LICENSE.to_string(),
+            synced_at: stored.synced_at,
+        }
+    }
+
+    /// `None` for an unknown kind.
+    pub fn read(self) -> Option<(OsmId, Stored<OsmElement>)> {
+        let kind = self.kind.read()?;
+        let members = self.members.into_iter();
+        let object = OsmElement {
+            kind,
+            id: self.id,
+            version: self.version,
+            latitude: self.latitude,
+            longitude: self.longitude,
+            tags: self.tags,
+            nodes: self.nodes,
+            members: members
+                .filter_map(|(kind, id)| Some((kind.read()?, id)))
+                .collect(),
+        };
+        let stored = Stored {
+            object,
+            synced_at: self.synced_at,
+            missing_since: None,
+            edited_at: Some(self.edited_at),
+        };
+        Some(((kind, self.id), stored))
+    }
+}
+
+impl OpenBetaRow {
+    /// The object must not be gone.
+    pub fn new((kind, uuid): OpenBetaId, stored: Stored<OpenBetaObject>) -> OpenBetaRow {
+        let object = stored.object;
+        OpenBetaRow {
+            kind: kind.into(),
+            uuid,
+            parent: object.parent,
+            latitude: object.latitude,
+            longitude: object.longitude,
+            fields: object.fields,
+            license: openbeta::LICENSE.to_string(),
+            synced_at: stored.synced_at,
+        }
+    }
+
+    /// `None` for an unknown kind.
+    pub fn read(self) -> Option<(OpenBetaId, Stored<OpenBetaObject>)> {
+        let key = (self.kind.read()?, self.uuid.clone());
+        let stored = Stored {
+            object: OpenBetaObject {
+                uuid: self.uuid,
+                parent: self.parent,
+                latitude: self.latitude,
+                longitude: self.longitude,
+                fields: self.fields,
+            },
+            synced_at: self.synced_at,
+            missing_since: None,
+            edited_at: None,
+        };
+        Some((key, stored))
+    }
+}
+
+impl PhotoRow {
+    pub fn new(file: String, photo: Photo, climbs: Vec<Uuid>, copy: Option<CopyRow>) -> PhotoRow {
+        PhotoRow {
+            file,
+            uploaded_at: photo.info.version.unwrap_or_default(),
+            synced_at: photo.info.synced_at,
+            width: photo.width,
+            height: photo.height,
+            metadata: photo.info.original,
+            climbs,
+            copy,
+        }
+    }
+
+    /// The only image is the copy, with `images` before its name. `None` without a complete
+    /// credit.
+    pub fn read(&self, images: &str) -> Option<LoadedPhoto> {
+        let stored = CommonsFile {
+            title: format!("File:{}", self.file),
+            timestamp: self.uploaded_at.clone(),
+            width: self.width,
+            height: self.height,
+            metadata: self.metadata.clone(),
+        };
+        let copy = self.copy.iter().map(|copy| Image {
+            width: copy.width,
+            height: copy.height,
+            url: format!("{images}{}", copy.name),
+        });
+        Some(LoadedPhoto {
+            photo: photo::read(&stored, &self.synced_at).ok()?,
+            images: copy.collect(),
+        })
     }
 }
 
@@ -230,5 +363,64 @@ impl OpenBetaKindText {
             OpenBetaKindText::Climb => Some(OpenBetaKind::Climb),
             OpenBetaKindText::Unknown => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TIME: &str = "2026-01-01T00:00:00Z";
+
+    /// Without this, a field could be lost between the server and the reader.
+    #[test]
+    fn objects_are_the_same_after_writing_and_reading() {
+        let element = OsmElement {
+            kind: OsmKind::Relation,
+            id: 1,
+            version: 2,
+            latitude: 43.123_456_789_012_3,
+            longitude: -73.06,
+            tags: BTreeMap::from([("name".to_string(), "A \"B\"".to_string())]),
+            nodes: vec![3, 2],
+            members: vec![(OsmKind::Way, 5), (OsmKind::Node, 4)],
+        };
+        let stored = Stored {
+            object: element.clone(),
+            synced_at: TIME.to_string(),
+            missing_since: None,
+            edited_at: Some("2025-01-01T00:00:00Z".to_string()),
+        };
+        let row = OsmRow::new(element.id(), stored);
+        assert_eq!(row.license, "ODbL-1.0");
+        let row: OsmRow = through_json(&row);
+        let (id, read) = row.read().unwrap();
+        assert_eq!((id, read.object), (element.id(), element));
+        assert_eq!(read.synced_at, TIME);
+        assert_eq!(read.edited_at.as_deref(), Some("2025-01-01T00:00:00Z"));
+
+        let object = OpenBetaObject {
+            uuid: "a".to_string(),
+            parent: Some("b".to_string()),
+            latitude: Some(0.1),
+            longitude: None,
+            fields: BTreeMap::from([("name".to_string(), "é".to_string())]),
+        };
+        let stored = Stored {
+            object: object.clone(),
+            synced_at: TIME.to_string(),
+            missing_since: None,
+            edited_at: None,
+        };
+        let row = OpenBetaRow::new((OpenBetaKind::Climb, "a".to_string()), stored);
+        assert_eq!(row.license, "CC0-1.0");
+        let row: OpenBetaRow = through_json(&row);
+        let (key, read) = row.read().unwrap();
+        assert_eq!(key, (OpenBetaKind::Climb, "a".to_string()));
+        assert_eq!((read.object, read.synced_at.as_str()), (object, TIME));
+    }
+
+    fn through_json<T: Serialize + for<'a> Deserialize<'a>>(value: &T) -> T {
+        serde_json::from_str(&serde_json::to_string(value).unwrap()).unwrap()
     }
 }

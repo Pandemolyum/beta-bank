@@ -3,11 +3,10 @@
 //! A copy belongs to one version of a photo, and its file is named after its content. So a
 //! file never changes. The design is in `docs/designs/phase-2a-region-packs.md`.
 
-use std::fmt;
 use std::fs;
 use std::path::Path;
 
-use beta_db::photo::{Image, photos};
+use beta_db::photo::{IMAGE_TYPES, Image, current_copies, photos};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
@@ -46,36 +45,16 @@ pub struct Saved {
     pub failed: Vec<(String, String)>,
 }
 
-/// The file could not be written. That is no fault of the image, so it stops the import.
-#[derive(Debug)]
-struct NotWritten(String);
-
-impl fmt::Display for NotWritten {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for NotWritten {}
-
 /// Photos of the region without a current copy, or whose file is not in the folder with all
 /// its bytes. Leaves out photos that are gone or have no complete credit.
 pub async fn wanted(pool: &PgPool, region: &Region, folder: &Path) -> Result<Vec<Wanted>, Error> {
     let files = files(pool, region).await?;
-    let photos = photos(&mut *pool.acquire().await?, &files).await?;
-    let current: Vec<(String, String, i32)> = sqlx::query_as(
-        "SELECT c.file, c.name, c.bytes FROM photo_copy c JOIN commons_photo p USING (file, uploaded_at)
-         WHERE c.file = ANY($1)",
-    )
-    .bind(&files)
-    .fetch_all(pool)
-    .await?;
-    let has_copy = |file: &str| {
-        let mut current = current.iter();
-        current.any(|(other, name, bytes)| {
-            let is_complete = |bytes| has_length(&folder.join(name), bytes);
-            other == file && u64::try_from(*bytes).is_ok_and(is_complete)
-        })
+    let mut db = pool.acquire().await?;
+    let photos = photos(&mut db, &files).await?;
+    let copies = current_copies(&mut db, &files).await?;
+    let has_copy = |file: &String| {
+        let copy = copies.get(file);
+        copy.is_some_and(|copy| has_length(&folder.join(&copy.name), copy.bytes.into()))
     };
     let missing = photos.into_iter().filter(|(file, _)| !has_copy(file));
     Ok(missing
@@ -100,7 +79,8 @@ fn choose(images: &[Image]) -> Option<&Image> {
     images.max_by_key(|image| image.width)
 }
 
-/// Loads one image after the other. One that can't be loaded does not stop the others.
+/// Loads one image after the other. One that can't be loaded does not stop the others, but a
+/// file that can't be written does.
 pub fn save_all(
     wanted: &[Wanted],
     folder: &Path,
@@ -108,9 +88,11 @@ pub fn save_all(
 ) -> Result<Saved, Error> {
     let mut saved = Saved::default();
     for photo in wanted {
-        match save(photo, folder, &fetch) {
-            Ok(copy) => saved.copies.push(copy),
-            Err(error) if error.is::<NotWritten>() => return Err(error),
+        match load(photo, &fetch) {
+            Ok((copy, bytes)) => {
+                write(folder, &copy.name, &bytes)?;
+                saved.copies.push(copy);
+            }
             Err(error) => saved.failed.push((photo.file.clone(), error.to_string())),
         }
     }
@@ -124,16 +106,24 @@ pub fn save(
     folder: &Path,
     fetch: impl Fn(&str) -> Result<FetchedImage, Error>,
 ) -> Result<SavedCopy, Error> {
+    let (copy, bytes) = load(wanted, fetch)?;
+    write(folder, &copy.name, &bytes)?;
+    Ok(copy)
+}
+
+/// The image, and the row that it will have.
+fn load(
+    wanted: &Wanted,
+    fetch: impl Fn(&str) -> Result<FetchedImage, Error>,
+) -> Result<(SavedCopy, Vec<u8>), Error> {
     let FetchedImage {
         content_type,
         bytes,
     } = fetch(&wanted.image.url)?;
-    let ending = match content_type.as_str() {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/webp" => "webp",
-        other => return Err(format!("the type is \"{other}\", which is not a photo").into()),
-    };
+    let mut types = IMAGE_TYPES.iter();
+    let (_, ending) = types
+        .find(|(name, _)| *name == content_type)
+        .ok_or_else(|| format!("the type is \"{content_type}\", which is not a photo"))?;
     if bytes.is_empty() {
         return Err("the image is empty".into());
     }
@@ -141,32 +131,29 @@ pub fn save(
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    let name = format!("{digits}.{ending}");
-    write(folder, &name, &bytes).map_err(|error| {
-        let folder = folder.display();
-        NotWritten(format!("can't write {name} in {folder}: {error}"))
-    })?;
-    Ok(SavedCopy {
+    let copy = SavedCopy {
         file: wanted.file.clone(),
         uploaded_at: wanted.uploaded_at.clone(),
-        name,
+        name: format!("{digits}.{ending}"),
         width: wanted.image.width,
         height: wanted.image.height,
         bytes: u32::try_from(bytes.len())?,
-    })
+    };
+    Ok((copy, bytes))
 }
 
 /// The file appears under its name only once it is complete. One that exists with this length
 /// has the same content, because of its name. A cut-off one is replaced.
-fn write(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
-    fs::create_dir_all(folder)?;
+fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
     let file = folder.join(name);
     if has_length(&file, bytes.len() as u64) {
         return Ok(());
     }
     let part = folder.join(format!("{name}.part"));
-    fs::write(&part, bytes)?;
-    fs::rename(&part, &file)
+    let written = fs::create_dir_all(folder)
+        .and_then(|()| fs::write(&part, bytes))
+        .and_then(|()| fs::rename(&part, &file));
+    Ok(written.map_err(|error| format!("can't write {}: {error}", file.display()))?)
 }
 
 /// Writes all rows in one transaction, and replaces those of older versions. If a photo was

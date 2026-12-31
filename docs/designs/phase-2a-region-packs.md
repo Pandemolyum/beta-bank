@@ -600,7 +600,7 @@ class PackReader {
 CARGO_PROFILE_RELEASE_OPT_LEVEL=s  CARGO_PROFILE_RELEASE_LTO=true  CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 ```
 
-`z` is smaller, but [a quarter slower](#what-we-have-already-tried). The package contains `beta-core` with its exports and its start function, so `beta-pack` must not define a second start function. The app must import only `PackReader` from it. It also contains the grade tables, so their license notice is copied next to it. `angular.json` does not change yet: the package gets into the app in step 12, with its first use.
+`z` is smaller, but [a quarter slower](#what-we-have-already-tried). The package contains `beta-core` with its exports and its start function, so `beta-pack` must not define a second start function. The app must import only `PackReader` from it. It also contains the grade tables, so their license notice is copied next to it. `angular.json` does not change yet: the package gets into the app in step 12, with its first use. Until then, `npm start`, `npm test` and `npm run build` build only `beta-core`, and `npm run wasm` builds both.
 
 #### Comparing all data
 
@@ -730,7 +730,7 @@ File 45 adds these to the build plan:
 |---|---|
 | 12, downloads | `PackReader` can answer the requests of the pages, with the same JSON, but not `/v1/areas`: downloads need a page of their own. Decide what a link to something outside the pack shows, and what happens if two packs overlap. If an image gives 404, load the pack again. The viewer and the preview read `images[0]`: they must handle an empty list. Show the age of a pack, because a deleted photo or a new hazard changes only with a new download. |
 | 12 | The app asks before it loads the images, with the sum of their sizes from the pack. If the climber should see the size before any download, add a request for it. |
-| 12 | Add the second package to `angular.json`, with its license notice, and load it only for a downloaded area |
+| 12 | Add the second package to `angular.json`, with its license notice, and load it only for a downloaded area. Build it before `start`, `test` and `build` too. |
 | 12 | Lists can now prefer a grade that was recorded in the chosen system. This changes `beta-core`, and then also the pages online. |
 | 13, map | The tiles of an area are a separate file next to the pack |
 | 14, search | The index can be made from a pack on the phone, and stored as a file. A search over several downloads must not load all packs: Kentucky needs 15 MB of memory. |

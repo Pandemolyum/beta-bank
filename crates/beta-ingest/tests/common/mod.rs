@@ -4,9 +4,12 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use beta_core::osm_join::{OsmElement, OsmId};
 use beta_core::source::OsmKind::{Node, Way};
+use beta_ingest::commons::{self, CommonsAnswer};
+use beta_ingest::commons_store;
 use beta_ingest::openbeta::{self, OpenBetaAnswer};
 use beta_ingest::openbeta_store;
 use beta_ingest::overpass::{Answer, Details, read};
@@ -303,4 +306,35 @@ pub async fn tree(pool: &PgPool) -> Vec<TreeRow> {
     let mut rows = rows;
     rows.sort();
     rows
+}
+
+// ---------- Photos of Falls of Lana ----------
+
+/// Real answers from OSM and Commons.
+pub const LANA_CLIMBS: &str = include_str!("../../../../fixtures/osm/falls-of-lana.json");
+pub const LANA_PHOTOS: &str = include_str!("../../../../fixtures/commons/falls-of-lana.json");
+
+/// Imports the photos after `edit`. The climbs must be there.
+pub async fn import_lana_photos(pool: &PgPool, edit: impl Fn(&mut CommonsAnswer)) {
+    let mut answer = commons::read(LANA_PHOTOS).unwrap();
+    edit(&mut answer);
+    commons_store::import(pool, &REGIONS[1], &answer)
+        .await
+        .unwrap();
+}
+
+/// As if somebody uploaded a new version after the saved answer.
+pub fn replace_photo(answer: &mut CommonsAnswer, file: &str) {
+    let mut photos = answer.photos.iter_mut();
+    let photo = photos.find(|photo| photo.file == file).unwrap();
+    photo.photo.timestamp = "2026-12-28T00:00:00Z".to_string();
+}
+
+/// A folder for one test, which does not exist yet.
+pub fn folder(test: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    if folder.exists() {
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+    folder
 }

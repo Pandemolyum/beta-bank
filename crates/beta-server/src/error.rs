@@ -13,7 +13,8 @@ pub enum Error {
     TooLarge,
     /// The database does not answer. Trying again can help.
     Unavailable(beta_db::Error),
-    Internal(beta_db::Error),
+    /// Has the reason.
+    Internal(String),
     /// The database names a file that is not there. Has its name and the reason.
     MissingFile(String),
 }
@@ -30,7 +31,9 @@ impl From<beta_db::Error> for Error {
                 Error::Unavailable(error)
             }
             beta_db::Error::TooLarge => Error::TooLarge,
-            beta_db::Error::Database(_) | beta_db::Error::Data(_) => Error::Internal(error),
+            beta_db::Error::Database(_) | beta_db::Error::Data(_) => {
+                Error::Internal(format!("{error:?}"))
+            }
         }
     }
 }
@@ -77,7 +80,7 @@ impl IntoResponse for Error {
                 (StatusCode::SERVICE_UNAVAILABLE, text)
             }
             Error::Internal(reason) => {
-                eprintln!("500: {reason:?}");
+                eprintln!("500: {reason}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "internal error")
             }
             Error::MissingFile(reason) => {

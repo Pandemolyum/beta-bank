@@ -4,9 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use beta_core::area::Area;
-use beta_core::openbeta::OpenBetaObject;
-use beta_core::osm_join::{OsmElement, What};
-use beta_core::photo::{self, CommonsFile};
+use beta_core::osm_join::What;
 use beta_core::route::Route;
 use beta_core::source::Source;
 use serde::Deserialize;
@@ -14,10 +12,10 @@ use uuid::Uuid;
 
 use crate::answer::{self, AreaParts, Photos, areas_with_first_climbs, files, sorted_routes};
 use crate::collect::{to_map, to_set};
-use crate::format::{FORMAT, OpenBetaRow, OsmRow, Pack, PhotoRow};
-use crate::object::{self, Links, Loaded, Objects, Stored};
-use crate::photo::{Image, LoadedPhoto};
-use crate::tree::{self, Above, Child};
+use crate::format::{FORMAT, OpenBetaRow, OsmRow, Pack};
+use crate::object::{self, Links, Loaded, Objects};
+use crate::photo::LoadedPhoto;
+use crate::tree::{self, Above, Child, child_ids};
 
 /// Why a text can't be read as a pack.
 #[derive(Clone, Debug, PartialEq)]
@@ -96,7 +94,7 @@ impl Reader {
         let mut climbs_on = BTreeMap::new();
         for row in pack.photos {
             climbs_on.insert(row.file.clone(), row.climbs.clone());
-            if let Some(photo) = read_photo(&row, images) {
+            if let Some(photo) = row.read(images) {
                 photos.insert(row.file, photo);
             }
         }
@@ -105,8 +103,8 @@ impl Reader {
             old_ids: to_map(pack.old_ids),
             links: read_links(pack.links),
             objects: Objects {
-                osm: to_map(pack.osm.into_iter().filter_map(read_osm)),
-                openbeta: to_map(pack.openbeta.into_iter().filter_map(read_openbeta)),
+                osm: to_map(pack.osm.into_iter().filter_map(OsmRow::read)),
+                openbeta: to_map(pack.openbeta.into_iter().filter_map(OpenBetaRow::read)),
             },
             children,
             parents,
@@ -123,18 +121,11 @@ impl Reader {
         let climb_counts = self.climb_counts(&children);
         let in_areas = areas_with_first_climbs(&children, &climb_counts).into_iter();
         let in_areas = to_map(in_areas.map(|area| (area, self.children(area).to_vec())));
-        let of_kind = |children: &[Child], what: What| -> BTreeSet<Uuid> {
-            let children = children.iter().filter(|child| child.what == what);
-            to_set(children.map(|child| child.id))
-        };
-        let mut areas = self.areas_in(&above);
-        for id in of_kind(&children, What::Area).into_iter().chain([id]) {
-            areas.extend(self.load_area(id).map(|area| (id, area)));
-        }
-        let mut route_ids = of_kind(&children, What::Route);
-        for children in in_areas.values() {
-            route_ids.extend(of_kind(children, What::Route));
-        }
+        // The area itself, those above it and those in it.
+        let ids = above_ids(&above).chain(child_ids(&children, What::Area));
+        let areas = self.load_areas(ids.chain([id]));
+        let lists = [&children].into_iter().chain(in_areas.values());
+        let route_ids = to_set(lists.flat_map(|list| child_ids(list, What::Route)));
         let routes: Vec<Loaded<Route>> = route_ids
             .into_iter()
             .filter_map(|id| self.load_route(id))
@@ -159,7 +150,7 @@ impl Reader {
         let id = self.find(id, What::Route)?;
         let route = self.load_route(id)?;
         let above = self.above(id);
-        let areas = self.areas_in(&above);
+        let areas = self.load_areas(above_ids(&above));
         let photos = self.photos(files([&route].into_iter()));
         serde_json::to_string(&answer::route(&route, &above, &areas, &photos)).ok()
     }
@@ -232,10 +223,9 @@ impl Reader {
         object::area(id, self.links.get(&id)?, &self.objects)
     }
 
-    fn areas_in(&self, above: &Above) -> BTreeMap<Uuid, Loaded<Area>> {
-        let steps = to_set(above.paths.iter().flatten().map(|step| step.id));
-        let steps = steps.into_iter();
-        to_map(steps.filter_map(|id| Some((id, self.load_area(id)?))))
+    fn load_areas(&self, ids: impl Iterator<Item = Uuid>) -> BTreeMap<Uuid, Loaded<Area>> {
+        let ids = to_set(ids).into_iter();
+        to_map(ids.filter_map(|id| Some((id, self.load_area(id)?))))
     }
 
     fn photos(&self, files: Vec<String>) -> Photos {
@@ -253,6 +243,11 @@ impl Reader {
     }
 }
 
+/// The areas in the paths. One can be there several times.
+fn above_ids(above: &Above) -> impl Iterator<Item = Uuid> {
+    above.paths.iter().flatten().map(|step| step.id)
+}
+
 /// Skips links to a source that this version does not know.
 fn read_links(rows: Vec<(String, Uuid, bool)>) -> BTreeMap<Uuid, Links> {
     let mut links: BTreeMap<Uuid, Links> = BTreeMap::new();
@@ -263,67 +258,6 @@ fn read_links(rows: Vec<(String, Uuid, bool)>) -> BTreeMap<Uuid, Links> {
         links.entry(id).or_default().add(source, is_main);
     }
     links
-}
-
-fn read_osm(row: OsmRow) -> Option<(beta_core::osm_join::OsmId, Stored<OsmElement>)> {
-    let kind = row.kind.read()?;
-    let members = row.members.into_iter();
-    let object = OsmElement {
-        kind,
-        id: row.id,
-        version: row.version,
-        latitude: row.latitude,
-        longitude: row.longitude,
-        tags: row.tags,
-        nodes: row.nodes,
-        members: members
-            .filter_map(|(kind, id)| Some((kind.read()?, id)))
-            .collect(),
-    };
-    let stored = Stored {
-        object,
-        synced_at: row.synced_at,
-        missing_since: None,
-        edited_at: Some(row.edited_at),
-    };
-    Some(((kind, row.id), stored))
-}
-
-fn read_openbeta(row: OpenBetaRow) -> Option<(object::OpenBetaId, Stored<OpenBetaObject>)> {
-    let key = (row.kind.read()?, row.uuid.clone());
-    let stored = Stored {
-        object: OpenBetaObject {
-            uuid: row.uuid,
-            parent: row.parent,
-            latitude: row.latitude,
-            longitude: row.longitude,
-            fields: row.fields,
-        },
-        synced_at: row.synced_at,
-        missing_since: None,
-        edited_at: None,
-    };
-    Some((key, stored))
-}
-
-/// `None` without a complete credit.
-fn read_photo(row: &PhotoRow, images: &str) -> Option<LoadedPhoto> {
-    let stored = CommonsFile {
-        title: format!("File:{}", row.file),
-        timestamp: row.uploaded_at.clone(),
-        width: row.width,
-        height: row.height,
-        metadata: row.metadata.clone(),
-    };
-    let copy = row.copy.iter().map(|copy| Image {
-        width: copy.width,
-        height: copy.height,
-        url: format!("{images}{}", copy.name),
-    });
-    Some(LoadedPhoto {
-        photo: photo::read(&stored, &row.synced_at).ok()?,
-        images: copy.collect(),
-    })
 }
 
 #[cfg(test)]
@@ -405,7 +339,6 @@ mod tests {
 
     #[test]
     fn a_damaged_text_is_an_error() {
-        let text = pack().to_string();
         let mut without_format = pack();
         without_format.as_object_mut().unwrap().remove("format");
         let mut wrong_type = pack();
@@ -416,11 +349,8 @@ mod tests {
             .unwrap()
             .remove("synced_at");
         for text in [
-            "",
             "<html>",
             "[]",
-            &text[..text.len() - 1],
-            &text[..text.len() / 2],
             &without_format.to_string(),
             &wrong_type.to_string(),
             &without_field.to_string(),
@@ -436,7 +366,8 @@ mod tests {
         let text = pack().to_string();
         for length in 0..text.len() {
             if let Some(start) = text.get(..length) {
-                assert!(Reader::new(start, "").is_err(), "{length}");
+                let error = Reader::new(start, "").err();
+                assert!(matches!(error, Some(ReadError::Damaged(_))), "{length}");
             }
         }
     }

@@ -6,14 +6,14 @@
 #[path = "../../../beta-ingest/tests/common/mod.rs"]
 pub mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use beta_core::osm_join::OsmId;
 use beta_core::photo::CommonsFile;
 use beta_core::source::OsmKind::{Node, Relation, Way};
-use beta_ingest::commons::{self, CommonsAnswer, Image, StoredPhoto};
+use beta_ingest::commons::{CommonsAnswer, Image, StoredPhoto};
 use beta_ingest::commons_store;
 use beta_ingest::copies;
 use beta_ingest::http::FetchedImage;
@@ -21,8 +21,8 @@ use beta_ingest::overpass::{self, Answer};
 use beta_ingest::region::{REGIONS, Region};
 use beta_server::router;
 use common::{
-    OPENBETA_FILE, add, add_member, at, climb, file, imported, imported_in, links, main_id,
-    openbeta_at, openbeta_imported, seconds,
+    LANA_CLIMBS, OPENBETA_FILE, add, add_member, at, climb, file, import_lana_photos, imported,
+    imported_in, links, main_id, openbeta_area, openbeta_at, openbeta_imported, seconds,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -103,6 +103,12 @@ pub async fn both(pool: &PgPool) -> PgPool {
 
 pub async fn id_of(pool: &PgPool, source: &str) -> String {
     main_id(&links(pool).await, source)
+}
+
+/// The ID of the area of a region.
+pub async fn region_id(pool: &PgPool, region: usize) -> String {
+    let path = REGIONS[region].openbeta_path;
+    id_of(pool, &openbeta_area(path.last().unwrap())).await
 }
 
 /// The app uses the same files in its tests.
@@ -194,6 +200,19 @@ pub fn example() -> (Answer, String, CommonsAnswer) {
     (answer, openbeta.to_string(), photos)
 }
 
+/// Imports what [`example`] returns, without copies of the photos.
+pub async fn import_example(
+    pool: &PgPool,
+    (osm, openbeta, photos): &(Answer, String, CommonsAnswer),
+) -> PgPool {
+    imported(pool, osm).await;
+    openbeta_imported(pool, &openbeta_at(1, openbeta)).await;
+    commons_store::import(pool, &REGIONS[0], photos)
+        .await
+        .unwrap();
+    server_pool(pool)
+}
+
 /// The addresses don't exist.
 pub fn photo(file: &str, uploaded_at: &str, (width, height): (u32, u32)) -> StoredPhoto {
     let mut widths: Vec<u32> = [960, 1920, 3840].map(|w| width.min(w)).into();
@@ -241,15 +260,6 @@ pub async fn with_numbers(pool: &PgPool, answer: &Value) -> Value {
 
 // ---------- Copies of the photos ----------
 
-/// A folder for one test, which does not exist yet.
-pub fn folder(test: &str) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
-    if folder.exists() {
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-    folder
-}
-
 /// Made-up copies of all photos of a region. The content is the address of the image, and
 /// not an image.
 pub async fn copied(pool: &PgPool, region: &Region, folder: &Path) {
@@ -265,22 +275,12 @@ pub async fn copied(pool: &PgPool, region: &Region, folder: &Path) {
 
 // ---------- Falls of Lana ----------
 
-pub const LANA: &str = include_str!("../../../../fixtures/osm/falls-of-lana.json");
-pub const LANA_PHOTOS: &str = include_str!("../../../../fixtures/commons/falls-of-lana.json");
 pub const THE_BOX: &str = "osm/way/1076870451";
 pub const BASE: &str = "/v1/photos/North%20Overhangs%20base.jpg";
 
 /// The real climbs and photos of Falls of Lana.
 pub async fn lana(pool: &PgPool) -> PgPool {
-    imported_in(pool, &REGIONS[1], &overpass::read(LANA).unwrap()).await;
+    imported_in(pool, &REGIONS[1], &overpass::read(LANA_CLIMBS).unwrap()).await;
     import_lana_photos(pool, |_| {}).await;
     server_pool(pool)
-}
-
-pub async fn import_lana_photos(pool: &PgPool, edit: impl Fn(&mut CommonsAnswer)) {
-    let mut answer = commons::read(LANA_PHOTOS).unwrap();
-    edit(&mut answer);
-    commons_store::import(pool, &REGIONS[1], &answer)
-        .await
-        .unwrap();
 }

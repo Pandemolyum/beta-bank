@@ -9,19 +9,18 @@ use std::collections::BTreeSet;
 
 use axum::http::{Method, StatusCode};
 use beta_core::source::OsmKind::{Node, Relation, Way};
-use beta_ingest::commons_store;
 use beta_ingest::overpass;
 use beta_ingest::region::REGIONS;
 use beta_pack::format::Pack;
 use beta_server::check;
 use serde_json::{Value, json};
 use shared::common::{
-    self, OPENBETA_FILE, add, add_member, at, climb, crag, imported, imported_in, openbeta_area,
-    openbeta_at, openbeta_imported, region_path,
+    self, LANA_CLIMBS, OPENBETA_FILE, add, add_member, at, climb, crag, folder, import_lana_photos,
+    imported, imported_in, openbeta_area, openbeta_at, openbeta_imported, region_path,
 };
 use shared::{
-    API_FILES, BASE, LANA, MADE_UP_WALL, THE_BOX, both, copied, example, folder, id_of,
-    import_lana_photos, lana, name, osm, request, server_pool, tag, with_numbers,
+    API_FILES, BASE, MADE_UP_WALL, THE_BOX, both, copied, example, id_of, import_example, lana,
+    name, osm, region_id, request, server_pool, tag, with_numbers,
 };
 use sqlx::PgPool;
 
@@ -146,8 +145,7 @@ async fn every_climb_is_reached_from_the_top(pool: PgPool) {
 #[ignore = "needs a database"]
 async fn lists_have_a_fixed_order(pool: PgPool) {
     let server = both(&pool).await;
-    let [_, _, region] = region_path();
-    let region = id_of(&pool, &region).await;
+    let region = region_id(&pool, 0).await;
     let region = get(&server, &format!("/v1/areas/{region}")).await;
     // By name, and what is not placed comes last.
     let areas = &region["area"]["areas"];
@@ -179,13 +177,7 @@ async fn lists_have_a_fixed_order(pool: PgPool) {
 #[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
 #[ignore = "needs a database"]
 async fn whole_answers_are_those_of_the_files(pool: PgPool) {
-    let (osm, openbeta, photos) = example();
-    imported(&pool, &osm).await;
-    openbeta_imported(&pool, &openbeta_at(1, &openbeta)).await;
-    commons_store::import(&pool, &REGIONS[0], &photos)
-        .await
-        .unwrap();
-    let server = server_pool(&pool);
+    let server = import_example(&pool, &example()).await;
     let [_, _, region] = region_path();
     for (file, address, source) in [
         ("areas.json", "/v1/areas", None),
@@ -214,8 +206,7 @@ async fn whole_answers_are_those_of_the_files(pool: PgPool) {
 
     // The pack of the region. Its lists are sorted by our IDs, so they are sorted again.
     copied(&pool, &REGIONS[0], &folder("whole_answers")).await;
-    let [_, _, region] = region_path();
-    let id = id_of(&pool, &region).await;
+    let id = region_id(&pool, 0).await;
     let reply = request(&server, Method::GET, &format!("/v1/packs/{id}")).await;
     let pack: Value = serde_json::from_str(&reply.text).unwrap();
     let mut pack: Pack = serde_json::from_value(with_numbers(&pool, &pack).await).unwrap();
@@ -251,8 +242,7 @@ async fn an_area_that_is_not_placed_has_its_first_climbs(pool: PgPool) {
     openbeta_imported(&pool, &openbeta_at(1, OPENBETA_FILE)).await;
     let server = server_pool(&pool);
 
-    let [_, _, region] = region_path();
-    let region = id_of(&pool, &region).await;
+    let region = region_id(&pool, 0).await;
     let region = get(&server, &format!("/v1/areas/{region}")).await;
     let far_wall = &region["area"]["areas"][2];
     assert_eq!(far_wall["name"], "Far Wall");
@@ -401,7 +391,7 @@ async fn photos_that_cannot_be_shown_are_not_sent(pool: PgPool) {
 #[ignore = "needs a database"]
 async fn a_climb_that_is_gone_is_on_no_photo(pool: PgPool) {
     let server = lana(&pool).await;
-    let mut answer = overpass::read(LANA).unwrap();
+    let mut answer = overpass::read(LANA_CLIMBS).unwrap();
     let the_box = (Way, 1076870451);
     answer.elements.remove(&the_box).unwrap();
     answer.details.remove(&the_box).unwrap();
