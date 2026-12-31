@@ -14,7 +14,7 @@
     "test:e2e": "playwright test",
     "lint": "eslint . && prettier --check .",
     "check:rust": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo clippy -p beta-core --target wasm32-unknown-unknown --locked -- -D warnings && cargo test --workspace --locked",
-    "coverage:rust": "cargo llvm-cov -p beta-core --locked --fail-under-lines 90 --ignore-filename-regex '/(lib|source|route|area|photo|osm|openbeta)\\.rs$'",
+    "coverage:rust": "cargo llvm-cov -p beta-core --locked --fail-under-lines 90 --ignore-filename-regex \"[^a-z_](lib|source|route|area|photo|osm|openbeta)[.]rs$\"",
     "db:start": "node scripts/db.mjs start",
     "db:stop": "node scripts/db.mjs stop",
     "import:osm": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- osm",
@@ -22,7 +22,7 @@
     "import:commons": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- commons",
     "server": "node scripts/db.mjs run cargo run -p beta-server --locked",
     "test:db": "node scripts/db.mjs run cargo test -p beta-ingest -p beta-server --locked -- --ignored --test-threads=2",
-    "android:apk": "cap sync android && cd android && ./gradlew assembleDebug",
+    "android:apk": "cap sync android && node scripts/gradle.mjs assembleDebug",
     "android:run": "cap run android"
   },
   "config": {

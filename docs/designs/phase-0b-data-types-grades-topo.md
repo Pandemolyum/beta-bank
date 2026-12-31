@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-14
-*   **Last updated:** 2026-12-27
+*   **Last updated:** 2026-12-31
 
 --------------------------------------------------------------------------------
 
@@ -517,7 +517,7 @@ Commit after each step. Merge steps 1 to 3 before step 4 starts. All commands ru
 | # | File | Action | What and why |
 |---|---|---|---|
 | 12 | `rust-toolchain.toml` | Modify | Adds the component `llvm-tools`, which measures coverage. |
-| 13 | `app/package.json` | Modify | Adds `config.cargoLlvmCovVersion` = `0.9.4` and the script `coverage:rust`. It is separate from `check:rust`, so developers need the extra tool only for coverage. In JSON, the backslash in the pattern below must be doubled. |
+| 13 | `app/package.json` | Modify | Adds `config.cargoLlvmCovVersion` = `0.9.4` and the script `coverage:rust`. It is separate from `check:rust`, so developers need the extra tool only for coverage. The pattern below has double quotes and no slash, so that it also works on Windows. |
 | 14 | `.github/workflows/ci.yml` | Modify | The `rust` job installs [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) with `cargo install cargo-llvm-cov --locked --version <recorded version>`, reading the version in the same way as for `wasm-pack`, and runs `coverage:rust`. |
 | 15 | `crates/beta-core/Cargo.toml`, `Cargo.lock` | Modify | Adds `serde_json` 1 as a development dependency, to read the test files. The app and the server do not include it. |
 
@@ -525,7 +525,7 @@ Commit after each step. Merge steps 1 to 3 before step 4 starts. All commands ru
 
 ```sh
 cargo llvm-cov -p beta-core --locked --fail-under-lines 90 \
-  --ignore-filename-regex '/(lib|source|route|area|photo|osm|openbeta)\.rs$'
+  --ignore-filename-regex "[^a-z_](lib|source|route|area|photo|osm|openbeta)[.]rs$"
 ```
 
 The limit applies to the three parser files together. `boundary.rs` is not in the list, because it is compiled only for WASM.

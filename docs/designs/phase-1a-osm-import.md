@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-23
-*   **Last updated:** 2026-12-27
+*   **Last updated:** 2026-12-31
 
 --------------------------------------------------------------------------------
 
@@ -95,7 +95,7 @@ In Quebec, a relation groups the lines of the pitches, such as "Fantasme" in the
 *   **Automatic updates.** The command is run by hand.
 *   **Deciding about duplicates in OSM,** such as "Creep Show". Both climbs stay.
 *   **Regions that overlap.** The boxes of two regions must not overlap.
-*   **Running on the home server.** The database can be moved later with `pg_dump`.
+*   **Running on a server.** The database can be moved later with `pg_dump`.
 
 ## Technical Plan (Architecture)
 
