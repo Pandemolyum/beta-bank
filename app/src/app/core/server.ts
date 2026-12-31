@@ -1,11 +1,13 @@
 import {
+  HttpClient,
+  HttpEventType,
   HttpInterceptorFn,
   HttpResourceRef,
   HttpResponse,
   httpResource,
 } from '@angular/common/http';
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
-import { of, tap } from 'rxjs';
+import { Observable, filter, map, of, tap, timeout } from 'rxjs';
 import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
 
 /** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
@@ -16,6 +18,9 @@ export const SERVER_URL = new InjectionToken('SERVER_URL', {
 
 const TIMEOUT_MS = 10_000;
 
+/** For a pack and an image, which can need minutes: only as long as nothing arrives. */
+const SILENCE_MS = 30_000;
+
 /** Not longer, so that a new hazard does not stay hidden. */
 const KEEP_MS = 5 * 60 * 1000;
 
@@ -23,6 +28,7 @@ const KEEP_MS = 5 * 60 * 1000;
 @Service()
 export class Server {
   private readonly url = inject(SERVER_URL);
+  private readonly http = inject(HttpClient);
 
   /** The areas at the top. Call it in an injection context, as the next three. */
   topAreas() {
@@ -42,10 +48,37 @@ export class Server {
     return httpResource<PhotoAnswer>(() => this.request('photos', file()));
   }
 
+  /** The text of the pack of an area. Fails if no data arrives for 30 s. */
+  pack(area: string): Observable<string> {
+    const options = { observe: 'events', reportDownloadProgress: true } as const;
+    return this.http.get(this.address('packs', area), { ...options, responseType: 'text' }).pipe(
+      timeout({ each: SILENCE_MS }),
+      filter((event) => event instanceof HttpResponse),
+      map((response) => response.body ?? ''),
+    );
+  }
+
+  /** The same limit. `progress` gets the bytes of this image that have arrived so far. */
+  image(name: string, progress: (bytes: number) => void): Observable<Blob> {
+    const options = { observe: 'events', reportDownloadProgress: true } as const;
+    return this.http.get(this.address('images', name), { ...options, responseType: 'blob' }).pipe(
+      timeout({ each: SILENCE_MS }),
+      tap((event) => {
+        if (event.type === HttpEventType.DownloadProgress) progress(event.loaded);
+      }),
+      filter((event) => event instanceof HttpResponse),
+      map((response) => response.body ?? new Blob()),
+    );
+  }
+
   /** The ID or name comes from the address of the page, so it can be any text. */
   private request(list: string, id?: string) {
+    return { url: this.address(list, id), timeout: TIMEOUT_MS };
+  }
+
+  private address(list: string, id?: string): string {
     const path = id === undefined ? list : `${list}/${encodeURIComponent(id)}`;
-    return { url: `${this.url}/v1/${path}`, timeout: TIMEOUT_MS };
+    return `${this.url}/v1/${path}`;
   }
 }
 
@@ -77,9 +110,12 @@ class KeptAnswers {
   }
 }
 
-/** Answers from memory if it can. Errors are not kept, so trying again asks the server. */
+/**
+ * Answers from memory if it can. Errors are not kept, so trying again asks the server. Packs and
+ * images are not kept either.
+ */
 export const keepAnswers: HttpInterceptorFn = (request, next) => {
-  if (request.method !== 'GET') return next(request);
+  if (request.method !== 'GET' || request.responseType !== 'json') return next(request);
   const kept = inject(KeptAnswers);
   const answer = kept.get(request.urlWithParams);
   if (answer) return of(answer);

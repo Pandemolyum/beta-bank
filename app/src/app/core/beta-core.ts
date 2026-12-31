@@ -61,7 +61,7 @@ export const BETA_CORE_LOADER = new InjectionToken<(url: URL) => Promise<BetaCor
   },
 );
 
-/** Owns the `beta-core` WASM package. No other file may import from `src/wasm`. */
+/** Owns the `beta-core` WASM package. No other file may import this package from `src/wasm`. */
 @Service()
 export class BetaCore {
   private readonly loader = inject(BETA_CORE_LOADER);

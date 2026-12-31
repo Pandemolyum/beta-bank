@@ -3,6 +3,9 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { BETA_CORE_LOADER, BetaCore, BetaCoreApi } from './core/beta-core';
+import { DeviceFiles, FilesPlugin } from './core/device-files';
+import { Contents, PACK_FORMAT } from './core/downloads';
+import { PACK_READER_LOADER, PackReaderApi } from './core/pack-reader';
 import { keepAnswers } from './core/server';
 import { Choices, PREFERENCES_PLUGIN, Settings } from './core/settings';
 
@@ -39,6 +42,169 @@ export const providePreferences = (plugin: FakePreferences) => ({
   provide: PREFERENCES_PLUGIN,
   useValue: plugin,
 });
+
+/** The filesystem plugin with the rules of Android. Stores the files in memory. */
+export class FakeFilesystem implements FilesPlugin {
+  /** The texts, or the Base64 texts, by their path. A folder is `null`. */
+  readonly entries = new Map<string, string | null>();
+  /** Nothing can be renamed. */
+  isBroken = false;
+
+  readdir: FilesPlugin['readdir'] = async ({ path }) => {
+    if (this.entries.get(path) !== null) throw missing('readdir', path);
+    const paths = [...this.entries.keys()].filter((other) => parentOf(other) === path);
+    return { files: paths.map((path) => this.describe(path)) };
+  };
+
+  stat: FilesPlugin['stat'] = async ({ path }) => {
+    if (!this.entries.has(path)) throw missing('stat', path);
+    return this.describe(path);
+  };
+
+  writeFile: FilesPlugin['writeFile'] = async ({ path, data, encoding, recursive }) => {
+    if (typeof data !== 'string') throw new Error("The 'writeFile' input parameters aren't valid.");
+    // Throws if it is no Base64.
+    if (!encoding) atob(data);
+    for (let folder = parentOf(path); folder; folder = parentOf(folder)) {
+      if (!recursive && !this.entries.has(folder)) throw new Error('Missing parent directory');
+      this.entries.set(folder, null);
+    }
+    this.entries.set(path, data);
+    return { uri: `file:///data/${path}` };
+  };
+
+  rename: FilesPlugin['rename'] = async ({ from, to }) => {
+    const content = this.entries.get(from);
+    if (this.isBroken) throw new Error("'rename' failed with: disk full");
+    if (content === undefined) throw missing('rename', from);
+    if (this.entries.has(to)) throw new Error(`${to} would be deleted before it is replaced`);
+    this.entries.delete(from);
+    this.entries.set(to, content);
+  };
+
+  deleteFile: FilesPlugin['deleteFile'] = async ({ path }) => {
+    if (!this.entries.delete(path)) throw missing('deleteFile', path);
+  };
+
+  rmdir: FilesPlugin['rmdir'] = async ({ path }) => {
+    if (this.entries.get(path) !== null) throw missing('rmdir', path);
+    for (const other of this.entries.keys()) {
+      if (other === path || other.startsWith(`${path}/`)) this.entries.delete(other);
+    }
+  };
+
+  getUri: FilesPlugin['getUri'] = async ({ path }) => ({ uri: `file:///data/${path}` });
+
+  private describe(path: string) {
+    const type = this.entries.get(path) === null ? 'directory' : 'file';
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    return { name, type, size: 0, mtime: 0, uri: `file:///data/${path}` } as const;
+  }
+}
+
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+const missing = (method: string, path: string) =>
+  new Error(`'${method}' failed because file at '${path}' does not exist.`);
+
+/** The files of the downloads, in memory. */
+export class FakeDeviceFiles implements Pick<DeviceFiles, keyof DeviceFiles> {
+  readonly files = new Map<string, string | Blob>();
+  /** The paths that were read. */
+  readonly read: string[] = [];
+  /** Writing or removing a path fails if this gives `true`. */
+  failing: (path: string) => boolean = () => false;
+
+  constructor(readonly isAvailable = true) {}
+
+  list = async (folder: string) => {
+    const inside = [...this.files.keys()].filter((path) => path.startsWith(`${folder}/`));
+    const parts = inside.map((path) => path.slice(folder.length + 1).split('/'));
+    return [...new Map(parts.map(([name, ...rest]) => [name, rest.length > 0]))].map(
+      ([name, isFolder]) => ({ name, isFolder }),
+    );
+  };
+
+  readText = async (path: string) => {
+    this.read.push(path);
+    const text = this.files.get(path);
+    if (typeof text !== 'string') throw new Error(`${path}: 404`);
+    return text;
+  };
+
+  writeText = (path: string, text: string) => this.write(path, text);
+  writeBlob = (path: string, blob: Blob) => this.write(path, blob);
+
+  remove = async (path: string) => {
+    if (this.failing(path)) throw new Error(`can't remove ${path}`);
+    for (const other of this.files.keys()) {
+      if (other === path || other.startsWith(`${path}/`)) this.files.delete(other);
+    }
+  };
+
+  address = async (folder: string) => `/files/${folder}/`;
+
+  private async write(path: string, content: string | Blob): Promise<void> {
+    if (this.failing(path)) throw new Error('disk full');
+    if (this.files.has(path)) throw new Error(`${path} would be replaced`);
+    this.files.set(path, content);
+  }
+}
+
+/** A made-up pack: what is inside, and its answers. */
+export interface FakePack {
+  readonly contents: Contents;
+  /** By the kind and the ID, such as `area a1`. `images` is replaced by the address of the folder. */
+  readonly answers?: Readonly<Record<string, unknown>>;
+}
+
+export function fakeContents(contents: Partial<Contents> = {}): Contents {
+  const { area = 'a1' } = contents;
+  return {
+    format: PACK_FORMAT,
+    license: { name: 'ODbL-1.0', url: 'https://example.org/odbl' },
+    attribution: [{ text: '© OpenStreetMap contributors', url: 'https://example.org/osm' }],
+    area,
+    name: `Area ${area}`,
+    climb_count: 0,
+    ids: [area],
+    photos: [],
+    images: [],
+    ...contents,
+  };
+}
+
+/** Reads a `FakePack`. Calls `free` for each pack that the app frees. */
+export function fakePackReader(
+  text: string,
+  images: string,
+  free = () => undefined,
+): PackReaderApi {
+  if (!text.startsWith('{')) throw new Error('damaged: made up');
+  const { contents, answers = {} } = JSON.parse(text) as FakePack;
+  if (contents.format !== PACK_FORMAT) throw new Error(`other format: ${contents.format}`);
+  const answer = (key: string) => {
+    const answer = answers[key];
+    return answer === undefined
+      ? undefined
+      : JSON.stringify(answer).replaceAll('"images/', `"${images}`);
+  };
+  return {
+    area: (id) => answer(`area ${id}`),
+    route: (id) => answer(`route ${id}`),
+    photo: (file) => answer(`photo ${file}`),
+    contents: () => JSON.stringify(contents),
+    free,
+  };
+}
+
+/** Downloads with files in memory and made-up packs. */
+export const provideDownloads = (files: FakeDeviceFiles) => [
+  { provide: DeviceFiles, useValue: files },
+  {
+    provide: PACK_READER_LOADER,
+    useValue: async () => (pack: string, images: string) => fakePackReader(pack, images),
+  },
+];
 
 /** What the made-up `beta-core` can convert. Real results of the tables. */
 const GRADES = new Map([
