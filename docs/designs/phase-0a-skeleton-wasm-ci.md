@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-13
-*   **Last updated:** 2026-12-25
+*   **Last updated:** 2026-12-31
 
 --------------------------------------------------------------------------------
 
@@ -192,7 +192,7 @@ All commands are npm scripts in `app/package.json`, run from `app/`. They are th
 | `npm run test:e2e` | Opens the existing production build in Chromium and checks the page |
 | `npm run lint` | Checks code and formatting in the whole `app/` folder |
 | `npm run check:rust` | Runs formatting, clippy for both targets, and native tests |
-| `npm run android:apk` | Runs `cap sync`, which copies the existing production build into the Android project, and then builds a debug APK. Runs on Linux and macOS only. |
+| `npm run android:apk` | Runs `cap sync`, which copies the existing production build into the Android project, and then builds a debug APK. |
 | `npm run android:run` | Runs `npx cap run android`: copies the existing production build into the Android project, then builds, installs and starts the app on an emulator or device. `-- --target <id>` selects the device. |
 
 `build`, `start` and `test` rebuild the WASM package first, so these commands never use an outdated one. `test:e2e`, `android:apk` and `android:run` use the last production build, so run `npm run build` before them. Running `npx ng build` directly skips the WASM step, so the [android-run skill](../../.claude/skills/android-run/SKILL.md) changes to `npm run build`.
@@ -500,7 +500,7 @@ npm runs a `pre` script before the script it is named after, and stops if it fai
 | `test:e2e` | `playwright test` |
 | `lint` | `eslint . && prettier --check .` |
 | `check:rust` | The four cargo commands below, joined with `&&` |
-| `android:apk` | `cap sync android && cd android && ./gradlew assembleDebug` |
+| `android:apk` | `cap sync android && node scripts/gradle.mjs assembleDebug`. The script picks the right Gradle file for the system. |
 | `android:run` | `cap run android` |
 
 `check:rust` runs:

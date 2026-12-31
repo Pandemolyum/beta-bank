@@ -1,6 +1,6 @@
 # Beta Bank — Plan Overview
 
-> Status: draft · Last updated: 2026-12-27
+> Status: draft · Last updated: 2026-12-31
 
 This document sets the order in which the features in [FEATURES.md](../FEATURES.md) get built. Feature IDs (B1, O1, T3, …) refer to [§3 of that spec](../FEATURES.md#3-features). Agent and tooling conventions live in [CLAUDE.md](../../CLAUDE.md). It is only an overview: each phase will get its own concrete plan later.
 
@@ -41,7 +41,7 @@ Each step builds on the ones before it, and every step leaves you with something
 
 ## Phase 2: Offline (the core promise)
 
-> **Decision needed before step 13:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles on the home server, or a provider).
+> **Decision needed before step 13:** how to serve offline map tiles ([open question 6](../FEATURES.md#6-open-questions): self-hosted PMTiles, or a provider).
 
 11. **Region packs** in `crates/beta-server`. Bundle data, resized images and paths per crag or area. Our IDs may reach phones here, so the database needs backups from then on. If phones keep our IDs from here on, first settle what step 16 says about climbs that are deleted and created again. Decide whether a pack has the [values that the server read](phase-1c-read-api.md#alternative-c-the-api-sends-the-untouched-source-data), or the untouched source data. With values, a better parser only helps after a new download. Also decide who applies the [rules for lists and warnings](phase-1d-area-and-climb-screens.md#the-rules-in-beta-core) offline: the server when it builds a pack, or the app with WASM. This is also the decision about records that cross into WASM. The app already [converts grades and lengths](phase-1e-grade-system-and-units.md) itself. If the rules for lists move to the app too, a list can prefer a grade that was recorded in the chosen system. Decide where copies of the [photos](phase-1f-topo-viewer.md#alternative-a-our-server-keeps-copies-of-the-photos) come from and in which size: today the app loads them from Commons. A pack must carry the credit of each photo.
 12. **O1 Download + O2 Size preview and storage manager.** Store data in SQLite and images on the filesystem. The answers that the app [keeps for 5 minutes](phase-1d-area-and-climb-screens.md#loading-errors-and-going-back) are no offline storage: replace them. The viewer takes the addresses of images from the answer of the server. For a downloaded area, they must lead to files on the phone.

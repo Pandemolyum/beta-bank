@@ -49,7 +49,7 @@ Run these from `app/`.
 | `npm run import:commons -- <region>` | Asks [Wikimedia Commons](https://commons.wikimedia.org/) for the credits and the image addresses of the photos that have a line. Run it after each `import:osm`. Red River Gorge has no such photo. |
 | `npm run server` | Starts the [server](#the-server) on `http://127.0.0.1:3000`. Ctrl+C ends it. |
 | `npm run test:db` | Runs the tests of the imports and of the server that need the database, each in a database of its own |
-| `npm run android:apk` | Builds a debug APK from the last production build (Linux and macOS only) |
+| `npm run android:apk` | Builds a debug APK from the last production build |
 | `npm run android:run` | Installs and starts the last production build on an emulator or phone. `-- --target <id>` selects the device; `adb devices` lists the IDs. |
 
 `test:e2e`, `android:apk` and `android:run` don't rebuild the web app, so run `npm run build` before them.
@@ -122,13 +122,28 @@ CI builds the APK but doesn't run it. Check it by hand at the end of each phase 
 
 The app must work on Chromium 119, the oldest version of the Android WebView that it supports. `test:e2e` uses a current Chromium, and so does CI. Run the same tests by hand on the old one after changes to the styles, after an update of Angular, and before a release:
 
-1. Download [Chromium 119 for Linux](https://cdn.playwright.dev/builds/chromium/1084/chromium-linux.zip) (163 MB). Its SHA-256 is `0a61e647350e8745c830ef726cf6a99b1655abec9476bd83b8a03b6dcd41eaaa`.
-2. Unpack it with `unzip`.
-3. Run the tests from `app/`, with your own folder:
+1. Download Chromium 119 and check its SHA-256:
+
+   | System | Download | SHA-256 |
+   |---|---|---|
+   | Linux | [chromium-linux.zip](https://cdn.playwright.dev/builds/chromium/1084/chromium-linux.zip) (163 MB) | `0a61e647350e8745c830ef726cf6a99b1655abec9476bd83b8a03b6dcd41eaaa` |
+   | Windows | [chromium-win64.zip](https://cdn.playwright.dev/builds/chromium/1084/chromium-win64.zip) (127 MB) | `9d46411a51ffa07440527e9b6c860b1fe8a80dec07f56d3a5a31c0d8128dfabc` |
+
+2. Unpack it.
+3. Run the tests from `app/`, with your own folder. On Linux:
 
    ```sh
    npm run build
    E2E_CHROMIUM=<folder>/chrome-linux/chrome npm run test:e2e
+   ```
+
+   On Windows, in PowerShell:
+
+   ```powershell
+   npm run build
+   $env:E2E_CHROMIUM = '<folder>\chrome-win\chrome.exe'
+   npm run test:e2e
+   Remove-Item Env:E2E_CHROMIUM
    ```
 
 This old version has known security holes, so use it only for these tests.
