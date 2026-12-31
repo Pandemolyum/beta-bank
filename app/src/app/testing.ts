@@ -1,11 +1,20 @@
 // Helpers for the tests. The app never imports this file.
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { BETA_CORE_LOADER, BetaCore, BetaCoreApi } from './core/beta-core';
 import { DeviceFiles, FilesPlugin } from './core/device-files';
 import { answerFromDownload } from './core/download-answers';
-import { Contents, DownloadInfo, PACK_FORMAT } from './core/downloads';
+import {
+  Activity,
+  Contents,
+  Download,
+  DownloadInfo,
+  Downloads,
+  PACK_FORMAT,
+} from './core/downloads';
 import { PACK_READER_LOADER, PackReaderApi } from './core/pack-reader';
 import { keepAnswers } from './core/server';
 import { Choices, PREFERENCES_PLUGIN, Settings } from './core/settings';
@@ -230,6 +239,41 @@ export const provideDownloads = (files: FakeDeviceFiles) => [
     useValue: async () => (pack: string, images: string) => fakePackReader(pack, images),
   },
 ];
+
+/** A download with these contents, as `Downloads` lists it. */
+export function fakeDownload(
+  contents: Partial<Contents> = {},
+  change: Partial<Download> = {},
+  downloadedAt = new Date().toISOString(),
+): Download {
+  const inside = fakeContents(contents);
+  const info: DownloadInfo = {
+    version: 1,
+    downloaded_at: downloadedAt,
+    pack: 'pack-1.json',
+    pack_bytes: 50_917,
+    contents: inside,
+  };
+  const missing = { count: 0, bytes: 0 };
+  return { area: inside.area, info, state: 'complete', missing, ...change };
+}
+
+/** What the pages see of `Downloads`. A test sets its signals. */
+export class FakeDownloads {
+  readonly list = signal<readonly Download[]>([]);
+  readonly totalBytes = signal(0);
+  readonly activity = signal<Activity | null>(null);
+  readonly problem = signal<{ area: string; text: string } | null>(null);
+  readonly start = vi.fn<Downloads['start']>(async () => undefined);
+  readonly confirm = vi.fn<Downloads['confirm']>();
+  readonly cancel = vi.fn<Downloads['cancel']>();
+  readonly remove = vi.fn<Downloads['remove']>(async () => undefined);
+  readonly answer = () => undefined;
+
+  constructor(readonly isAvailable = true) {}
+
+  readonly provider = { provide: Downloads, useValue: this };
+}
 
 /** What the made-up `beta-core` can convert. Real results of the tables. */
 const GRADES = new Map([

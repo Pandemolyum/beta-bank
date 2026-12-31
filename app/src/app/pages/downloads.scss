@@ -1,0 +1,12 @@
+p,
+.rows {
+  margin-top: var(--space);
+}
+
+.actions {
+  padding: 0 var(--space) var(--space);
+
+  p {
+    margin-top: var(--space-small);
+  }
+}

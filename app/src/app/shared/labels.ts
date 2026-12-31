@@ -156,6 +156,18 @@ export function megabytes(bytes: number): string {
   return (bytes / 1_000_000).toFixed(1);
 }
 
+export function photoCount(count: number): string {
+  return count === 1 ? '1 photo' : `${count} photos`;
+}
+
+/** A download without all of its photos. */
+export function missingText(count: number): string {
+  return `Download not complete: ${photoCount(count)} ${count === 1 ? 'is' : 'are'} missing`;
+}
+
+export const CANT_READ = "This version of the app can't read this download. Update the download.";
+export const ANOTHER_RUNS = 'Another download is running';
+
 export function climbCount(count: number): string {
   if (count === 0) return 'No climbs recorded';
   return count === 1 ? '1 climb' : `${count} climbs`;

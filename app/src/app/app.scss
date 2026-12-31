@@ -27,6 +27,11 @@ header {
   font-weight: 700;
 }
 
+.links {
+  display: flex;
+  gap: var(--space);
+}
+
 main,
 footer {
   width: 100%;

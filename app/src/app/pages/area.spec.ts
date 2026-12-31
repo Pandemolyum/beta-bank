@@ -9,6 +9,7 @@ import regionFile from '../../../../fixtures/api/region.json';
 import { AreaAnswer, AreaDetails } from '../core/api-types';
 import {
   CONVERSION_PROVIDERS,
+  FakeDownloads,
   SERVER_PROVIDERS,
   choose,
   loadBetaCore,
@@ -27,13 +28,14 @@ function change(answer: AreaAnswer, area: Partial<AreaDetails>): AreaAnswer {
   return { ...answer, area: { ...answer.area, ...area } };
 }
 
-async function open() {
+async function open(downloads = new FakeDownloads(false)) {
   provideBrowserParts();
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'areas/:id', component: Area }], withComponentInputBinding()),
       ...SERVER_PROVIDERS,
       ...CONVERSION_PROVIDERS,
+      downloads.provider,
     ],
   });
   await loadBetaCore();
@@ -277,6 +279,23 @@ describe('Area', () => {
       '',
       'This photo is newer than some of its lines. They may be in the wrong place.',
     ]);
+  });
+
+  it('can be downloaded in the app, with the ID of the answer', async () => {
+    const downloads = new FakeDownloads();
+    const { go } = await open(downloads);
+    const page = await go(crag);
+    const section = page.querySelector('app-download-area');
+    // Below the warnings, and above the lists.
+    expect(section?.previousElementSibling?.tagName).toBe('APP-WARNINGS');
+    section?.querySelector('button')?.click();
+    expect(downloads.start).toHaveBeenCalledExactlyOnceWith(crag.area.id);
+  });
+
+  it('has no button for a download in a browser', async () => {
+    const page = await render(crag);
+    expect(page.querySelector('app-download-area')).toBeNull();
+    expect(page.querySelector('app-download-note')).toBeNull();
   });
 
   it('has no section for photos without one', async () => {

@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import areasFile from '../../../../fixtures/api/areas.json';
 import { AreasAnswer } from '../core/api-types';
-import { SERVER_PROVIDERS } from '../testing';
+import { FakeDownloads, SERVER_PROVIDERS, fakeDownload } from '../testing';
 import { Start } from './start';
 
 const URL = 'http://127.0.0.1:3000/v1/areas';
@@ -40,5 +40,33 @@ describe('Start', () => {
   it('says that there is no data yet', async () => {
     const { page } = await render({ ...areasFile, start: null, areas: [] });
     expect(page.querySelector('h1')?.textContent).toBe('No data yet');
+  });
+
+  it('lists the downloads if the server does not answer', async () => {
+    const downloads = new FakeDownloads();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), ...SERVER_PROVIDERS, downloads.provider],
+    });
+    const fixture = TestBed.createComponent(Start);
+    TestBed.tick();
+    const page = fixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(URL).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    expect(page.querySelector('h1')?.textContent).toBe("Can't reach the server");
+    expect(page.querySelector('.rows')).toBeNull();
+
+    downloads.list.set([fakeDownload({ area: 'a1', name: 'Vermont' })]);
+    await fixture.whenStable();
+    expect(page.querySelector('h2')?.textContent).toBe('Your downloads');
+    expect(page.querySelector('.rows a')?.getAttribute('href')).toBe('/areas/a1');
+    expect(page.querySelector('.row-name')?.textContent).toBe('Vermont');
+    expect(page.textContent).toContain('© OpenStreetMap contributors');
+    // Never next to an answer of the server.
+    page.querySelector('button')?.click();
+    TestBed.tick();
+    http.expectOne(URL).flush({ ...areasFile, start: null });
+    await fixture.whenStable();
+    expect(page.textContent).not.toContain('Vermont');
   });
 });

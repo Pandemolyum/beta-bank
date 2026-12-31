@@ -3,10 +3,15 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { BetaCore, BetaCoreState } from './core/beta-core';
+import { FakeDownloads } from './testing';
 
-async function render(state: BetaCoreState) {
+async function render(state: BetaCoreState, isApp = false) {
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: BetaCore, useValue: { state: signal(state) } }],
+    providers: [
+      provideRouter([]),
+      { provide: BetaCore, useValue: { state: signal(state) } },
+      new FakeDownloads(isApp).provider,
+    ],
   });
   const fixture = TestBed.createComponent(App);
   await fixture.whenStable();
@@ -40,5 +45,14 @@ describe('App', () => {
     const link = document.querySelector('header a:last-child');
     expect(link?.textContent).toBe('Settings');
     expect(link?.getAttribute('href')).toBe('/settings');
+  });
+
+  it('has a link to the downloads only in the app', async () => {
+    const links = () => [...document.querySelectorAll('header a')].map((link) => link.textContent);
+    await render({ status: 'failed', message: 'no network' });
+    expect(links()).toEqual(['Beta Bank', 'Settings']);
+    TestBed.resetTestingModule();
+    await render({ status: 'failed', message: 'no network' }, true);
+    expect(links()).toEqual(['Beta Bank', 'Downloads', 'Settings']);
   });
 });

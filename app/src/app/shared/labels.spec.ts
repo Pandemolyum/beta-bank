@@ -12,6 +12,7 @@ import {
   hazardText,
   label,
   lengthText,
+  missingText,
   objectName,
   sizeText,
   sourceNames,
@@ -102,6 +103,13 @@ describe('labels', () => {
       '0.1 MB',
       'less than 0.1 MB',
       'less than 0.1 MB',
+    ]);
+  });
+
+  it('counts photos', () => {
+    expect([1, 2].map(missingText)).toEqual([
+      'Download not complete: 1 photo is missing',
+      'Download not complete: 2 photos are missing',
     ]);
   });
 
