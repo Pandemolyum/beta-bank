@@ -1,0 +1,7 @@
+# Unix line endings on every system. Prettier and the shell scripts need them.
+* text=auto eol=lf
+
+# Kept exactly as they are, with Windows line endings: a Windows script, and
+# tables copied from OpenBeta.
+*.bat -text
+/crates/beta-core/data/sandbag/*.csv -text
