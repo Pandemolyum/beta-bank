@@ -17,6 +17,8 @@
     "coverage:rust": "cargo llvm-cov -p beta-core --locked --fail-under-lines 90 --ignore-filename-regex \"[^a-z_](lib|source|route|area|photo|osm|openbeta)[.]rs$\"",
     "db:start": "node scripts/db.mjs start",
     "db:stop": "node scripts/db.mjs stop",
+    "db:backup": "node scripts/db.mjs backup",
+    "db:restore": "node scripts/db.mjs restore",
     "import:osm": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- osm",
     "import:openbeta": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- openbeta",
     "import:commons": "node scripts/db.mjs run cargo run -p beta-ingest --locked -- commons",
