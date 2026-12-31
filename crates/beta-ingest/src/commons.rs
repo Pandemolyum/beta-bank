@@ -1,6 +1,7 @@
 //! Asks Wikimedia Commons about photos, and reads the answers.
 //!
-//! Only the credits, sizes and addresses of the images are loaded, and never an image.
+//! These answers have the credits, sizes and addresses of the images. The images themselves
+//! are loaded afterwards, see [`crate::copies`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;

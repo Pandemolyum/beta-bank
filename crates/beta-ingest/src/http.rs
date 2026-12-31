@@ -19,6 +19,12 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 /// needs another source.
 const MAX_ANSWER_BYTES: u64 = 200_000_000;
 
+/// The largest of 20 photos at a width of 3840 pixels has 23 MB. We ask for 1920.
+const MAX_IMAGE_BYTES: u64 = 30_000_000;
+
+/// For the answers of the APIs, as `ureq` does it by default.
+const MAX_REDIRECTS: u32 = 10;
+
 const MAX_ERROR_CHARS: usize = 1_000;
 
 /// For the sources that don't ask for more.
@@ -40,25 +46,92 @@ pub enum Body<'a> {
     Json(&'a str),
 }
 
+/// An answer that is an image, or at least says so.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FetchedImage {
+    /// Such as `image/jpeg`, without parameters. Empty if the server does not say it.
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Another status than 200, and the text of the server.
+struct Refusal {
+    status: u16,
+    text: String,
+}
+
 /// Tries again after each of the `delays` if the server has a temporary error.
 pub fn fetch(server: &Server, body: &Body, delays: &[Duration]) -> Result<String, Error> {
-    let Server {
-        name,
-        url,
-        user_agent,
-    } = server;
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let agent = agent(server, MAX_REDIRECTS);
+    with_retries(server.name, delays, || {
+        let request = agent.post(server.url);
+        let mut response = match body {
+            Body::Form(fields) => request.send_form(fields.iter().copied())?,
+            Body::Json(json) => request.content_type("application/json").send(*json)?,
+        };
+        let status = response.status().as_u16();
+        let body = response.body_mut().with_config().limit(MAX_ANSWER_BYTES);
+        let text = body.read_to_string()?;
+        Ok(match status {
+            200 => Ok(text),
+            _ => Err(Refusal { status, text }),
+        })
+    })
+}
+
+/// Tries again after each of the `delays` if the server has a temporary error. A GET,
+/// without redirects, and with at most 30,000,000 bytes.
+pub fn fetch_image(server: &Server, delays: &[Duration]) -> Result<FetchedImage, Error> {
+    fetch_image_up_to(MAX_IMAGE_BYTES, server, delays)
+}
+
+fn fetch_image_up_to(
+    max_bytes: u64,
+    server: &Server,
+    delays: &[Duration],
+) -> Result<FetchedImage, Error> {
+    let agent = agent(server, 0);
+    with_retries(server.name, delays, || {
+        let mut response = agent.get(server.url).call()?;
+        let status = response.status().as_u16();
+        let content_type = response.body().mime_type().unwrap_or_default();
+        let content_type = content_type.to_ascii_lowercase();
+        let body = response.body_mut().with_config().limit(max_bytes);
+        let bytes = body.read_to_vec()?;
+        Ok(match status {
+            200 => Ok(FetchedImage {
+                content_type,
+                bytes,
+            }),
+            _ => Err(Refusal {
+                status,
+                text: String::from_utf8_lossy(&bytes).into_owned(),
+            }),
+        })
+    })
+}
+
+fn agent(server: &Server, max_redirects: u32) -> ureq::Agent {
+    ureq::Agent::config_builder()
         .timeout_global(Some(TIMEOUT))
-        .user_agent(*user_agent)
+        .user_agent(server.user_agent)
         // An error can then show the server's text.
         .http_status_as_error(false)
+        .max_redirects(max_redirects)
         .build()
-        .into();
+        .into()
+}
+
+fn with_retries<T>(
+    name: &str,
+    delays: &[Duration],
+    send: impl Fn() -> Result<Result<T, Refusal>, ureq::Error>,
+) -> Result<T, Error> {
     let mut delays = delays.iter();
     loop {
-        let (error, is_temporary) = match request(&agent, url, body) {
-            Ok((200, text)) => return Ok(text),
-            Ok((status, text)) => {
+        let (error, is_temporary) = match send() {
+            Ok(Ok(answer)) => return Ok(answer),
+            Ok(Err(Refusal { status, text })) => {
                 let text: String = text.trim().chars().take(MAX_ERROR_CHARS).collect();
                 (
                     format!("{name} answered with HTTP {status}: {}", escape(&text)).into(),
@@ -84,17 +157,6 @@ pub fn fetch(server: &Server, body: &Body, delays: &[Duration]) -> Result<String
             _ => return Err(error),
         }
     }
-}
-
-fn request(agent: &ureq::Agent, url: &str, body: &Body) -> Result<(u16, String), ureq::Error> {
-    let request = agent.post(url);
-    let mut response = match body {
-        Body::Form(fields) => request.send_form(fields.iter().copied())?,
-        Body::Json(json) => request.content_type("application/json").send(*json)?,
-    };
-    let status = response.status().as_u16();
-    let body = response.body_mut().with_config().limit(MAX_ANSWER_BYTES);
-    Ok((status, body.read_to_string()?))
 }
 
 #[cfg(test)]
@@ -125,14 +187,16 @@ mod tests {
                         .filter_map(|line| line.split_once(':'))
                         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
                         .map(|(_, length)| length.trim().parse().unwrap());
-                    let mut body = vec![0; length.unwrap()];
+                    // A GET has none.
+                    let mut body = vec![0; length.unwrap_or(0)];
                     stream.read_exact(&mut body).unwrap();
                     request.push_str(&String::from_utf8(body).unwrap());
 
                     let answer = format!("text for {status}");
                     write!(
                         stream.get_mut(),
-                        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\
+                         Content-Type: image/JPEG; x=y\r\nLocation: /other\r\n\r\n{answer}",
                         answer.len()
                     )
                     .unwrap();
@@ -186,6 +250,50 @@ mod tests {
 
         let error = fetch_from(&[400], Body::Form(&[])).0.unwrap_err();
         assert!(error.contains("400: text for 400"), "{error}");
+    }
+
+    fn image_from(
+        statuses: &'static [u16],
+        max_bytes: u64,
+    ) -> (Result<FetchedImage, String>, Vec<String>) {
+        let (url, requests) = server(statuses);
+        let server = Server {
+            name: "The server",
+            url: &url,
+            user_agent: "beta-bank-ingest/1 (someone)",
+        };
+        let result = fetch_image_up_to(max_bytes, &server, &[Duration::ZERO; 3]);
+        let result = result.map_err(|error| error.to_string());
+        (result, requests.join().unwrap())
+    }
+
+    #[test]
+    fn an_image_is_loaded_with_its_type() {
+        let (result, requests) = image_from(&[503, 200], 12);
+        let expected = FetchedImage {
+            content_type: "image/jpeg".to_string(),
+            bytes: b"text for 200".to_vec(),
+        };
+        assert_eq!(result.unwrap(), expected);
+        assert_eq!(requests.len(), 2);
+        let request = requests[0].to_lowercase();
+        assert!(request.starts_with("get / "), "{request}");
+        assert!(
+            request.contains("user-agent: beta-bank-ingest/1 (someone)\r\n"),
+            "{request}"
+        );
+    }
+
+    #[test]
+    fn an_image_that_is_not_as_expected_is_an_error() {
+        // The server answers only once, so a second request would also fail.
+        let error = image_from(&[404], 100).0.unwrap_err();
+        assert!(error.contains("HTTP 404: text for 404"), "{error}");
+        // A redirect is not followed.
+        let error = image_from(&[302], 100).0.unwrap_err();
+        assert!(error.contains("HTTP 302"), "{error}");
+        let error = image_from(&[200], 11).0.unwrap_err();
+        assert!(error.contains("larger than"), "{error}");
     }
 
     #[test]

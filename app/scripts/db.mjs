@@ -167,7 +167,12 @@ function run([command, ...args]) {
   const result = spawnSync(command, args, {
     cwd: repoDir,
     stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL ?? address },
+    env: {
+      ...process.env,
+      DATABASE_URL: process.env.DATABASE_URL ?? address,
+      // Not in target/, because `cargo clean` would delete it.
+      BETA_PHOTOS: process.env.BETA_PHOTOS ?? join(repoDir, 'data', 'photos'),
+    },
   });
   if (result.error) fail(`can't run ${command}: ${result.error.message}`);
   process.exit(result.status ?? 1);

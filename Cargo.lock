@@ -144,6 +144,7 @@ dependencies = [
  "beta-db",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
  "ureq",
