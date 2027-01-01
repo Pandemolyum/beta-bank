@@ -1,5 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
-import { Activity, Downloads, isAbout } from '../core/downloads';
+import { Activity, Downloads } from '../core/downloads';
 import { megabytes, photoCount, sizeText } from './labels';
 import { Mark } from './mark';
 
@@ -59,12 +59,12 @@ export class DownloadProgress {
 
   protected readonly activity = computed(() => {
     const activity = this.downloads.activity();
-    return isAbout(activity, this.area()) ? activity : null;
+    return activity?.area === this.area() ? activity : undefined;
   });
 
   protected readonly problem = computed(() => {
     const problem = this.downloads.problem();
-    return isAbout(problem, this.area()) ? problem?.text : undefined;
+    return problem?.area === this.area() ? problem.text : undefined;
   });
 
   protected question({ count, bytes, isUpdate }: Extract<Activity, { step: 'asking' }>): string {

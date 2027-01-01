@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Download } from '../core/downloads';
+import { Download, bytesOf } from '../core/downloads';
 import { Icon } from './icon';
 import { CANT_READ, climbCount, missingText, sizeText } from './labels';
 import { Mark } from './mark';
@@ -52,8 +52,7 @@ export class DownloadRow {
   /** Of what is on the phone. */
   protected readonly size = computed(() => {
     const { info, missing } = this.download();
-    const images = info?.contents.images ?? [];
-    const bytes = images.reduce((sum, image) => sum + image.bytes, info?.pack_bytes ?? 0);
+    const bytes = info ? info.pack_bytes + bytesOf(info.contents.images) : 0;
     return sizeText(bytes - missing.bytes);
   });
 

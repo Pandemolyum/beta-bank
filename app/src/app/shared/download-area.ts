@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Downloads, isAbout } from '../core/downloads';
+import { Downloads } from '../core/downloads';
 import { DownloadProgress } from './download-progress';
 import { KeepFocus } from './keep-focus';
 import { ANOTHER_RUNS, CANT_READ, missingText } from './labels';
@@ -12,7 +12,7 @@ import { Mark } from './mark';
   imports: [DownloadProgress, KeepFocus, Mark, RouterLink],
   template: `
     <section appKeepFocus aria-label="Download">
-      <app-download-progress [area]="area()" />
+      <app-download-progress [area]="currentId()" />
       @if (!isRunning()) {
         @let isOff = this.isOff();
         @let download = this.download();
@@ -71,22 +71,25 @@ export class DownloadArea {
 
   private readonly downloads = inject(Downloads);
 
+  protected readonly currentId = computed(() => this.downloads.currentId(this.area()));
   protected readonly download = computed(() =>
-    this.downloads.list().find(({ area }) => area === this.area()),
+    this.downloads.list().find(({ area }) => area === this.currentId()),
   );
-  protected readonly isRunning = computed(() => isAbout(this.downloads.activity(), this.area()));
+  protected readonly isRunning = computed(
+    () => this.downloads.activity()?.area === this.currentId(),
+  );
   /** A download of another area runs. */
   protected readonly isOff = computed(() => this.downloads.activity() !== null);
   /** The router can reuse this component for another area, which nobody was asked about. */
   protected readonly isDeleting = linkedSignal({ source: this.area, computation: () => false });
 
   protected start(): void {
-    void this.downloads.start(this.area());
+    void this.downloads.start(this.currentId());
   }
 
   protected remove(): void {
     this.isDeleting.set(false);
-    void this.downloads.remove(this.area());
+    void this.downloads.remove(this.currentId());
   }
 
   protected readonly missingText = missingText;

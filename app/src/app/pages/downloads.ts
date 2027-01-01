@@ -1,5 +1,5 @@
 import { Component, ElementRef, computed, inject, signal } from '@angular/core';
-import { Downloads, isAbout } from '../core/downloads';
+import { Downloads, sourceOf } from '../core/downloads';
 import { Attribution } from '../shared/attribution';
 import { DownloadProgress } from '../shared/download-progress';
 import { DownloadRow } from '../shared/download-row';
@@ -22,10 +22,7 @@ export class DownloadsPage {
   /** The area whose "Delete" was tapped, and asks once more. */
   protected readonly deleting = signal<string | null>(null);
 
-  /** The names come from open data. All downloads have the same license and attribution. */
-  protected readonly source = computed(
-    () => this.downloads.list().find(({ info }) => info)?.info?.contents,
-  );
+  protected readonly source = computed(() => sourceOf(this.downloads.list()));
 
   protected start(area: string): void {
     this.deleting.set(null);
@@ -39,7 +36,6 @@ export class DownloadsPage {
     this.page.querySelector('h1')?.focus();
   }
 
-  protected readonly isAbout = isAbout;
   protected readonly sizeText = sizeText;
   protected readonly anotherRuns = ANOTHER_RUNS;
 }

@@ -12,7 +12,7 @@ import {
   putDownload,
   sizeOf,
 } from '../testing';
-import { Contents, Download, Downloads, PACK_FORMAT, isAbout } from './downloads';
+import { Contents, Download, Downloads, PACK_FORMAT } from './downloads';
 import { PACK_READER_LOADER } from './pack-reader';
 
 const URL = 'http://127.0.0.1:3000/v1';
@@ -310,30 +310,23 @@ describe('Downloads', () => {
     expect(names(files)).toEqual(before);
   });
 
-  it('is about both IDs as soon as the download has the new one', async () => {
+  it('has the new ID of an area as soon as its download has it', async () => {
     const files = new FakeDeviceFiles();
     put(files, packOf({ area: 'old' }));
     const { downloads, step, request, sendPack } = await openLoaded(files);
     const done = downloads.start('old');
     await sendPack('old', withImages([one], { area: 'new' }));
     await step('asking');
-    expect(['old', 'new'].map((area) => isAbout(downloads.activity(), area))).toEqual([
-      true,
-      false,
-    ]);
+    expect(downloads.activity()?.area).toBe('old');
+    expect(downloads.currentId('old')).toBe('old');
     downloads.confirm();
     const loading = await request(`images/${one.name}`);
     expect(state(downloads)).toEqual(['new incomplete']);
-    for (const area of ['old', 'new']) expect(isAbout(downloads.activity(), area)).toBe(true);
-    expect(isAbout(downloads.activity(), 'a1')).toBe(false);
+    expect(downloads.activity()?.area).toBe('new');
+    expect(downloads.currentId('old')).toBe('new');
     loading.error(new ProgressEvent('error'));
     await done;
-    expect(downloads.problem()).toEqual({
-      area: 'old',
-      newArea: 'new',
-      text: "Can't reach the server",
-    });
-    expect(isAbout(null, 'new')).toBe(false);
+    expect(downloads.problem()).toEqual({ area: 'new', text: "Can't reach the server" });
   });
 
   it('lists an incomplete download after a new start, and loads nothing', async () => {

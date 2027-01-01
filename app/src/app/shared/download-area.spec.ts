@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Download } from '../core/downloads';
-import { FakeDownloads, clean, fakeDownload } from '../testing';
+import { FakeDownloads, clean, fakeDownload, tapButton } from '../testing';
 import { DownloadArea } from './download-area';
 
 const CANT_READ = "This version of the app can't read this download. Update the download.";
@@ -19,9 +19,7 @@ async function render(download?: Download) {
   const page = fixture.nativeElement as HTMLElement;
   const buttons = () => [...page.querySelectorAll('button')];
   const tap = async (name: string) => {
-    const button = buttons().find((button) => clean(button) === name);
-    button?.focus();
-    button?.click();
+    tapButton(page, name);
     await fixture.whenStable();
   };
   return { page, downloads, fixture, buttons, tap, stable: () => fixture.whenStable() };
@@ -89,6 +87,19 @@ describe('DownloadArea', () => {
     await stable();
     expect(clean(page)).toBe('Checking the size… Cancel');
     expect(buttons().some((button) => button.disabled)).toBe(false);
+  });
+
+  it('follows its area to a new ID', async () => {
+    const { page, downloads, stable, tap } = await render();
+    downloads.newIds.set({ a1: 'new' });
+    downloads.activity.set({ step: 'checking', area: 'new' });
+    await stable();
+    expect(clean(page)).toBe('Checking the size… Cancel');
+    downloads.activity.set(null);
+    downloads.list.set([fakeDownload({ area: 'new' }, missing(1))]);
+    await stable();
+    await tap('Continue');
+    expect(downloads.start).toHaveBeenCalledExactlyOnceWith('new');
   });
 
   it('shows a problem above the state', async () => {

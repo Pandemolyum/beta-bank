@@ -1,8 +1,7 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { Downloads } from '../core/downloads';
-import { Server, answerOf } from '../core/server';
+import { Downloads, sourceOf } from '../core/downloads';
+import { Server, answerOf, isNoAnswer } from '../core/server';
 import { AreaRow } from '../shared/area-row';
 import { Attribution } from '../shared/attribution';
 import { DownloadRow } from '../shared/download-row';
@@ -59,11 +58,9 @@ export class Start {
 
   /** The downloads, if there are any and the server does not answer. */
   protected readonly offline = computed(() => {
-    const error = this.areas.error();
     const list = this.downloads();
-    if (!(error instanceof HttpErrorResponse) || error.status !== 0 || !list.length) return null;
-    // The names come from open data. All downloads have the same license and attribution.
-    return { list, source: list.find(({ info }) => info)?.info?.contents };
+    if (!isNoAnswer(this.areas.error()) || !list.length) return null;
+    return { list, source: sourceOf(list) };
   });
 
   constructor() {

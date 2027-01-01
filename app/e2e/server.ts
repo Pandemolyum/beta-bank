@@ -57,7 +57,7 @@ export const COPIES = new Map(
 );
 
 /** The pack of the made-up region. Its own copies are made up, so it gets those from above. */
-export const PACK = withCopies(load<Pack>('pack'));
+const PACK = withCopies(load<Pack>('pack'));
 
 function withCopies(pack: Pack): Pack {
   const copies = [...COPIES];
@@ -68,7 +68,7 @@ function withCopies(pack: Pack): Pack {
   return { ...pack, photos };
 }
 
-export const PACK_PATH = `/v1/packs/${region.area.id}`;
+const PACK_PATH = `/v1/packs/${region.area.id}`;
 
 /** The answers of the made-up server by their path. */
 export const ANSWERS = new Map<string, unknown>([
@@ -151,6 +151,8 @@ export async function walk(page: Page, names: string[]): Promise<void> {
     await expect(heading(page)).toHaveText(name);
   }
 }
+
+export const scrollPosition = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
 /** Everything to tap that is less than 44 pixels high, with its height. */
 export function tooLow(page: Page) {

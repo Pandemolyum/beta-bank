@@ -78,11 +78,12 @@ describe('DeviceFiles', () => {
     await files.writeText('downloads/a/info.json', '');
     await files.writeText('downloads/x.json', '');
     await files.remove('downloads/x.json');
-    await files.remove('downloads/a');
-    await files.remove('downloads/b');
+    await files.remove('downloads/a', true);
+    await files.remove('downloads/b', true);
+    await files.remove('downloads/b.json');
     expect([...plugin.entries.keys()]).toEqual(['downloads']);
-    plugin.stat = () => Promise.reject(new Error('no permission'));
-    await expect(files.remove('downloads')).rejects.toThrow('no permission');
+    plugin.rmdir = () => Promise.reject(new Error('no permission'));
+    await expect(files.remove('downloads', true)).rejects.toThrow('no permission');
   });
 
   it('reads a text from its local address', async () => {

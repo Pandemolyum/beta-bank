@@ -5,7 +5,7 @@ import { Directory, Encoding, Filesystem, FilesystemPlugin } from '@capacitor/fi
 /** What the app uses of the plugin. */
 export type FilesPlugin = Pick<
   FilesystemPlugin,
-  'deleteFile' | 'getUri' | 'readdir' | 'rename' | 'rmdir' | 'stat' | 'writeFile'
+  'deleteFile' | 'getUri' | 'readdir' | 'rename' | 'rmdir' | 'writeFile'
 >;
 
 /** The official Capacitor plugin, or `null` outside the app. Tests provide a fake one. */
@@ -57,11 +57,10 @@ export class DeviceFiles {
     await this.write(path, await toBase64(blob));
   }
 
-  /** A file or a folder. No error if it does not exist. */
-  async remove(path: string): Promise<void> {
+  /** A file, or a folder with all that is in it. No error if it does not exist. */
+  async remove(path: string, isFolder = false): Promise<void> {
     try {
-      const { type } = await this.plugin.stat({ path, directory });
-      if (type === 'directory') await this.plugin.rmdir({ path, directory, recursive: true });
+      if (isFolder) await this.plugin.rmdir({ path, directory, recursive: true });
       else await this.plugin.deleteFile({ path, directory });
     } catch (error) {
       if (!isMissing(error)) throw error;

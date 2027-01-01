@@ -25,7 +25,7 @@
   <ul class="rows">
     @for (download of downloads.list(); track download.area) {
       @let activity = downloads.activity();
-      @let isRunning = isAbout(activity, download.area);
+      @let isRunning = activity?.area === download.area;
       @let isOff = activity !== null;
       <li appKeepFocus>
         <app-download-row [download]="download" />

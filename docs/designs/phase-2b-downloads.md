@@ -518,8 +518,8 @@ export const FILESYSTEM_PLUGIN: InjectionToken<FilesystemPlugin | null>;
   /** Both write `<path>.part` and rename it. A file with this name must not exist yet. */
   writeText(path: string, text: string): Promise<void>;
   writeBlob(path: string, blob: Blob): Promise<void>;
-  /** A file or a folder. No error if it does not exist. */
-  remove(path: string): Promise<void>;
+  /** A file, or a folder with all that is in it. No error if it does not exist. */
+  remove(path: string, isFolder?: boolean): Promise<void>;
   /** The local address of a folder, with `/` at the end. */
   address(folder: string): Promise<string>;
 }
@@ -552,10 +552,7 @@ export interface Download {
   readonly state: 'complete' | 'incomplete' | 'unreadable';
   readonly missing: { readonly count: number; readonly bytes: number };
 }
-/**
- * `area` is the ID that the app asked for. Each one can also have a `newArea`: the ID that the
- * download has now, if the server has another one. The same for a `Problem`.
- */
+/** `area` is the ID that the app asked for, and after the pack is stored, that of the download. */
 export type Activity =
   | { readonly step: 'checking'; readonly area: string }
   /** `isUpdate` if there is an older download of this area. */
@@ -574,6 +571,8 @@ export type Activity =
   readonly problem: Signal<Problem | null>;
   /** Only after `read`, an empty list means that there are no downloads. */
   readonly listState: Signal<'reading' | 'read' | 'failed'>;
+  /** An open page can still have the old ID of an area that got a new one with its download. */
+  currentId(area: string): string;
   /** Reads what is on the phone, and then cleans up. Never throws. Call it once. */
   load(): Promise<void>;
   /** "Download", "Update" and "Continue". Does nothing while another download runs. */

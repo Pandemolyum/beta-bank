@@ -2,6 +2,8 @@ import {
   HttpClient,
   HttpContext,
   HttpContextToken,
+  HttpErrorResponse,
+  HttpEvent,
   HttpEventType,
   HttpInterceptorFn,
   HttpResourceRef,
@@ -9,7 +11,7 @@ import {
   httpResource,
 } from '@angular/common/http';
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
-import { Observable, filter, map, of, tap, timeout } from 'rxjs';
+import { Observable, TimeoutError, filter, map, of, tap, timeout } from 'rxjs';
 import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
 import type { Asked } from './pack-reader';
 
@@ -23,6 +25,7 @@ const TIMEOUT_MS = 10_000;
 
 /** For a pack and an image, which can need minutes: only as long as nothing arrives. */
 const SILENCE_MS = 30_000;
+const EVENTS = { observe: 'events', reportDownloadProgress: true } as const;
 
 /** Not longer, so that a new hazard does not stay hidden. */
 const KEEP_MS = 5 * 60 * 1000;
@@ -56,25 +59,14 @@ export class Server {
 
   /** The text of the pack of an area. Fails if no data arrives for 30 s. */
   pack(area: string): Observable<string> {
-    const options = { observe: 'events', reportDownloadProgress: true } as const;
-    return this.http.get(this.address('packs', area), { ...options, responseType: 'text' }).pipe(
-      timeout({ each: SILENCE_MS }),
-      filter((event) => event instanceof HttpResponse),
-      map((response) => response.body ?? ''),
-    );
+    const url = this.address('packs', area);
+    return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'text' }), '');
   }
 
   /** The same limit. `progress` gets the bytes of this image that have arrived so far. */
   image(name: string, progress: (bytes: number) => void): Observable<Blob> {
-    const options = { observe: 'events', reportDownloadProgress: true } as const;
-    return this.http.get(this.address('images', name), { ...options, responseType: 'blob' }).pipe(
-      timeout({ each: SILENCE_MS }),
-      tap((event) => {
-        if (event.type === HttpEventType.DownloadProgress) progress(event.loaded);
-      }),
-      filter((event) => event instanceof HttpResponse),
-      map((response) => response.body ?? new Blob()),
-    );
+    const url = this.address('images', name);
+    return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'blob' }), new Blob(), progress);
   }
 
   private request(list: string, asked: Asked) {
@@ -87,6 +79,29 @@ export class Server {
     const path = id === undefined ? list : `${list}/${encodeURIComponent(id)}`;
     return `${this.url}/v1/${path}`;
   }
+}
+
+/** Fails if no event arrives for too long. */
+function bodyOf<Body>(
+  events: Observable<HttpEvent<Body>>,
+  empty: Body,
+  progress?: (bytes: number) => void,
+): Observable<Body> {
+  return events.pipe(
+    timeout({ each: SILENCE_MS }),
+    tap((event) => {
+      if (event.type === HttpEventType.DownloadProgress) progress?.(event.loaded);
+    }),
+    filter((event) => event instanceof HttpResponse),
+    map(({ body }) => body ?? empty),
+  );
+}
+
+/** There is no network, or the server took too long. */
+export function isNoAnswer(error: unknown): boolean {
+  return (
+    error instanceof TimeoutError || (error instanceof HttpErrorResponse && error.status === 0)
+  );
 }
 
 /** `undefined` while it loads and after an error, when `value()` would throw. */

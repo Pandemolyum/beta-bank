@@ -1,16 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, Signal, computed, inject, signal } from '@angular/core';
-import { Observable, TimeoutError, firstValueFrom, takeUntil } from 'rxjs';
-import { Credit, License } from './api-types';
+import { Observable, firstValueFrom, takeUntil } from 'rxjs';
+import { Answer } from './api-types';
 import { DeviceFiles } from './device-files';
 import { Asked, PackProblem, PackReaders } from './pack-reader';
-import { Server } from './server';
+import { Server, isNoAnswer } from './server';
 
 /** What is inside a pack, as `beta-pack` says it. */
-export interface Contents {
+export interface Contents extends Answer {
   readonly format: number;
-  readonly license: License;
-  readonly attribution: readonly Credit[];
   /** The current ID, also if the app asked with an old one. */
   readonly area: string;
   readonly name: string | null;
@@ -39,37 +37,28 @@ export interface Download {
   readonly missing: { readonly count: number; readonly bytes: number };
 }
 
-/** What an activity or a problem is about. */
-interface About {
-  /** The ID that the app asked for. */
+/** `area` is the ID that the app asked for, and after the pack is stored, that of the download. */
+export type Activity =
+  | { readonly step: 'checking'; readonly area: string }
+  /** `isUpdate` if there is an older download of this area. */
+  | {
+      readonly step: 'asking';
+      readonly area: string;
+      readonly isUpdate: boolean;
+      readonly count: number;
+      readonly bytes: number;
+    }
+  /** `doneBytes` of `bytes` are loaded. */
+  | {
+      readonly step: 'loading';
+      readonly area: string;
+      readonly doneBytes: number;
+      readonly bytes: number;
+    };
+
+export interface Problem {
   readonly area: string;
-  /** The ID that the download has now, if the server has another one for this area. */
-  readonly newArea?: string;
-}
-
-export type Activity = About &
-  (
-    | { readonly step: 'checking' }
-    /** `isUpdate` if there is an older download of this area. */
-    | {
-        readonly step: 'asking';
-        readonly isUpdate: boolean;
-        readonly count: number;
-        readonly bytes: number;
-      }
-    /** `doneBytes` of `bytes` are loaded. */
-    | {
-        readonly step: 'loading';
-        readonly doneBytes: number;
-        readonly bytes: number;
-      }
-  );
-
-export type Problem = About & { readonly text: string };
-
-/** Also if the page or the download has the other one of the two IDs. */
-export function isAbout(item: About | null, area: string): boolean {
-  return item !== null && (item.area === area || item.newArea === area);
+  readonly text: string;
 }
 
 export interface Found {
@@ -154,6 +143,9 @@ export class Downloads {
   private readonly currentProblem = signal<Problem | null>(null);
   readonly problem = this.currentProblem.asReadonly();
 
+  /** The new IDs of areas whose old ID the app asked for, since its start. */
+  private readonly newIds = signal<ReadonlyMap<string, string>>(new Map());
+
   /** The local address of the folder with the images. */
   private imagesAddress = '';
   private readonly currentListState = signal<'reading' | 'read' | 'failed'>('reading');
@@ -172,27 +164,30 @@ export class Downloads {
 
   /** Reads what is on the phone, and then cleans up. Never throws. Call it once. */
   async load(): Promise<void> {
-    if (this.isAvailable) {
-      try {
-        this.imagesAddress = await this.files.address(IMAGES);
-        const listing = this.listImages().catch((error: unknown) => {
-          console.error(error);
-          this.isUnsure = true;
-        });
-        const [root] = await Promise.all([this.files.list(ROOT), listing]);
-        const areas = root.filter(({ name, isFolder }) => isFolder && `${ROOT}/${name}` !== IMAGES);
-        const folders = await Promise.all(areas.map(({ name }) => this.readFolder(name)));
-        this.folders.set(folders.filter(isDownload));
-        this.currentListState.set('read');
-      } catch (error) {
+    if (!this.isAvailable) return;
+    try {
+      const listing = this.listImages().catch((error: unknown) => {
         console.error(error);
         this.isUnsure = true;
-        this.currentListState.set('failed');
-      }
-      this.known.resolve();
-      await this.cleanUp();
+      });
+      const reading = [this.files.address(IMAGES), this.readFolders(), listing] as const;
+      const [address, folders] = await Promise.all(reading);
+      this.imagesAddress = address;
+      this.folders.set(folders.filter(isDownload));
+      this.currentListState.set('read');
+    } catch (error) {
+      console.error(error);
+      this.isUnsure = true;
+      this.currentListState.set('failed');
     }
+    this.known.resolve();
+    await this.cleanUp();
     this.loaded.resolve();
+  }
+
+  /** An open page can still have the old ID of an area that got a new one with its download. */
+  currentId(area: string): string {
+    return this.newIds().get(area) ?? area;
   }
 
   /** "Download", "Update" and "Continue". Does nothing while another download runs. */
@@ -203,8 +198,6 @@ export class Downloads {
     const controller = new AbortController();
     const cancelled = controller.signal;
     this.abort = () => controller.abort();
-    const { promise: confirmed, resolve } = deferred();
-    this.agree = resolve;
     try {
       await Promise.race([this.last, failOn(cancelled)]);
     } catch {
@@ -214,13 +207,12 @@ export class Downloads {
     }
     let problem: string | undefined;
     try {
-      await this.run(area, confirmed, cancelled);
+      await this.run(area, cancelled);
     } catch (error) {
       if (!cancelled.aborted) problem = problemText(error);
     }
     await this.cleanUp();
-    const newArea = this.activity()?.newArea;
-    if (problem) this.currentProblem.set({ area, newArea, text: problem });
+    if (problem) this.currentProblem.set({ area: this.currentId(area), text: problem });
     this.currentActivity.set(null);
   }
 
@@ -259,9 +251,7 @@ export class Downloads {
     if (!this.isAvailable) return undefined;
     if (this.listState() !== 'reading') return this.find(asked);
     const timeout = new Promise<void>((resolve) => setTimeout(resolve, LIST_TIMEOUT_MS));
-    return Promise.race([this.known.promise, timeout]).then(() =>
-      this.listState() !== 'reading' ? this.find(asked) : undefined,
-    );
+    return Promise.race([this.known.promise, timeout]).then(() => this.find(asked));
   }
 
   // ---------- Answers ----------
@@ -309,7 +299,7 @@ export class Downloads {
 
   // ---------- Downloading ----------
 
-  private async run(area: string, confirmed: Promise<void>, cancelled: AbortSignal): Promise<void> {
+  private async run(area: string, cancelled: AbortSignal): Promise<void> {
     const pack = await until(this.server.pack(area), cancelled);
     const downloadedAt = new Date();
     const contents = await this.readers.contents(pack);
@@ -317,9 +307,11 @@ export class Downloads {
     await saving(this.listImages());
     cancelled.throwIfAborted();
 
-    const missing = contents.images.filter(({ name }) => !this.images().has(name));
-    const bytes = missing.reduce((sum, image) => sum + image.bytes, 0);
+    const missing = this.missingOf(contents);
+    const bytes = bytesOf(missing);
     if (missing.length) {
+      const { promise: confirmed, resolve } = deferred();
+      this.agree = resolve;
       const older = [contents.area, area.toLowerCase()];
       const isUpdate = this.folders().some((folder) => older.includes(folder.area));
       const count = missing.length;
@@ -329,16 +321,13 @@ export class Downloads {
     }
     await this.store(area, pack, contents, downloadedAt, cancelled);
 
-    // The download has this ID now, so the pages must find the progress under it too.
-    const newArea = contents.area === area.toLowerCase() ? undefined : contents.area;
     let done = 0;
     for (const image of missing) {
       cancelled.throwIfAborted();
       const progress = (loaded: number) => {
         const doneBytes = done + Math.min(loaded, image.bytes);
-        this.currentActivity.set({ step: 'loading', area, newArea, doneBytes, bytes });
+        this.currentActivity.set({ step: 'loading', area: contents.area, doneBytes, bytes });
       };
-      progress(0);
       const blob = await this.loadImage(image, progress, cancelled);
       if (!blob) continue;
       await saving(this.files.writeBlob(`${IMAGES}/${image.name}`, blob));
@@ -379,7 +368,7 @@ export class Downloads {
   ): Promise<void> {
     const { area } = contents;
     const folder = `${ROOT}/${area}`;
-    const older = (await saving(this.files.list(folder))).map(({ name }) => name);
+    const older = await saving(this.names(folder));
     // Higher than all others, also if the clock was changed.
     const time = Math.max(downloadedAt.getTime(), ...older.map((name) => timeOf(name) + 1));
     const pack = `pack-${time}.json`;
@@ -400,14 +389,15 @@ export class Downloads {
     const current = { file, info };
     const hasUnreadableInfo = before?.hasUnreadableInfo ?? false;
     this.setFolder(area, { area, current, hasUnreadableInfo });
-    if (before?.current) this.readers.forget(packPath(before.current.info));
+    const old = asked.toLowerCase();
+    if (old !== area) {
+      this.newIds.update((ids) => new Map(ids).set(old, area));
+      this.currentActivity.update((activity) => activity && { ...activity, area });
+    }
     try {
       // Also those that can't be read: the new one replaces them.
-      for (const name of older.filter((name) => name.startsWith('info-'))) {
-        await this.files.remove(`${folder}/${name}`);
-      }
+      await this.removeInfos(folder, older);
       this.setFolder(area, { area, current, hasUnreadableInfo: false });
-      const old = asked.toLowerCase();
       if (old !== area && this.folders().some((folder) => folder.area === old)) {
         await this.removeFolder(old);
       }
@@ -418,15 +408,31 @@ export class Downloads {
 
   // ---------- Files ----------
 
-  private async listImages(): Promise<void> {
-    const images = await this.files.list(IMAGES);
-    const names = images.map(({ name }) => name).filter((name) => !name.endsWith('.part'));
-    this.images.set(new Set(names));
+  private async names(folder: string): Promise<string[]> {
+    return (await this.files.list(folder)).map(({ name }) => name);
   }
 
+  private async listImages(): Promise<void> {
+    const names = await this.names(IMAGES);
+    this.images.set(new Set(names.filter((name) => !name.endsWith('.part'))));
+  }
+
+  private missingOf({ images }: Contents): Contents['images'] {
+    return images.filter(({ name }) => !this.images().has(name));
+  }
+
+  /** The reader forgets a pack that is replaced or gone. */
   private setFolder(area: string, folder: Folder | undefined): void {
+    const before = this.folders().find((other) => other.area === area)?.current;
     const others = this.folders().filter((other) => other.area !== area);
     this.folders.set(folder ? [...others, folder] : others);
+    if (before && before.file !== folder?.current?.file) this.readers.forget(packPath(before.info));
+  }
+
+  private async readFolders(): Promise<readonly Folder[]> {
+    const root = await this.files.list(ROOT);
+    const areas = root.filter(({ name, isFolder }) => isFolder && `${ROOT}/${name}` !== IMAGES);
+    return Promise.all(areas.map(({ name }) => this.readFolder(name)));
   }
 
   /** Never fails. */
@@ -434,7 +440,7 @@ export class Downloads {
     let hasUnreadableInfo = false;
     let current: Folder['current'];
     try {
-      const names = (await this.files.list(`${ROOT}/${area}`)).map(({ name }) => name);
+      const names = await this.names(`${ROOT}/${area}`);
       const infos = names.filter((name) => /^info-\d+\.json$/.test(name));
       for (const file of infos.sort((a, b) => timeOf(b) - timeOf(a))) {
         try {
@@ -455,14 +461,15 @@ export class Downloads {
   /** The `info` files first, so that a part of a download never counts as one. */
   private async removeFolder(area: string): Promise<void> {
     const folder = `${ROOT}/${area}`;
-    const names = (await this.files.list(folder)).map(({ name }) => name);
+    await this.removeInfos(folder, await this.names(folder));
+    this.setFolder(area, undefined);
+    await this.files.remove(folder, true);
+  }
+
+  private async removeInfos(folder: string, names: readonly string[]): Promise<void> {
     for (const name of names.filter((name) => name.startsWith('info-'))) {
       await this.files.remove(`${folder}/${name}`);
     }
-    const before = this.folders().find((folder) => folder.area === area);
-    this.setFolder(area, undefined);
-    if (before?.current) this.readers.forget(packPath(before.current.info));
-    await this.files.remove(folder);
   }
 
   /** Removes what no current `info` file names. Never throws. */
@@ -471,32 +478,28 @@ export class Downloads {
     // Nobody knows which files an `info` file names that can't be read.
     if (this.isUnsure || folders.some((folder) => folder.hasUnreadableInfo)) return;
     try {
-      const infos = new Map(folders.map(({ area, current }) => [area, current]));
+      const needed = new Set([IMAGES]);
+      for (const { area, current } of folders) {
+        const folder = `${ROOT}/${area}`;
+        needed.add(folder);
+        if (!current) continue;
+        needed.add(`${folder}/${current.file}`).add(packPath(current.info));
+        for (const { name } of current.info.contents.images) needed.add(`${IMAGES}/${name}`);
+      }
       for (const { name, isFolder } of await this.files.list(ROOT)) {
         const path = `${ROOT}/${name}`;
-        if (path === IMAGES) continue;
-        const current = infos.get(name);
-        if (!isFolder || !current) {
-          await this.files.remove(path);
+        if (!needed.has(path)) {
+          await this.files.remove(path, isFolder);
           continue;
         }
         // The `info` files are the first ones in this order.
-        const names = (await this.files.list(path)).map(({ name }) => name).sort();
-        for (const name of names) {
-          if (name !== current.file && name !== current.info.pack) {
-            await this.files.remove(`${path}/${name}`);
-          }
+        for (const name of (await this.names(path)).sort()) {
+          if (!needed.has(`${path}/${name}`)) await this.files.remove(`${path}/${name}`);
         }
       }
-      const needed = new Set(
-        [...infos.values()].flatMap(
-          (current) => current?.info.contents.images.map(({ name }) => name) ?? [],
-        ),
+      this.images.update(
+        (names) => new Set([...names].filter((name) => needed.has(`${IMAGES}/${name}`))),
       );
-      for (const { name } of await this.files.list(IMAGES)) {
-        if (!needed.has(name)) await this.files.remove(`${IMAGES}/${name}`);
-      }
-      this.images.update((names) => new Set([...names].filter((name) => needed.has(name))));
     } catch (error) {
       console.error(error);
     }
@@ -504,19 +507,25 @@ export class Downloads {
 
   private describe({ area, current }: Folder): Download {
     const info = current?.info;
-    const missing = info?.contents.images.filter(({ name }) => !this.images().has(name)) ?? [];
+    const missing = info ? this.missingOf(info.contents) : [];
     const canRead =
       info && info.contents.format === PACK_FORMAT && !this.brokenPacks().has(packPath(info));
     return {
       area,
       info,
       state: !canRead ? 'unreadable' : missing.length ? 'incomplete' : 'complete',
-      missing: {
-        count: missing.length,
-        bytes: missing.reduce((sum, { bytes }) => sum + bytes, 0),
-      },
+      missing: { count: missing.length, bytes: bytesOf(missing) },
     };
   }
+}
+
+/** For the names, which come from open data. All downloads have the same license and attribution. */
+export function sourceOf(list: readonly Download[]): Answer | undefined {
+  return list.find(({ info }) => info)?.info?.contents;
+}
+
+export function bytesOf(images: Contents['images']): number {
+  return images.reduce((sum, { bytes }) => sum + bytes, 0);
 }
 
 /** A folder without any `info` file is none. */
@@ -551,11 +560,7 @@ function readInfo(text: string, area: string): DownloadInfo {
 /** The value, unless the climber cancels before. */
 function until<T>(source: Observable<T>, cancelled: AbortSignal): Promise<T> {
   cancelled.throwIfAborted();
-  // `fromEvent` would add more code to the start of the app than this.
-  const cancelling = new Observable<void>((observer) => {
-    cancelled.addEventListener('abort', () => observer.next(), { once: true });
-  });
-  return firstValueFrom(source.pipe(takeUntil(cancelling)));
+  return firstValueFrom(source.pipe(takeUntil(failOn(cancelled))));
 }
 
 /** Fails as soon as the climber cancels. */
@@ -585,12 +590,6 @@ async function saving<Result>(work: Promise<Result>): Promise<Result> {
 async function sha256(blob: Blob): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function isNoAnswer(error: unknown): boolean {
-  return (
-    error instanceof TimeoutError || (error instanceof HttpErrorResponse && error.status === 0)
-  );
 }
 
 function problemText(error: unknown): string {

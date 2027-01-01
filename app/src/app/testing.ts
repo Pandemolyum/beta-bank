@@ -67,11 +67,6 @@ export class FakeFilesystem implements FilesPlugin {
     return { files: paths.map((path) => this.describe(path)) };
   };
 
-  stat: FilesPlugin['stat'] = async ({ path }) => {
-    if (!this.entries.has(path)) throw missing('stat', path);
-    return this.describe(path);
-  };
-
   writeFile: FilesPlugin['writeFile'] = async ({ path, data, encoding, recursive }) => {
     if (typeof data !== 'string') throw new Error("The 'writeFile' input parameters aren't valid.");
     // Throws if it is no Base64.
@@ -259,6 +254,13 @@ export function fakeDownload(
   return { area: inside.area, info, state: 'complete', missing, ...change };
 }
 
+/** As a tap by a climber, which also moves the focus. */
+export function tapButton(inside: Element, name: string): void {
+  const button = [...inside.querySelectorAll('button')].find((button) => clean(button) === name);
+  button?.focus();
+  button?.click();
+}
+
 /** What the pages see of `Downloads`. A test sets its signals. */
 export class FakeDownloads {
   readonly list = signal<readonly Download[]>([]);
@@ -271,6 +273,9 @@ export class FakeDownloads {
   readonly cancel = vi.fn<Downloads['cancel']>();
   readonly remove = vi.fn<Downloads['remove']>(async () => undefined);
   readonly answer = () => undefined;
+  /** From old IDs to new ones. */
+  readonly newIds = signal<Readonly<Record<string, string>>>({});
+  readonly currentId = (area: string) => this.newIds()[area] ?? area;
 
   constructor(readonly isAvailable = true) {}
 

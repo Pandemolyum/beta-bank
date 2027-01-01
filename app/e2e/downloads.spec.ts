@@ -7,6 +7,7 @@ import {
   photo,
   region,
   rowLink,
+  scrollPosition,
   serve,
   start,
   stop,
@@ -88,7 +89,7 @@ test('going back leads to the old position in a list from a download', async ({ 
   await openOffline(page);
   await page.setViewportSize({ width: 400, height: 300 });
   await walk(page, [AREA, ...WAY.slice(0, 2)]);
-  const position = () => page.evaluate(() => Math.round(window.scrollY));
+  const position = () => scrollPosition(page);
   await expect.poll(position).toBe(0);
   const link = rowLink(page, 'Long');
   await link.scrollIntoViewIfNeeded();

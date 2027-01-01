@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { FakeDownloads, clean, fakeDownload, texts } from '../testing';
+import { FakeDownloads, clean, fakeDownload, tapButton, texts } from '../testing';
 import { DownloadsPage } from './downloads';
 
 async function render(downloads = new FakeDownloads()) {
@@ -12,9 +12,7 @@ async function render(downloads = new FakeDownloads()) {
   const row = (number: number) => page.querySelectorAll('.rows > li')[number];
   const buttons = (number: number) => [...row(number).querySelectorAll('button')];
   const tap = async (number: number, name: string) => {
-    const button = buttons(number).find((button) => clean(button) === name);
-    button?.focus();
-    button?.click();
+    tapButton(row(number), name);
     await fixture.whenStable();
   };
   return { page, row, buttons, tap, stable: () => fixture.whenStable() };
@@ -65,20 +63,6 @@ describe('DownloadsPage', () => {
       expect(clean(page)).toContain('Vermont');
     },
   );
-
-  it('shows the progress at a download that got a new ID', async () => {
-    const downloads = three();
-    const activity = {
-      step: 'loading',
-      area: 'old',
-      newArea: 'a2',
-      doneBytes: 1,
-      bytes: 2,
-    } as const;
-    downloads.activity.set(activity);
-    const { buttons } = await render(downloads);
-    expect(texts(buttons(1))).toEqual(['Cancel']);
-  });
 
   it('lists the downloads with their buttons, their sum and the attribution', async () => {
     const { page, buttons } = await render(three());
