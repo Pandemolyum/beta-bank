@@ -13,6 +13,9 @@
   @if (downloadedAt(); as downloadedAt) {
     <app-download-note [downloadedAt]="downloadedAt" />
   }
+  <p>
+    <a class="touch-link" routerLink="/map" [queryParams]="{ area: area.id }">Map</a>
+  </p>
   @if (canDownload) {
     <app-download-area [area]="area.id" />
   }

@@ -286,10 +286,18 @@ describe('Area', () => {
     const { go } = await open(downloads);
     const page = await go(crag);
     const section = page.querySelector('app-download-area');
-    // Below the warnings, and above the lists.
-    expect(section?.previousElementSibling?.tagName).toBe('APP-WARNINGS');
+    // Below the warnings and the link to the map, and above the lists.
+    const link = section?.previousElementSibling;
+    expect(link?.textContent?.trim()).toBe('Map');
+    expect(link?.previousElementSibling?.tagName).toBe('APP-WARNINGS');
     section?.querySelector('button')?.click();
     expect(downloads.start).toHaveBeenCalledExactlyOnceWith(crag.area.id);
+  });
+
+  it('has a link to its map, with the ID of the answer', async () => {
+    const page = await render(crag);
+    const links = [...page.querySelectorAll('a')].filter((link) => link.textContent === 'Map');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([`/map?area=${crag.area.id}`]);
   });
 
   it('has no button for a download in a browser', async () => {

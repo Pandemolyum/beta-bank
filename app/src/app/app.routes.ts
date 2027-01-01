@@ -11,6 +11,8 @@ export const routes: Routes = [
   // The name of the file is not a part of the path, because many web servers treat a path that ends
   // in `.jpg` as a file.
   { path: 'photo', loadComponent: () => import('./pages/photo').then((file) => file.PhotoPage) },
+  // The chosen area is a parameter, because the map also works without one.
+  { path: 'map', loadComponent: () => import('./pages/map').then((file) => file.MapPage) },
   {
     path: 'settings',
     loadComponent: () => import('./pages/settings').then((file) => file.SettingsPage),

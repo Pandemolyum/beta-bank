@@ -8,7 +8,7 @@ import { LoadState } from './load-state';
 async function render(
   error: Error | undefined,
   isLoading = false,
-  what: 'start' | 'area' | 'climb' | 'photo' = 'climb',
+  what: 'start' | 'map' | 'area' | 'climb' | 'photo' = 'climb',
   isApp = false,
 ) {
   TestBed.configureTestingModule({
@@ -60,9 +60,11 @@ describe('LoadState', () => {
     },
   );
 
-  it('says nothing about downloads on the start page, after another error, and in a browser', async () => {
+  it('says nothing about downloads at the start, for the map, after another error, and in a browser', async () => {
     for (const [error, what, isApp, text] of [
       [status(0), 'start', true, "Can't reach the server"],
+      [status(0), 'map', true, "Can't reach the server"],
+      [status(0), 'map', false, "Can't reach the server"],
       [status(500), 'climb', true, 'The server has a problem'],
       [status(0), 'climb', false, "Can't reach the server"],
     ] as const) {

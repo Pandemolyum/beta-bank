@@ -34,7 +34,7 @@ const NOT_DOWNLOADED = "Can't reach the server. This page is not in your downloa
 export class LoadState {
   readonly resource =
     input.required<Pick<HttpResourceRef<unknown>, 'error' | 'isLoading' | 'reload'>>();
-  readonly what = input.required<'start' | 'area' | 'climb' | 'photo'>();
+  readonly what = input.required<'start' | 'map' | 'area' | 'climb' | 'photo'>();
 
   /** Only in the app. */
   private readonly canDownload = inject(Downloads).isAvailable;
@@ -51,7 +51,8 @@ export class LoadState {
         };
       // Also after the timeout.
       case 0:
-        return this.canDownload && what !== 'start'
+        // The start and the map also show the downloads, so there were none.
+        return this.canDownload && what !== 'start' && what !== 'map'
           ? { text: NOT_DOWNLOADED, canTryAgain: true, hasDownloads: true }
           : { text: "Can't reach the server", canTryAgain: true };
       default:

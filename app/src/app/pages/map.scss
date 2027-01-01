@@ -1,0 +1,52 @@
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.375rem;
+  margin-top: var(--space-small);
+}
+
+.stage {
+  position: relative;
+  height: 65dvh;
+  min-height: 240px;
+  margin-top: var(--space);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.map {
+  position: absolute;
+  inset: 0;
+}
+
+// Always visible, as the licenses want it. The links are below the map.
+.credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0.125rem 0.375rem;
+  background: rgb(255 255 255 / 85%);
+  color: #1b201e;
+  font-size: 0.75rem;
+  // A finger there moves the map.
+  pointer-events: none;
+}
+
+.rows {
+  margin-top: var(--space);
+}
+
+// MapLibre makes these elements, so they don't have the attribute of this component.
+:host ::ng-deep {
+  .maplibregl-ctrl-group button {
+    width: var(--touch-height);
+    height: var(--touch-height);
+  }
+
+  .maplibregl-ctrl-bottom-left {
+    bottom: var(--credit-height, 0);
+  }
+}

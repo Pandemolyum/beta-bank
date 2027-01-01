@@ -11,8 +11,8 @@ import {
   httpResource,
 } from '@angular/common/http';
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
-import { Observable, TimeoutError, filter, map, of, tap, timeout } from 'rxjs';
-import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
+import { Observable, TimeoutError, filter, firstValueFrom, map, of, tap, timeout } from 'rxjs';
+import { AreaAnswer, AreasAnswer, ClimbAnswer, MapAnswer, PhotoAnswer } from './api-types';
 import type { Asked } from './pack-reader';
 
 /** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
@@ -55,6 +55,25 @@ export class Server {
   /** By its name on Wikimedia Commons, without `File:`. */
   photo(file: Signal<string>) {
     return httpResource<PhotoAnswer>(() => this.request('photos', { kind: 'photo', id: file() }));
+  }
+
+  /** All crags and map files. Call it in an injection context. */
+  map(): HttpResourceRef<MapAnswer | undefined> {
+    return httpResource<MapAnswer>(() => ({ url: this.address('map'), timeout: TIMEOUT_MS }));
+  }
+
+  /** A part of a map file. Fails after 10 s. */
+  async mapPart(name: string, offset: number, length: number): Promise<ArrayBuffer> {
+    const { status, body } = await firstValueFrom(
+      this.http.get(this.address('maps', name), {
+        headers: { Range: `bytes=${offset}-${offset + length - 1}` },
+        observe: 'response',
+        responseType: 'arraybuffer',
+        timeout: TIMEOUT_MS,
+      }),
+    );
+    if (status !== 206 || !body) throw new Error(`${name}: HTTP ${status} in place of a part`);
+    return body;
   }
 
   /** The text of the pack of an area. Fails if no data arrives for 30 s. */

@@ -1,0 +1,82 @@
+@if (hasProblem()) {
+  <app-load-state [resource]="resource" what="map" />
+} @else {
+  <app-page-heading text="Map" />
+  @if (!start()) {
+    <p class="note" role="status">Loading…</p>
+  } @else {
+    @if (mapNote(); as note) {
+      <p class="note">
+        <app-mark>{{ note.text }}</app-mark>
+        @if (note.canUpdate) {
+          <a class="touch-link small" routerLink="/downloads">Update it.</a>
+        }
+      </p>
+    }
+    @if (serverNote(); as note) {
+      <p class="note" role="status">
+        <app-mark>{{ note }}</app-mark>
+      </p>
+    }
+    @if (isWithoutCrags()) {
+      <p class="note">This area has no crags on the map.</p>
+    }
+    @if (isNotDrawn()) {
+      <p class="note" role="alert">
+        <app-mark>This device can't show the map.</app-mark>
+      </p>
+    } @else {
+      <div class="stage" [style.--credit-height.px]="creditSize().height">
+        <div #map class="map"></div>
+        <p #credit class="credit">
+          © OpenStreetMap contributors, Protomaps, ESA WorldCover.
+          @if (mapDate(); as date) {
+            {{ date }}
+          }
+        </p>
+      </div>
+    }
+    <div aria-live="polite">
+      @if (chosen().length) {
+        <ul class="rows">
+          @for (crag of chosen(); track crag.id) {
+            <li><app-crag-row [crag]="crag" /></li>
+          }
+        </ul>
+      }
+    </div>
+    <p class="note">Points and paths can be wrong, closed or missing.</p>
+    <p class="small muted">
+      Map:
+      <a
+        class="touch-link"
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noopener"
+        >© OpenStreetMap contributors</a
+      >
+      (<a
+        class="touch-link"
+        href="https://opendatacommons.org/licenses/odbl/1-0/"
+        target="_blank"
+        rel="noopener"
+        >ODbL</a
+      >),
+      <a class="touch-link" href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a
+      >,
+      <a class="touch-link" href="https://esa-worldcover.org" target="_blank" rel="noopener"
+        >ESA WorldCover</a
+      >
+      (<a
+        class="touch-link"
+        href="https://creativecommons.org/licenses/by/4.0/"
+        target="_blank"
+        rel="noopener"
+        >CC BY 4.0</a
+      >)
+    </p>
+    @if (source(); as source) {
+      <app-attribution [answer]="source" />
+    }
+  }
+}

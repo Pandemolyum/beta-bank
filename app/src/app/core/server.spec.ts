@@ -7,17 +7,19 @@ import areasFile from '../../../../fixtures/api/areas.json';
 import climbFile from '../../../../fixtures/api/climb.json';
 import cragFile from '../../../../fixtures/api/crag.json';
 import longWallFile from '../../../../fixtures/api/long-wall.json';
+import mapAnswerFile from '../../../../fixtures/api/map.json';
 import photoFile from '../../../../fixtures/api/photo.json';
 import regionFile from '../../../../fixtures/api/region.json';
-import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
+import { AreaAnswer, AreasAnswer, ClimbAnswer, MapAnswer, PhotoAnswer } from './api-types';
 import { SERVER_PROVIDERS } from '../testing';
-import { Server } from './server';
+import { Server, isNoAnswer } from './server';
 
 // The compiler checks that each file has the fields of its type.
 const areas: AreasAnswer = areasFile;
 const areaAnswers: AreaAnswer[] = [regionFile, longWallFile, cragFile];
 const climb: ClimbAnswer = climbFile;
 const photo: PhotoAnswer = photoFile;
+const mapFile: MapAnswer = mapAnswerFile;
 
 const URL = 'http://127.0.0.1:3000/v1';
 
@@ -123,6 +125,34 @@ describe('Server', () => {
     expect(packs).toEqual(['{}', '{}']);
     expect(images.map(({ size }) => size)).toEqual([4, 6, 4, 6]);
     expect(progress.mock.calls).toEqual([[3], [5], [3], [5]]);
+  });
+
+  it('asks for a part of a map file', async () => {
+    const server = TestBed.inject(Server);
+    const ask = () => {
+      const part = server.mapPart('x.pmtiles', 100, 20);
+      const request = http.expectOne(`${URL}/maps/x.pmtiles`);
+      expect(request.request.headers.get('Range')).toBe('bytes=100-119');
+      return { part, request };
+    };
+    const first = ask();
+    first.request.flush(new ArrayBuffer(20), { status: 206, statusText: 'x' });
+    expect((await first.part).byteLength).toBe(20);
+    // The whole file would be taken for a part.
+    const second = ask();
+    second.request.flush(new ArrayBuffer(500));
+    await expect(second.part).rejects.toThrow('HTTP 200');
+    const third = ask();
+    third.request.error(new ProgressEvent('error'));
+    await expect(third.part).rejects.toSatisfy(isNoAnswer);
+  });
+
+  it('asks for the map', async () => {
+    const server = TestBed.inject(Server);
+    const resource = TestBed.runInInjectionContext(() => server.map());
+    TestBed.tick();
+    http.expectOne(`${URL}/map`).flush(mapFile);
+    await vi.waitFor(() => expect(resource.value()).toEqual(mapFile));
   });
 
   it('gives up on a pack, an image or a map only after 30 seconds without data', () => {

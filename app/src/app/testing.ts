@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import type { MapFile } from './core/api-types';
+import type { CragEntry, MapFile } from './core/api-types';
 import { BETA_CORE_LOADER, BetaCore, BetaCoreApi } from './core/beta-core';
 import { DeviceFiles, FilesPlugin } from './core/device-files';
 import { answerFromDownload } from './core/download-answers';
@@ -20,6 +20,8 @@ import {
 import { PACK_READER_LOADER, PackReaderApi } from './core/pack-reader';
 import { keepAnswers } from './core/server';
 import { Choices, PREFERENCES_PLUGIN, Settings } from './core/settings';
+import type { Crag } from './map/map-data';
+import { MAP_VIEW, MapViewApi, MapViewOptions } from './map/map-view';
 
 /** Requests as in the app, but answered by the test. */
 export const SERVER_PROVIDERS = [
@@ -322,6 +324,49 @@ export class FakeDownloads {
   constructor(readonly isAvailable = true) {}
 
   readonly provider = { provide: Downloads, useValue: this };
+}
+
+/** A point of the map. */
+export const fakeCrag = (id: string, change: Partial<CragEntry> = {}): CragEntry => ({
+  id,
+  name: `Crag ${id}`,
+  other_names: [],
+  kind: 'crag',
+  place: { latitude: 37.7, longitude: -83.7, what: 'centre' },
+  is_placed: true,
+  climb_count: 3,
+  first_climbs: [],
+  has_hazards: false,
+  places_apart: null,
+  above: [],
+  ...change,
+});
+
+/** In place of MapLibre, because the test environment has no WebGL. */
+export class FakeMapView {
+  /** Of each map that was drawn. */
+  readonly drawn: MapViewOptions[] = [];
+  crags: readonly Crag[] = [];
+  /** MapLibre can't be loaded, or there is no WebGL. */
+  isBroken = false;
+  readonly reloadTiles = vi.fn<MapViewApi['reloadTiles']>();
+  readonly remove = vi.fn<MapViewApi['remove']>();
+
+  get options(): MapViewOptions {
+    const options = this.drawn.at(-1);
+    if (!options) throw new Error('no map was drawn');
+    return options;
+  }
+
+  readonly provider = {
+    provide: MAP_VIEW,
+    useValue: async (options: MapViewOptions): Promise<MapViewApi> => {
+      if (this.isBroken) throw new Error('no WebGL');
+      this.drawn.push(options);
+      const setCrags = (crags: readonly Crag[]) => void (this.crags = crags);
+      return { setCrags, reloadTiles: this.reloadTiles, remove: this.remove };
+    },
+  };
 }
 
 /** What the made-up `beta-core` can convert. Real results of the tables. */
