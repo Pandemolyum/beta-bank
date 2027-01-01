@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::answer::{self, AreaParts, Photos, areas_with_first_climbs, files, sorted_routes};
 use crate::collect::{to_map, to_set};
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License};
-use crate::format::{FORMAT, IMAGE_TYPES, OpenBetaRow, OsmRow, Pack};
+use crate::format::{FORMAT, IMAGE_TYPES, OpenBetaRow, OsmRow, Pack, is_sha256};
 use crate::object::{self, Links, Loaded, Objects};
 use crate::photo::LoadedPhoto;
 use crate::tree::{self, Above, Child, child_ids};
@@ -337,11 +337,8 @@ impl Reader {
 
 /// The app uses the name of a copy as the name of a file, so nothing else may be in it.
 fn is_image_name(name: &str) -> bool {
-    let is_digit = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
     name.split_once('.').is_some_and(|(digits, ending)| {
-        digits.len() == 64
-            && digits.bytes().all(is_digit)
-            && IMAGE_TYPES.iter().any(|(_, known)| *known == ending)
+        is_sha256(digits) && IMAGE_TYPES.iter().any(|(_, known)| *known == ending)
     })
 }
 

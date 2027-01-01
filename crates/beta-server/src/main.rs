@@ -2,7 +2,7 @@ use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use beta_server::{check, pool, router};
+use beta_server::{MapFolder, PhotoFolder, check, pool, router};
 use sqlx::postgres::PgConnectOptions;
 use tokio::net::TcpListener;
 
@@ -33,8 +33,8 @@ async fn run() -> Result<(), String> {
     let options: PgConnectOptions = database
         .parse()
         .map_err(|error| format!("can't read DATABASE_URL: {error}"))?;
-    let photos = env::var_os("BETA_PHOTOS").filter(|folder| !folder.is_empty());
-    let photos = photos.ok_or("BETA_PHOTOS is not set. Use npm run server")?;
+    let photos = PhotoFolder(folder("BETA_PHOTOS")?);
+    let maps = MapFolder(folder("BETA_MAPS")?);
     let address = env::var("BETA_LISTEN").unwrap_or_else(|_| DEFAULT_ADDRESS.to_string());
 
     let pool = pool(options);
@@ -47,9 +47,16 @@ async fn run() -> Result<(), String> {
         .map_err(|error| format!("can't listen on {address}: {error}"))?;
     let address = listener.local_addr().map_err(|error| error.to_string())?;
     println!("Listening on http://{address}/v1/areas");
-    axum::serve(listener, router(pool, PathBuf::from(photos)))
+    axum::serve(listener, router(pool, photos, maps))
         .await
         .map_err(|error| error.to_string())
+}
+
+/// From a variable that `npm run server` sets.
+fn folder(name: &str) -> Result<PathBuf, String> {
+    let folder = env::var_os(name).filter(|folder| !folder.is_empty());
+    let folder = folder.ok_or_else(|| format!("{name} is not set. Use npm run server"))?;
+    Ok(PathBuf::from(folder))
 }
 
 fn explain(error: &beta_db::Error) -> String {

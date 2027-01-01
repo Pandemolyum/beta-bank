@@ -22,8 +22,8 @@ use shared::common::{
     replace_photo, second_openbeta,
 };
 use shared::{
-    MADE_UP_WALL, Reply, both, copied, example, id_of, import_example, lana, name, osm, region_id,
-    request, request_with, server_pool, tag,
+    Folders, MADE_UP_WALL, Reply, both, copied, example, id_of, import_example, lana, name, osm,
+    region_id, request, request_with, server_pool, tag,
 };
 use sqlx::PgPool;
 
@@ -585,8 +585,11 @@ async fn a_pack_is_compressed_if_the_client_accepts_it(pool: PgPool) {
     let server = both(&pool).await;
     let address = format!("/v1/packs/{}", region_id(&pool, 0).await);
     let pack = async |encoding: Option<&str>| {
-        let folder = Path::new("no folder");
-        let reply = request_with(&server, folder, Method::GET, &address, encoding).await;
+        let headers: Vec<(&str, &str)> = encoding
+            .map(|e| ("accept-encoding", e))
+            .into_iter()
+            .collect();
+        let reply = request_with(&server, Folders::none(), Method::GET, &address, &headers).await;
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(reply.headers["content-type"], "application/json");
         assert_eq!(reply.headers["vary"], "accept-encoding");
@@ -612,7 +615,11 @@ async fn images_are_sent_while_their_photo_can_be_shown(pool: PgPool) {
     let server = lana_with_tree(&pool, &copies).await;
     let image = async |name: &str| {
         let address = format!("/v1/images/{name}");
-        request_with(&server, &copies, Method::GET, &address, None).await
+        let folders = Folders {
+            photos: &copies,
+            ..Folders::none()
+        };
+        request_with(&server, folders, Method::GET, &address, &[]).await
     };
     let names: Vec<(String, String)> =
         sqlx::query_as("SELECT file, name FROM photo_copy ORDER BY file")

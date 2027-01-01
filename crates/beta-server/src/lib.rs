@@ -1,11 +1,11 @@
 //! Answers questions about areas and climbs, as JSON over HTTP.
 //!
 //! The design is in `docs/designs/phase-1c-read-api.md`, that of the photos in
-//! `docs/designs/phase-1f-topo-viewer.md`, and that of the packs in
-//! `docs/designs/phase-2a-region-packs.md`.
+//! `docs/designs/phase-1f-topo-viewer.md`, that of the packs in
+//! `docs/designs/phase-2a-region-packs.md`, and that of the map in
+//! `docs/designs/phase-2c-map-view.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::time::Duration;
 
 use axum::extract::rejection::PathRejection;
@@ -28,9 +28,12 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 mod error;
+mod maps;
 mod packs;
 
 use error::Error;
+pub use maps::MapFolder;
+pub use packs::PhotoFolder;
 
 const MAX_CONNECTIONS: u32 = 5;
 /// How long a request waits for a connection.
@@ -56,9 +59,12 @@ pub async fn check(pool: &PgPool) -> Result<bool, beta_db::Error> {
     let has_tree = sqlx::query_scalar("SELECT EXISTS (SELECT FROM tree_link)");
     let has_tree = has_tree.fetch_one(pool).await?;
     // The newest tables. A database that has them also has all others.
-    sqlx::query("SELECT FROM photo_link CROSS JOIN commons_photo CROSS JOIN photo_copy LIMIT 0")
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "SELECT FROM photo_link CROSS JOIN commons_photo CROSS JOIN photo_copy
+         CROSS JOIN map_file LIMIT 0",
+    )
+    .execute(pool)
+    .await?;
     Ok(has_tree)
 }
 
@@ -66,7 +72,8 @@ pub async fn check(pool: &PgPool) -> Result<bool, beta_db::Error> {
 #[derive(Clone)]
 struct AppState {
     pool: PgPool,
-    photos: PathBuf,
+    photos: PhotoFolder,
+    maps: MapFolder,
 }
 
 impl FromRef<AppState> for PgPool {
@@ -75,15 +82,20 @@ impl FromRef<AppState> for PgPool {
     }
 }
 
-impl FromRef<AppState> for PathBuf {
-    fn from_ref(state: &AppState) -> PathBuf {
+impl FromRef<AppState> for PhotoFolder {
+    fn from_ref(state: &AppState) -> PhotoFolder {
         state.photos.clone()
     }
 }
 
-/// `photos` is the folder with the copies.
-pub fn router(pool: PgPool, photos: PathBuf) -> Router {
-    let state = AppState { pool, photos };
+impl FromRef<AppState> for MapFolder {
+    fn from_ref(state: &AppState) -> MapFolder {
+        state.maps.clone()
+    }
+}
+
+pub fn router(pool: PgPool, photos: PhotoFolder, maps: MapFolder) -> Router {
+    let state = AppState { pool, photos, maps };
     Router::new()
         .route("/v1/areas", get(top_areas))
         .route("/v1/areas/{id}", get(area))
@@ -91,6 +103,7 @@ pub fn router(pool: PgPool, photos: PathBuf) -> Router {
         .route("/v1/photos/{file}", get(photo))
         .route("/v1/packs/{area}", get(packs::pack))
         .route("/v1/images/{name}", get(packs::image))
+        .route("/v1/maps/{name}", get(maps::file))
         .fallback(async || Error::NotFound)
         .method_not_allowed_fallback(async || Error::MethodNotAllowed)
         // After the fallbacks, so that errors have the header too.

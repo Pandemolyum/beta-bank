@@ -23,6 +23,7 @@ mod collect;
 mod credit;
 pub mod format;
 mod json;
+pub mod map;
 pub mod object;
 pub mod photo;
 pub mod reader;

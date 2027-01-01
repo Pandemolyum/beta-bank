@@ -27,6 +27,13 @@ pub const IMAGE_TYPES: [(&str, &str); 3] = [
     ("image/webp", "webp"),
 ];
 
+/// A SHA-256 value as text, with digits in lower case. The names of images and map files
+/// have one.
+pub(crate) fn is_sha256(text: &str) -> bool {
+    let is_digit = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    text.len() == 64 && text.bytes().all(is_digit)
+}
+
 /// Unknown fields are ignored. Kinds that a reader does not know are `Unknown`, and it skips
 /// what has them.
 #[derive(Clone, Debug, Deserialize, Serialize)]

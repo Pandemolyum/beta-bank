@@ -4,7 +4,8 @@
 //! `docs/designs/phase-1b-openbeta-import.md`. That of the area tree is in
 //! `docs/designs/phase-1c-read-api.md`, and that of the photos in
 //! `docs/designs/phase-1f-topo-viewer.md`. Copies of the photos are in
-//! `docs/designs/phase-2a-region-packs.md`.
+//! `docs/designs/phase-2a-region-packs.md`, and the map files in
+//! `docs/designs/phase-2c-map-view.md`.
 
 use sqlx::migrate::Migrator;
 
@@ -14,6 +15,7 @@ pub mod copies;
 pub mod http;
 pub mod ids;
 pub mod link;
+pub mod map;
 pub mod openbeta;
 pub mod openbeta_store;
 pub mod overpass;

@@ -41,7 +41,7 @@ async fn the_migration_creates_empty_tables(pool: PgPool) {
 #[sqlx::test]
 #[ignore = "needs a database"]
 async fn the_tables_with_osm_data_name_their_license(pool: PgPool) {
-    for table in ["osm_object", "osm_member"] {
+    for table in ["osm_object", "osm_member", "map_file"] {
         let comment: Option<String> =
             sqlx::query_scalar("SELECT obj_description($1::text::regclass, 'pg_class')")
                 .bind(table)

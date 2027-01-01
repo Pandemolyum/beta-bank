@@ -69,7 +69,7 @@ pub async fn wanted(pool: &PgPool, region: &Region, folder: &Path) -> Result<Vec
 }
 
 /// A file can be cut off, for example if the folder was copied and that was interrupted.
-fn has_length(file: &Path, bytes: u64) -> bool {
+pub(crate) fn has_length(file: &Path, bytes: u64) -> bool {
     fs::metadata(file).is_ok_and(|found| found.is_file() && found.len() == bytes)
 }
 
@@ -127,14 +127,10 @@ fn load(
     if bytes.is_empty() {
         return Err("the image is empty".into());
     }
-    let digits: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
     let copy = SavedCopy {
         file: wanted.file.clone(),
         uploaded_at: wanted.uploaded_at.clone(),
-        name: format!("{digits}.{ending}"),
+        name: format!("{}.{ending}", sha256(&bytes)),
         width: wanted.image.width,
         height: wanted.image.height,
         bytes: u32::try_from(bytes.len())?,
@@ -142,9 +138,15 @@ fn load(
     Ok((copy, bytes))
 }
 
+/// The SHA-256 value as 64 digits in lower case.
+pub(crate) fn sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// The file appears under its name only once it is complete. One that exists with this length
 /// has the same content, because of its name. A cut-off one is replaced.
-fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
+pub(crate) fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
     let file = folder.join(name);
     if has_length(&file, bytes.len() as u64) {
         return Ok(());

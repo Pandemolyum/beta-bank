@@ -19,7 +19,7 @@ use beta_ingest::copies;
 use beta_ingest::http::FetchedImage;
 use beta_ingest::overpass::{self, Answer};
 use beta_ingest::region::{REGIONS, Region};
-use beta_server::router;
+use beta_server::{MapFolder, PhotoFolder, router};
 use common::{
     LANA_CLIMBS, OPENBETA_FILE, add, add_member, at, climb, file, import_lana_photos, imported,
     imported_in, links, main_id, openbeta_area, openbeta_at, openbeta_imported, seconds,
@@ -46,23 +46,41 @@ pub struct Reply {
 }
 
 pub async fn request(server: &PgPool, method: Method, address: &str) -> Reply {
-    request_with(server, Path::new("no folder"), method, address, None).await
+    request_with(server, Folders::none(), method, address, &[]).await
 }
 
-/// `folder` has the copies of the photos. `encoding` is what the client accepts.
+/// Where the server finds its files.
+#[derive(Clone, Copy)]
+pub struct Folders<'a> {
+    pub photos: &'a Path,
+    pub maps: &'a Path,
+}
+
+impl Folders<'_> {
+    pub fn none() -> Folders<'static> {
+        let none = Path::new("no folder");
+        Folders {
+            photos: none,
+            maps: none,
+        }
+    }
+}
+
 pub async fn request_with(
     server: &PgPool,
-    folder: &Path,
+    folders: Folders<'_>,
     method: Method,
     address: &str,
-    encoding: Option<&str>,
+    headers: &[(&str, &str)],
 ) -> Reply {
     let mut request = Request::builder().method(method).uri(address);
-    if let Some(encoding) = encoding {
-        request = request.header("accept-encoding", encoding);
+    for (name, value) in headers {
+        request = request.header(*name, *value);
     }
     let request = request.body(Body::empty()).unwrap();
-    let router = router(server.clone(), folder.to_path_buf());
+    let photos = PhotoFolder(folders.photos.to_path_buf());
+    let maps = MapFolder(folders.maps.to_path_buf());
+    let router = router(server.clone(), photos, maps);
     let response = router.oneshot(request).await.unwrap();
     let (parts, body) = response.into_parts();
     let bytes = to_bytes(body, usize::MAX).await.unwrap().to_vec();

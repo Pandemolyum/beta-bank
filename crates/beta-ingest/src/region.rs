@@ -32,6 +32,19 @@ pub const REGIONS: [Region; 2] = [
     },
 ];
 
+/// How far the map reaches beyond the box of a region, in degrees, so that the drive to
+/// the crags and the surroundings are on it. About 11 km to the north and south.
+const MAP_MARGIN: f64 = 0.1;
+
+/// The box of a map file, in degrees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MapBox {
+    pub south: f64,
+    pub west: f64,
+    pub north: f64,
+    pub east: f64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Region {
     pub name: &'static str,
@@ -47,6 +60,16 @@ impl Region {
     pub fn find(name: &str) -> Option<&'static Region> {
         REGIONS.iter().find(|region| region.name == name)
     }
+
+    /// The box with a margin.
+    pub fn map_box(&self) -> MapBox {
+        MapBox {
+            south: self.south - MAP_MARGIN,
+            west: self.west - MAP_MARGIN,
+            north: self.north + MAP_MARGIN,
+            east: self.east + MAP_MARGIN,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -55,6 +78,15 @@ mod tests {
 
     fn overlap(a: &Region, b: &Region) -> bool {
         a.south <= b.north && b.south <= a.north && a.west <= b.east && b.west <= a.east
+    }
+
+    #[test]
+    fn a_map_has_a_margin() {
+        let found = REGIONS[0].map_box();
+        let found = [found.south, found.west, found.north, found.east];
+        for (value, expected) in found.into_iter().zip([37.4, -84.05, 38.1, -83.3]) {
+            assert!((value - expected).abs() < 1e-9, "{value} {expected}");
+        }
     }
 
     #[test]

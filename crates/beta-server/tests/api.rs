@@ -627,6 +627,10 @@ async fn the_start_checks_the_tree(pool: PgPool) {
     beta_ingest::MIGRATOR.run_to(6, &pool).await.unwrap();
     let error = check(&server).await.unwrap_err();
     assert!(error.to_string().contains("photo_copy"), "{error}");
+    // And the one before that had no maps.
+    beta_ingest::MIGRATOR.run_to(7, &pool).await.unwrap();
+    let error = check(&server).await.unwrap_err();
+    assert!(error.to_string().contains("map_file"), "{error}");
 
     beta_ingest::MIGRATOR.run(&pool).await.unwrap();
     assert!(!check(&server).await.unwrap());
