@@ -216,6 +216,8 @@ test('the page "Downloads" fits into a small window, and the keyboard is enough'
   };
   await expect(heading(page)).toBeFocused();
   await press(button(page, 'Delete'), 3);
+  // The check does not wait, and the buttons are only now replaced.
+  await expect(page.getByText('Delete this download?')).toBeVisible();
   expect(await tooLow(page)).toEqual([]);
   expect(await cut()).toEqual([]);
   // The tapped button is gone, so the focus is on the row, and Tab goes on from there.
