@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Downloads } from '../core/downloads';
 import { DownloadProgress } from './download-progress';
 import { KeepFocus } from './keep-focus';
-import { ANOTHER_RUNS, CANT_READ, missingText } from './labels';
+import { ANOTHER_RUNS, CANT_READ, NO_MAP, missingText } from './labels';
 import { Mark } from './mark';
 
 /** Downloads the area of a page, and says if it is on the phone. Only for the app. */
@@ -19,10 +19,21 @@ import { Mark } from './mark';
         @switch (download?.state) {
           @case ('complete') {
             <p><a class="touch-link" routerLink="/downloads">This area is in your downloads</a></p>
+            @if (download?.mapCount === 0) {
+              <p class="small muted">{{ noMap }}</p>
+            }
+            @if (isWithoutMap()) {
+              <p>
+                <app-mark>This download has no map yet.</app-mark>
+              </p>
+              <p class="buttons">
+                <button type="button" [disabled]="isOff" (click)="start()">Update</button>
+              </p>
+            }
           }
           @case ('incomplete') {
             <p>
-              <app-mark>{{ missingText(download?.missing?.count ?? 0) }}</app-mark>
+              <app-mark>{{ missingText() }}</app-mark>
             </p>
             <p class="buttons">
               <button type="button" [disabled]="isOff" (click)="start()">Continue</button>
@@ -53,7 +64,7 @@ import { Mark } from './mark';
             </p>
           }
         }
-        @if (isOff && download?.state !== 'complete') {
+        @if (isOff && (download?.state !== 'complete' || isWithoutMap())) {
           <p class="small muted">{{ anotherRuns }}</p>
         }
       }
@@ -75,6 +86,15 @@ export class DownloadArea {
   protected readonly download = computed(() =>
     this.downloads.list().find(({ area }) => area === this.currentId()),
   );
+  /** From before the maps. */
+  protected readonly isWithoutMap = computed(() => {
+    const download = this.download();
+    return download?.state === 'complete' && download.mapCount === null;
+  });
+  protected readonly missingText = computed(() => {
+    const download = this.download();
+    return download && missingText(download.missing);
+  });
   protected readonly isRunning = computed(
     () => this.downloads.activity()?.area === this.currentId(),
   );
@@ -92,7 +112,7 @@ export class DownloadArea {
     void this.downloads.remove(this.currentId());
   }
 
-  protected readonly missingText = missingText;
   protected readonly cantRead = CANT_READ;
+  protected readonly noMap = NO_MAP;
   protected readonly anotherRuns = ANOTHER_RUNS;
 }

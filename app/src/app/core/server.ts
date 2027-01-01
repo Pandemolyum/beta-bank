@@ -23,7 +23,7 @@ export const SERVER_URL = new InjectionToken('SERVER_URL', {
 
 const TIMEOUT_MS = 10_000;
 
-/** For a pack and an image, which can need minutes: only as long as nothing arrives. */
+/** For a pack, an image and a map file, which can need minutes: only as long as nothing arrives. */
 const SILENCE_MS = 30_000;
 const EVENTS = { observe: 'events', reportDownloadProgress: true } as const;
 
@@ -66,6 +66,12 @@ export class Server {
   /** The same limit. `progress` gets the bytes of this image that have arrived so far. */
   image(name: string, progress: (bytes: number) => void): Observable<Blob> {
     const url = this.address('images', name);
+    return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'blob' }), new Blob(), progress);
+  }
+
+  /** A whole map file, for a download. As `image`. */
+  mapFile(name: string, progress: (bytes: number) => void): Observable<Blob> {
+    const url = this.address('maps', name);
     return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'blob' }), new Blob(), progress);
   }
 

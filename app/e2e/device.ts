@@ -20,14 +20,16 @@ export async function asApp(page: Page): Promise<void> {
       const files = await storedFiles(page).catch(() => new Map<string, string>());
       const content = files.get(path);
       if (content === undefined) return route.fulfill({ status: 404 });
-      return path.endsWith('.json')
-        ? route.fulfill({ contentType: 'application/json', body: content })
-        : route.fulfill({ contentType: 'image/png', body: Buffer.from(content, 'base64') });
+      if (path.endsWith('.json')) {
+        return route.fulfill({ contentType: 'application/json', body: content });
+      }
+      const contentType = path.endsWith('.pmtiles') ? 'application/octet-stream' : 'image/png';
+      return route.fulfill({ contentType, body: Buffer.from(content, 'base64') });
     },
   );
 }
 
-/** The files on the "phone" by their path: texts, and images as Base64. */
+/** The files on the "phone" by their path: texts, and images and maps as Base64. */
 export async function storedFiles(page: Page): Promise<Map<string, string>> {
   const files = await page.evaluate(
     () =>

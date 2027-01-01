@@ -41,10 +41,12 @@ export class DeviceFiles {
 
   /** From the local address. In the trial, this was 6 to 10 times faster than the plugin. */
   async readText(path: string): Promise<string> {
-    const address = await this.localAddress(path);
-    const response = await fetch(address, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
-    if (!response.ok) throw new Error(`${path}: ${response.status}`);
-    return response.text();
+    return (await this.read(path)).text();
+  }
+
+  /** The same for any content. A part of a file can't be read, so this is always the whole one. */
+  async readBlob(path: string): Promise<Blob> {
+    return (await this.read(path)).blob();
   }
 
   /** Both write `<path>.part` and rename it. A file with this name must not exist yet. */
@@ -75,6 +77,13 @@ export class DeviceFiles {
   private get plugin(): FilesPlugin {
     if (!this.optionalPlugin) throw new Error('There are no files outside of the app');
     return this.optionalPlugin;
+  }
+
+  private async read(path: string): Promise<Response> {
+    const address = await this.localAddress(path);
+    const response = await fetch(address, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+    if (!response.ok) throw new Error(`${path}: ${response.status}`);
+    return response;
   }
 
   private async localAddress(path: string): Promise<string> {

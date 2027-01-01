@@ -28,7 +28,7 @@ import { Mark } from './mark';
               <span>Complete</span>
             }
             @case ('incomplete') {
-              <app-mark>{{ missingText(download().missing.count) }}</app-mark>
+              <app-mark>{{ missingText(download().missing) }}</app-mark>
             }
             @case ('unreadable') {
               <app-mark>{{ cantRead }}</app-mark>
@@ -52,8 +52,9 @@ export class DownloadRow {
   /** Of what is on the phone. */
   protected readonly size = computed(() => {
     const { info, missing } = this.download();
-    const bytes = info ? info.pack_bytes + bytesOf(info.contents.images) : 0;
-    return sizeText(bytes - missing.bytes);
+    if (!info) return sizeText(0);
+    const { images, maps } = info.contents;
+    return sizeText(info.pack_bytes + bytesOf(images) + bytesOf(maps ?? []) - missing.bytes);
   });
 
   protected readonly climbCount = climbCount;

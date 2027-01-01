@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
+import type { MapFile } from './core/api-types';
 import { BETA_CORE_LOADER, BetaCore, BetaCoreApi } from './core/beta-core';
 import { DeviceFiles, FilesPlugin } from './core/device-files';
 import { answerFromDownload } from './core/download-answers';
@@ -137,6 +138,13 @@ export class FakeDeviceFiles implements Pick<DeviceFiles, keyof DeviceFiles> {
     return text;
   };
 
+  readBlob = async (path: string) => {
+    this.read.push(path);
+    const blob = this.files.get(path);
+    if (!(blob instanceof Blob)) throw new Error(`${path}: 404`);
+    return blob;
+  };
+
   writeText = (path: string, text: string) => this.write(path, text);
   writeBlob = (path: string, blob: Blob) => this.write(path, blob);
 
@@ -252,9 +260,39 @@ export function fakeDownload(
     pack_bytes: 50_917,
     contents: inside,
   };
-  const missing = { count: 0, bytes: 0 };
-  return { area: inside.area, info, state: 'complete', missing, ...change };
+  return {
+    area: inside.area,
+    info,
+    state: 'complete',
+    missing: fakeMissing(),
+    mapCount: inside.maps?.length ?? null,
+    ...change,
+  };
 }
+
+/** What a download lacks: nothing, unless a test says so. */
+export const fakeMissing = (missing: Partial<Download['missing']> = {}): Download['missing'] => ({
+  photos: 0,
+  maps: 0,
+  hasOlderMaps: false,
+  bytes: 0,
+  ...missing,
+});
+
+/** The name of a made-up map file. The digits are not those of a content. */
+export const mapName = (region: string, day = '20270101', digit = '0') =>
+  `${region}_${day}040000_${digit.repeat(64)}.pmtiles`;
+
+/** A map file with a box around 37.7, -83.7. */
+export const fakeMap = (name: string, bytes = 5): MapFile => ({
+  name,
+  bytes,
+  south: 37.4,
+  west: -84.05,
+  north: 38.1,
+  east: -83.3,
+  data_time: '2027-01-01T04:00:00Z',
+});
 
 /** As a tap by a climber, which also moves the focus. */
 export function tapButton(inside: Element, name: string): void {
@@ -267,6 +305,8 @@ export function tapButton(inside: Element, name: string): void {
 export class FakeDownloads {
   readonly list = signal<readonly Download[]>([]);
   readonly totalBytes = signal(0);
+  readonly maps = signal<readonly string[]>([]);
+  readonly openMap = vi.fn<Downloads['openMap']>(async () => new Blob());
   readonly activity = signal<Activity | null>(null);
   readonly problem = signal<Problem | null>(null);
   readonly listState = signal<ReturnType<Downloads['listState']>>('read');

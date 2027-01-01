@@ -25,7 +25,9 @@ const note = (page: Page) => page.locator('app-download-note');
 /** Downloads the made-up area from its page. */
 async function download(page: Page): Promise<void> {
   await button(page, 'Download this area').click();
-  await expect(page.getByText('2 photos, less than 0.1 MB. Nothing is saved yet.')).toBeVisible();
+  await expect(
+    page.getByText('Map and 2 photos, less than 0.1 MB. Nothing is saved yet.'),
+  ).toBeVisible();
   await button(page, 'Download').click();
   await expect(page.getByRole('link', { name: 'This area is in your downloads' })).toBeVisible();
 }
@@ -143,8 +145,25 @@ test('a download goes on after the connection was lost', async ({ page }) => {
   await button(page, 'Download').click();
   await expect(page.getByRole('link', { name: 'This area is in your downloads' })).toBeVisible();
   // Only the missing one.
-  expect(asked.filter((path) => path.startsWith('/v1/images/'))).toHaveLength(1);
-  expect((await storedFiles(page)).size).toBe(2 + COPIES.size);
+  expect(asked.filter((path) => /^\/v1\/(images|maps)\//.test(path))).toHaveLength(1);
+  expect((await storedFiles(page)).size).toBe(2 + COPIES.size + 1);
+});
+
+test('a download without its map says so, and then loads only the map', async ({ page }) => {
+  await asApp(page);
+  await serve(page);
+  await start(page);
+  await page.route('http://127.0.0.1:3000/v1/maps/**', (route) => route.fulfill({ status: 404 }));
+  await button(page, 'Download this area').click();
+  await button(page, 'Download').click();
+  await expect(page.getByText('Download not complete: the map is missing')).toBeVisible();
+  const asked = await serve(page);
+  await button(page, 'Continue').click();
+  await expect(page.getByText('Map, less than 0.1 MB. The update is not saved yet.')).toBeVisible();
+  await button(page, 'Download').click();
+  await expect(page.getByRole('link', { name: 'This area is in your downloads' })).toBeVisible();
+  expect(asked.filter((path) => path.startsWith('/v1/images/'))).toEqual([]);
+  expect(asked.filter((path) => path.startsWith('/v1/maps/'))).toHaveLength(1);
 });
 
 test('an update needs no question without new photos, and replaces the files', async ({ page }) => {
@@ -160,8 +179,8 @@ test('an update needs no question without new photos, and replaces the files', a
   await expect(button(page, 'Update')).toBeEnabled();
   const after = await names();
   expect(after).toHaveLength(before.length);
-  // The images are the same, and the info file and the pack are new.
-  expect(after.filter((name) => before.includes(name))).toHaveLength(COPIES.size);
+  // The images and the map are the same, and the info file and the pack are new.
+  expect(after.filter((name) => before.includes(name))).toHaveLength(COPIES.size + 1);
   expect(after.filter((name) => name.endsWith('.part'))).toEqual([]);
 });
 

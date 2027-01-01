@@ -70,6 +70,23 @@ function withCopies(pack: Pack): Pack {
 
 const PACK_PATH = `/v1/packs/${region.area.id}`;
 
+/** The map file that the pack names, around "Made-up Wall". */
+const MAP = readFileSync(join(__dirname, '../../fixtures/map/made-up-wall.pmtiles'));
+const [{ name: MAP_NAME }] = load<{ maps: readonly { readonly name: string }[] }>('pack').maps;
+const MAP_PATH = `/v1/maps/${MAP_NAME}`;
+
+/** The whole map file, or the part that the page asks for. */
+function mapAnswer(range: string | undefined) {
+  const contentType = 'application/vnd.pmtiles';
+  const headers = { 'access-control-allow-origin': '*' };
+  const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(range ?? '') ?? [];
+  if (!first || !last) return { contentType, headers, body: MAP };
+  const body = MAP.subarray(Number(first), Number(last) + 1);
+  const end = Number(first) + body.length - 1;
+  const contentRange = { 'content-range': `bytes ${first}-${end}/${MAP.length}` };
+  return { status: 206, contentType, headers: { ...headers, ...contentRange }, body };
+}
+
 /** The answers of the made-up server by their path. */
 export const ANSWERS = new Map<string, unknown>([
   ['/v1/areas', areas],
@@ -101,6 +118,7 @@ export async function serve(
     const headers = { 'access-control-allow-origin': '*' };
     const copy = COPIES.get(path.replace('/v1/images/', ''));
     if (copy) return route.fulfill({ contentType: 'image/png', body: copy, headers });
+    if (path === MAP_PATH) return route.fulfill(mapAnswer(route.request().headers()['range']));
     const answer = answers.get(path);
     await route.fulfill({
       status: answer ? 200 : 404,

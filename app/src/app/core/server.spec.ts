@@ -101,7 +101,7 @@ describe('Server', () => {
     await vi.waitFor(() => expect(resource.value()).toEqual(areaAnswers[0]));
   });
 
-  it('asks for packs and images, and never keeps them', () => {
+  it('asks for packs, images and map files, and never keeps them', () => {
     const server = TestBed.inject(Server);
     const packs: string[] = [];
     const images: Blob[] = [];
@@ -115,19 +115,24 @@ describe('Server', () => {
       const image = http.expectOne(`${URL}/images/x.jpg`);
       image.event({ type: HttpEventType.DownloadProgress, loaded: 3 });
       image.flush(new Blob(['four']));
+      server.mapFile('x.pmtiles', progress).subscribe((map) => images.push(map));
+      const map = http.expectOne(`${URL}/maps/x.pmtiles`);
+      map.event({ type: HttpEventType.DownloadProgress, loaded: 5 });
+      map.flush(new Blob(['eleven']));
     }
     expect(packs).toEqual(['{}', '{}']);
-    expect(images.map(({ size }) => size)).toEqual([4, 4]);
-    expect(progress.mock.calls).toEqual([[3], [3]]);
+    expect(images.map(({ size }) => size)).toEqual([4, 6, 4, 6]);
+    expect(progress.mock.calls).toEqual([[3], [5], [3], [5]]);
   });
 
-  it('gives up on a pack or an image only after 30 seconds without data', () => {
+  it('gives up on a pack, an image or a map only after 30 seconds without data', () => {
     vi.useRealTimers();
     vi.useFakeTimers();
     const server = TestBed.inject(Server);
     const downloads = new Map<string, Observable<unknown>>([
       ['packs/a1', server.pack('a1')],
       ['images/x.jpg', server.image('x.jpg', () => undefined)],
+      ['maps/x.pmtiles', server.mapFile('x.pmtiles', () => undefined)],
     ]);
     for (const [path, download] of downloads) {
       const fail = vi.fn();

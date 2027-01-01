@@ -1,5 +1,6 @@
 import { Count, Hazard, Length, Place } from '../core/api-types';
 import { ConvertedLength } from '../core/conversion';
+import type { Missing } from '../core/downloads';
 
 /** English texts for the fixed texts of the API. */
 type Labels = ReadonlyMap<string, string>;
@@ -160,13 +161,23 @@ export function photoCount(count: number): string {
   return count === 1 ? '1 photo' : `${count} photos`;
 }
 
-/** A download without all of its photos. */
-export function missingText(count: number): string {
-  return `Download not complete: ${photoCount(count)} ${count === 1 ? 'is' : 'are'} missing`;
+/** What a download asks for, such as "Map and 4 photos". */
+export function filesText({ photos, maps }: Pick<Missing, 'photos' | 'maps'>): string {
+  const map = maps === 0 ? [] : [maps === 1 ? 'Map' : `${maps} maps`];
+  return [...map, ...(photos === 0 ? [] : [photoCount(photos)])].join(' and ');
+}
+
+/** A download without all of its photos and maps. */
+export function missingText({ photos, maps, hasOlderMaps }: Missing): string {
+  const age = hasOlderMaps ? 'new ' : '';
+  const map = maps === 0 ? [] : [maps === 1 ? `the ${age}map` : `${maps} ${age}maps`];
+  const files = [...map, ...(photos === 0 ? [] : [photoCount(photos)])].join(' and ');
+  return `Download not complete: ${files} ${photos + maps === 1 ? 'is' : 'are'} missing`;
 }
 
 export const CANT_READ = "This version of the app can't read this download. Update the download.";
 export const ANOTHER_RUNS = 'Another download is running';
+export const NO_MAP = 'There is no map for this area yet.';
 
 export function climbCount(count: number): string {
   if (count === 0) return 'No climbs recorded';

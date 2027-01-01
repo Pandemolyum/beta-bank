@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { FakeDownloads, clean, fakeDownload, tapButton, texts } from '../testing';
+import { FakeDownloads, clean, fakeDownload, fakeMissing, tapButton, texts } from '../testing';
 import { DownloadsPage } from './downloads';
 
 async function render(downloads = new FakeDownloads()) {
@@ -25,7 +25,7 @@ function three() {
     fakeDownload({ area: 'a1', name: 'Vermont' }),
     fakeDownload(
       { area: 'a2', name: 'Kentucky' },
-      { state: 'incomplete', missing: { count: 2, bytes: 9 } },
+      { state: 'incomplete', missing: fakeMissing({ photos: 2, bytes: 9 }) },
     ),
     fakeDownload({ area: 'a3' }, { state: 'unreadable', info: undefined }),
   ]);

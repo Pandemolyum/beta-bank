@@ -14,7 +14,14 @@ async function render(activity: Activity | null) {
   return { page, downloads, fixture, buttons: [...page.querySelectorAll('button')] };
 }
 
-const asking = { step: 'asking', area: 'a1', isUpdate: false, count: 4, bytes: 7_095_507 } as const;
+const asking = {
+  step: 'asking',
+  area: 'a1',
+  isUpdate: false,
+  photos: 4,
+  maps: 0,
+  bytes: 7_095_507,
+} as const;
 
 describe('DownloadProgress', () => {
   it('is empty without a download, and for that of another area', async () => {
@@ -37,11 +44,16 @@ describe('DownloadProgress', () => {
   it.each([
     [asking, '4 photos, 7.1 MB. Nothing is saved yet.'],
     [
-      { ...asking, isUpdate: true, count: 3, bytes: 5_000_000 },
+      { ...asking, isUpdate: true, photos: 3, bytes: 5_000_000 },
       '3 photos, 5.0 MB. The update is not saved yet.',
     ],
-    [{ ...asking, count: 1, bytes: 63 }, '1 photo, less than 0.1 MB. Nothing is saved yet.'],
-  ])('asks before it loads the photos (%#)', async (activity, text) => {
+    [{ ...asking, photos: 1, bytes: 63 }, '1 photo, less than 0.1 MB. Nothing is saved yet.'],
+    [{ ...asking, maps: 1, bytes: 10_204_979 }, 'Map and 4 photos, 10.2 MB. Nothing is saved yet.'],
+    [
+      { ...asking, isUpdate: true, photos: 0, maps: 1, bytes: 10_392_809 },
+      'Map, 10.4 MB. The update is not saved yet.',
+    ],
+  ])('asks before it loads the files (%#)', async (activity, text) => {
     const { page, downloads, buttons } = await render(activity);
     expect(clean(page.querySelector('[role="status"]'))).toBe(text);
     expect(texts(buttons)).toEqual(['Download', 'Cancel']);

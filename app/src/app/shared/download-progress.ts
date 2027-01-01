@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { Activity, Downloads } from '../core/downloads';
-import { megabytes, photoCount, sizeText } from './labels';
+import { filesText, megabytes, sizeText } from './labels';
 import { Mark } from './mark';
 
 /** The question, the bar and the problem of the download of one area. Nothing if it has none. */
@@ -67,9 +67,9 @@ export class DownloadProgress {
     return problem?.area === this.area() ? problem.text : undefined;
   });
 
-  protected question({ count, bytes, isUpdate }: Extract<Activity, { step: 'asking' }>): string {
-    const state = isUpdate ? 'The update is not saved yet.' : 'Nothing is saved yet.';
-    return `${photoCount(count)}, ${sizeText(bytes)}. ${state}`;
+  protected question(activity: Extract<Activity, { step: 'asking' }>): string {
+    const state = activity.isUpdate ? 'The update is not saved yet.' : 'Nothing is saved yet.';
+    return `${filesText(activity)}, ${sizeText(activity.bytes)}. ${state}`;
   }
 
   /** Such as "2.5 of 7.1 MB". */
