@@ -20,7 +20,7 @@ use shared::common::{
 };
 use shared::{
     API_FILES, BASE, MADE_UP_WALL, THE_BOX, both, copied, example, id_of, import_example, lana,
-    name, osm, region_id, request, server_pool, tag, with_numbers,
+    map_stored, name, osm, region_id, request, server_pool, tag, with_numbers,
 };
 use sqlx::PgPool;
 
@@ -204,14 +204,30 @@ async fn whole_answers_are_those_of_the_files(pool: PgPool) {
         check_file(file, &answer);
     }
 
+    let folder = folder("whole_answers");
+    map_stored(&pool, &REGIONS[0], &folder).await;
+    let map = with_numbers(&pool, &get(&server, "/v1/map").await).await;
+    check_file("map.json", &sorted_map(map));
+
     // The pack of the region. Its lists are sorted by our IDs, so they are sorted again.
-    copied(&pool, &REGIONS[0], &folder("whole_answers")).await;
+    copied(&pool, &REGIONS[0], &folder).await;
     let id = region_id(&pool, 0).await;
     let reply = request(&server, Method::GET, &format!("/v1/packs/{id}")).await;
     let pack: Value = serde_json::from_str(&reply.text).unwrap();
     let mut pack: Pack = serde_json::from_value(with_numbers(&pool, &pack).await).unwrap();
     pack.sort();
     check_file("pack.json", &serde_json::to_value(pack).unwrap());
+}
+
+/// Sorts the crags and the areas above each again, because our IDs differ in each run.
+fn sorted_map(mut map: Value) -> Value {
+    let text = |value: &Value| value.as_str().unwrap().to_string();
+    let crags = map["crags"].as_array_mut().unwrap();
+    crags.sort_by_key(|crag| text(&crag["id"]));
+    for crag in crags {
+        crag["above"].as_array_mut().unwrap().sort_by_key(text);
+    }
+    map
 }
 
 /// Compares an answer with a file, or writes the file.

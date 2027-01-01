@@ -37,7 +37,12 @@ pub async fn pack(
     let text = pack
         .to_json()
         .map_err(|error| Error::Internal(error.to_string()))?;
-    let is_compressed = accepts_gzip(&headers);
+    compressed(&headers, text)
+}
+
+/// A JSON text, compressed if the client accepts it.
+pub fn compressed(headers: &HeaderMap, text: String) -> Result<Response, Error> {
+    let is_compressed = accepts_gzip(headers);
     let body = if is_compressed {
         compress(text.as_bytes()).map_err(|error| Error::Internal(error.to_string()))?
     } else {

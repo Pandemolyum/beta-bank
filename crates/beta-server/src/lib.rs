@@ -103,6 +103,7 @@ pub fn router(pool: PgPool, photos: PhotoFolder, maps: MapFolder) -> Router {
         .route("/v1/photos/{file}", get(photo))
         .route("/v1/packs/{area}", get(packs::pack))
         .route("/v1/images/{name}", get(packs::image))
+        .route("/v1/map", get(maps::map))
         .route("/v1/maps/{name}", get(maps::file))
         .fallback(async || Error::NotFound)
         .method_not_allowed_fallback(async || Error::MethodNotAllowed)

@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::collect::to_map;
 pub use crate::json::Answer;
 use crate::json::{self, AreaEntry, AreaJson, Content, PhotoJson, RouteEntry, RouteJson};
+use crate::map::{CragEntry, MapRow};
 use crate::object::Loaded;
 use crate::photo::LoadedPhoto;
 use crate::tree::{Above, Child};
@@ -119,6 +120,11 @@ pub fn photo(photos: &Photos) -> Option<Answer<'_>> {
     Some(Answer::new(Content::Photo { photo }))
 }
 
+/// The answer of `/v1/map`. Only the server needs it.
+pub fn map<'a>(crags: Vec<CragEntry<'a>>, maps: &'a [MapRow]) -> Answer<'a> {
+    Answer::new(Content::Map { crags, maps })
+}
+
 /// The files on which these climbs have a line, each once. A climb whose objects are all
 /// gone has none.
 pub fn files<'a>(routes: impl Iterator<Item = &'a Loaded<Route>>) -> Vec<String> {
@@ -192,7 +198,7 @@ fn area_entries<'a>(
         .map(|(child, area)| {
             let count = counts.get(&child.id).copied().unwrap_or_default();
             let first_climbs = first_climbs.get(&child.id).cloned().unwrap_or_default();
-            json::area_entry(child, area, count, first_climbs)
+            json::area_entry(child.is_placed, area, count, first_climbs)
         })
         .collect()
 }

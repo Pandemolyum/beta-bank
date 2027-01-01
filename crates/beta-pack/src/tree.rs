@@ -43,12 +43,17 @@ type Links = BTreeMap<Uuid, Vec<(Option<Uuid>, bool)>>;
 
 /// The paths above an ID. `links` are those of the ID and of every area above it: a child,
 /// its parent, and `is_placed`, in any order.
-pub fn above(id: Uuid, mut links: Vec<(Uuid, Option<Uuid>, bool)>) -> Above {
+pub fn above(id: Uuid, links: Vec<(Uuid, Option<Uuid>, bool)>) -> Above {
     // An empty parent is last, as in PostgreSQL. The order decides which paths are kept.
-    links.sort_by_key(|(child, parent, _)| (*child, parent.is_none(), *parent));
+    let key = |parent: Option<Uuid>| (parent.is_none(), parent);
     let mut by_child = Links::new();
     for (child, parent, is_placed) in links {
-        by_child.entry(child).or_default().push((parent, is_placed));
+        // Each at its place, because sorting would make the WASM package 26 KB larger. There
+        // are only a few parents.
+        let parents = by_child.entry(child).or_default();
+        let is_after = |(other, _): &(Option<Uuid>, bool)| key(*other) > key(parent);
+        let place = parents.iter().position(is_after);
+        parents.insert(place.unwrap_or(parents.len()), (parent, is_placed));
     }
     let links = by_child;
     let mut paths = Vec::new();

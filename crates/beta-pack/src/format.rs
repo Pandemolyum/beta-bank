@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License};
+use crate::map::MapRow;
 use crate::object::{Links, OpenBetaId, Stored};
 use crate::photo::{Image, LoadedPhoto};
 
@@ -60,6 +61,9 @@ pub struct Pack {
     pub osm: Vec<OsmRow>,
     pub openbeta: Vec<OpenBetaRow>,
     pub photos: Vec<PhotoRow>,
+    /// The current map file of each region in it. `None` if the pack is older than the maps.
+    #[serde(default)]
+    pub maps: Option<Vec<MapRow>>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -169,6 +173,7 @@ impl Pack {
             osm: Vec::new(),
             openbeta: Vec::new(),
             photos: Vec::new(),
+            maps: None,
         }
     }
 
@@ -186,6 +191,9 @@ impl Pack {
         self.photos.sort_by(|a, b| a.file.cmp(&b.file));
         for photo in &mut self.photos {
             photo.climbs.sort();
+        }
+        if let Some(maps) = &mut self.maps {
+            maps.sort_by(|a, b| a.name.cmp(&b.name));
         }
     }
 

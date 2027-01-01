@@ -17,6 +17,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License, source_url};
+use crate::map::MapRow;
 use crate::object::Loaded;
 use crate::photo::LoadedPhoto;
 use crate::tree::{Above, Child};
@@ -45,6 +46,10 @@ pub enum Content<'a> {
     },
     Photo {
         photo: PhotoJson<'a>,
+    },
+    Map {
+        crags: Vec<CragEntry<'a>>,
+        maps: &'a [MapRow],
     },
 }
 
@@ -163,6 +168,17 @@ pub struct AreaEntry<'a> {
     first_climbs: Vec<&'a str>,
     /// Of the area itself.
     has_hazards: bool,
+}
+
+/// A point on the map.
+#[derive(Serialize)]
+pub struct CragEntry<'a> {
+    #[serde(flatten)]
+    pub area: AreaEntry<'a>,
+    /// `Area::places_apart`, in whole metres.
+    pub places_apart: Option<u32>,
+    /// All areas above, each once and without itself. Sorted.
+    pub above: Vec<Uuid>,
 }
 
 /// A climb in the list of an area.
@@ -325,7 +341,7 @@ pub fn paths<'a>(above: &Above, areas: &'a BTreeMap<Uuid, Loaded<Area>>) -> Vec<
 }
 
 pub fn area_entry<'a>(
-    child: &Child,
+    is_placed: bool,
     area: &'a Area,
     climb_count: i64,
     first_climbs: Vec<&'a str>,
@@ -336,7 +352,7 @@ pub fn area_entry<'a>(
         other_names: area.other_names(),
         kind: area.kind().map(area_kind),
         place: area.place().map(place),
-        is_placed: child.is_placed,
+        is_placed,
         climb_count,
         first_climbs,
         has_hazards: area.has_hazards(),

@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, Signal, computed, inject, signal } from '@angular/core';
 import { Observable, firstValueFrom, takeUntil } from 'rxjs';
-import { Answer } from './api-types';
+import { Answer, CragEntry, MapFile } from './api-types';
 import { DeviceFiles } from './device-files';
 import { Asked, PackProblem, PackReaders } from './pack-reader';
 import { Server, isNoAnswer } from './server';
@@ -17,6 +17,10 @@ export interface Contents extends Answer {
   readonly ids: readonly string[];
   readonly photos: readonly string[];
   readonly images: readonly { readonly name: string; readonly bytes: number }[];
+  /** The points on the map. An `info` file from before the maps has neither of these two. */
+  readonly crags?: readonly CragEntry[];
+  /** `null` if the pack is older than the maps. */
+  readonly maps?: readonly MapFile[] | null;
 }
 
 /** An `info` file. */

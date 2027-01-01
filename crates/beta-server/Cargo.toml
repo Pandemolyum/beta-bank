@@ -14,6 +14,7 @@ beta-db = { path = "../beta-db" }
 beta-pack = { path = "../beta-pack" }
 flate2 = "1"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 # No TLS, because the database is on the same computer.
 sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "uuid"] }
 tokio = { version = "1", features = ["fs", "macros", "net", "rt"] }
@@ -23,6 +24,5 @@ uuid = "1"
 # The tests import the data of beta-ingest, and call the router without a port.
 [dev-dependencies]
 beta-ingest = { path = "../beta-ingest" }
-serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate"] }
 tower = { version = "0.5", features = ["util"] }

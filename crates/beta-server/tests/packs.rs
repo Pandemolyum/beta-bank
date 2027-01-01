@@ -22,8 +22,8 @@ use shared::common::{
     replace_photo, second_openbeta,
 };
 use shared::{
-    Folders, MADE_UP_WALL, Reply, both, copied, example, id_of, import_example, lana, name, osm,
-    region_id, request, request_with, server_pool, tag,
+    Folders, MADE_UP_WALL, Reply, both, copied, example, id_of, import_example, lana, map_stored,
+    name, osm, region_id, request, request_with, server_pool, tag,
 };
 use sqlx::PgPool;
 
@@ -82,8 +82,15 @@ async fn load(server: &PgPool, area: &str) -> (Pack, Reader) {
     (pack, Reader::new(&reply.text, IMAGES).unwrap())
 }
 
-/// Loads the pack of an area, and compares every answer with that of the server.
+/// Loads the pack of an area, and compares every answer with that of the server, and also the
+/// points on the map.
 async fn same(server: &PgPool, area: &str) -> (Pack, Reader) {
+    let (pack, reader) = same_answers(server, area).await;
+    same_crags(server, &pack, &reader).await;
+    (pack, reader)
+}
+
+async fn same_answers(server: &PgPool, area: &str) -> (Pack, Reader) {
     let (pack, reader) = load(server, area).await;
     check_sources(&pack);
     let compare = async |path: String, answer: Option<String>| {
@@ -120,6 +127,23 @@ async fn same(server: &PgPool, area: &str) -> (Pack, Reader) {
         assert_eq!(answer(&reader, *what, id), None);
     }
     (pack, reader)
+}
+
+/// The points on the map, and the map files, are those of the server for what is inside.
+async fn same_crags(server: &PgPool, pack: &Pack, reader: &Reader) {
+    let map: Value = serde_json::from_str(&get(server, "/v1/map").await.text).unwrap();
+    let contents: Value = serde_json::from_str(&reader.contents().unwrap()).unwrap();
+    let is_inside = |crag: &&Value| {
+        let mut inside = pack.inside.iter();
+        inside.any(|(id, _)| crag["id"] == id.to_string())
+    };
+    let crags = map["crags"].as_array().unwrap().iter();
+    let crags: Vec<&Value> = crags.filter(is_inside).collect();
+    let found: Vec<&Value> = contents["crags"].as_array().unwrap().iter().collect();
+    assert_eq!(found, crags);
+    for file in contents["maps"].as_array().unwrap() {
+        assert!(map["maps"].as_array().unwrap().contains(file));
+    }
 }
 
 /// Every object has its source, its license and the time of its synchronization.
@@ -231,6 +255,36 @@ async fn both_regions_from_the_top(pool: PgPool) {
     // USA, Kentucky, Vermont and Central Vermont are above the two regions.
     assert_eq!(counts(&pack), (4 + 6 + 4, 7 + 12, 6));
     assert!(pack.around.is_empty());
+}
+
+#[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
+#[ignore = "needs a database"]
+async fn a_pack_names_the_map_of_each_region(pool: PgPool) {
+    let folder = folder("a_pack_names_the_map_of_each_region");
+    made_up(&pool, &folder).await;
+    let server = lana_with_tree(&pool, &folder).await;
+    let [usa, _, _] = region_path();
+    let usa = id_of(&pool, &usa).await;
+    let gorge = region_id(&pool, 0).await;
+    let lana = region_id(&pool, 1).await;
+    let crag = id_of(&pool, FAR_WALL).await;
+    let maps = async |area: &str| -> Vec<String> {
+        let (pack, _) = same(&server, area).await;
+        let maps = pack.maps.unwrap().into_iter();
+        maps.map(|map| map.name.split('_').next().unwrap().to_string())
+            .collect()
+    };
+    // No region has a map file yet.
+    assert!(maps(&usa).await.is_empty());
+    map_stored(&pool, &REGIONS[0], &folder).await;
+    assert_eq!(maps(&usa).await, ["red-river-gorge"]);
+    assert_eq!(maps(&gorge).await, ["red-river-gorge"]);
+    assert_eq!(maps(&crag).await, ["red-river-gorge"]);
+    assert!(maps(&lana).await.is_empty());
+    map_stored(&pool, &REGIONS[1], &folder).await;
+    assert_eq!(maps(&usa).await, ["falls-of-lana", "red-river-gorge"]);
+    assert_eq!(maps(&lana).await, ["falls-of-lana"]);
+    assert_eq!(maps(&crag).await, ["red-river-gorge"]);
 }
 
 #[sqlx::test(migrator = "beta_ingest::MIGRATOR")]
@@ -391,7 +445,9 @@ async fn a_climb_with_many_paths(pool: PgPool) {
         &[&far_wall],
     )
     .await;
-    let (_, reader) = same(&server, &far_wall).await;
+    // Without the crags: the new areas have no objects, so they are not in the pack, and the
+    // climb in them does not count there. The imports never make such areas.
+    let (_, reader) = same_answers(&server, &far_wall).await;
     let answer: Value = serde_json::from_str(&reader.route(&left).unwrap()).unwrap();
     assert_eq!(answer["route"]["paths"].as_array().unwrap().len(), 10);
 }

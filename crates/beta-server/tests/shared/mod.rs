@@ -17,12 +17,14 @@ use beta_ingest::commons::{CommonsAnswer, Image, StoredPhoto};
 use beta_ingest::commons_store;
 use beta_ingest::copies;
 use beta_ingest::http::FetchedImage;
+use beta_ingest::map;
 use beta_ingest::overpass::{self, Answer};
 use beta_ingest::region::{REGIONS, Region};
 use beta_server::{MapFolder, PhotoFolder, router};
 use common::{
-    LANA_CLIMBS, OPENBETA_FILE, add, add_member, at, climb, file, import_lana_photos, imported,
-    imported_in, links, main_id, openbeta_area, openbeta_at, openbeta_imported, seconds,
+    LANA_CLIMBS, MAP_FILE, OPENBETA_FILE, add, add_member, at, climb, file, import_lana_photos,
+    imported, imported_in, links, main_id, map_info, openbeta_area, openbeta_at, openbeta_imported,
+    seconds,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -289,6 +291,15 @@ pub async fn copied(pool: &PgPool, region: &Region, folder: &Path) {
         })
     });
     copies::store(pool, &saved.unwrap().copies).await.unwrap();
+}
+
+// ---------- Map files ----------
+
+/// The small map file as that of this region. Returns its name.
+pub async fn map_stored(pool: &PgPool, region: &Region, folder: &Path) -> String {
+    let file = Path::new(MAP_FILE);
+    let stored = map::store(pool, region, file, &map_info(), folder).await;
+    stored.unwrap().name
 }
 
 // ---------- Falls of Lana ----------

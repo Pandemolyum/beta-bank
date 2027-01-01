@@ -175,6 +175,8 @@ export function fakeContents(contents: Partial<Contents> = {}): Contents {
     ids: [area],
     photos: [],
     images: [],
+    crags: [],
+    maps: [],
     ...contents,
   };
 }
