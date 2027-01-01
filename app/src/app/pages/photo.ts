@@ -15,9 +15,11 @@ import {
 import { Router } from '@angular/router';
 import { Photo, Image as PhotoImage } from '../core/api-types';
 import { BetaCore } from '../core/beta-core';
+import { downloadedAtOf } from '../core/download-answers';
 import { Server, answerOf } from '../core/server';
 import { Attribution } from '../shared/attribution';
 import { ClimbRow } from '../shared/climb-row';
+import { DownloadNote } from '../shared/download-note';
 import { elementSize } from '../shared/element-size';
 import { MARKERS } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
@@ -25,7 +27,7 @@ import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
 import { PhotoCredit } from '../shared/photo-credit';
 import { PhotoLines, climbsOn, photoText } from '../shared/photo-lines';
-import { LINES_WARNING, NOT_LOADED } from '../shared/photo-preview';
+import { LINES_WARNING, NOT_LOADED, NO_IMAGE } from '../shared/photo-preview';
 import { Point, Size, View, chooseImage, fit, move, toPhoto, zoom } from './view';
 
 /** Loads an image, so that it can be shown at once. Tests provide a fake one. */
@@ -65,7 +67,16 @@ const CORNER: Point = { x: 0, y: 0 };
 /** One large photo with the lines of its climbs. */
 @Component({
   selector: 'app-photo',
-  imports: [Attribution, ClimbRow, LoadState, Mark, PageHeading, PhotoCredit, PhotoLines],
+  imports: [
+    Attribution,
+    ClimbRow,
+    DownloadNote,
+    LoadState,
+    Mark,
+    PageHeading,
+    PhotoCredit,
+    PhotoLines,
+  ],
   templateUrl: './photo.html',
   styleUrl: './photo.scss',
 })
@@ -81,6 +92,7 @@ export class PhotoPage {
   private readonly router = inject(Router);
   protected readonly resource = inject(Server).photo(this.file);
   protected readonly answer = answerOf(this.resource);
+  protected readonly downloadedAt = downloadedAtOf(this.resource);
   private readonly photo = computed(() => this.answer()?.photo);
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -282,7 +294,7 @@ export class PhotoPage {
   // ---------- The image ----------
 
   /** Starts with that of the preview, which the browser already has. */
-  protected readonly shown = linkedSignal<PhotoImage | undefined>(() => this.photo()?.images[0]);
+  protected readonly shown = linkedSignal<PhotoImage | undefined>(() => this.photo()?.images.at(0));
   /** The address of the last image that failed. */
   protected readonly failed = signal<string | undefined>(undefined);
 
@@ -311,7 +323,12 @@ export class PhotoPage {
     );
   }
 
-  protected readonly notLoaded = NOT_LOADED;
+  /** In place of an image, or empty if there is one. */
+  protected readonly imageProblem = computed(() => {
+    const image = this.shown();
+    if (!image) return NO_IMAGE;
+    return this.failed() === image.url ? NOT_LOADED : '';
+  });
 
   // ---------- Closing ----------
 

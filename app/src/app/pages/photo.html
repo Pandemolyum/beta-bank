@@ -32,7 +32,7 @@
           [style.transform]="transform()"
         >
           @if (shown(); as image) {
-            @if (failed() !== image.url) {
+            @if (!imageProblem()) {
               <img
                 crossorigin="anonymous"
                 referrerpolicy="no-referrer"
@@ -53,12 +53,15 @@
           }
         </div>
       }
-      @if (failed() !== undefined && failed() === shown()?.url) {
-        <p class="not-loaded">{{ notLoaded }}</p>
+      @if (imageProblem(); as problem) {
+        <p class="not-loaded">{{ problem }}</p>
       }
     </div>
     <app-photo-credit class="credit" [photo]="photo" />
     <div class="rest">
+      @if (downloadedAt(); as downloadedAt) {
+        <app-download-note [downloadedAt]="downloadedAt" />
+      }
       @if (warning(); as warning) {
         <p>
           <app-mark>{{ warning }}</app-mark>

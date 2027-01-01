@@ -1,7 +1,8 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Observable, TimeoutError } from 'rxjs';
 import areasFile from '../../../../fixtures/api/areas.json';
 import climbFile from '../../../../fixtures/api/climb.json';
 import cragFile from '../../../../fixtures/api/crag.json';
@@ -98,5 +99,47 @@ describe('Server', () => {
     TestBed.tick();
     http.expectOne(`${URL}/areas/a1`).flush(areaAnswers[0]);
     await vi.waitFor(() => expect(resource.value()).toEqual(areaAnswers[0]));
+  });
+
+  it('asks for packs and images, and never keeps them', () => {
+    const server = TestBed.inject(Server);
+    const packs: string[] = [];
+    const images: Blob[] = [];
+    const progress = vi.fn();
+    for (let count = 0; count < 2; count++) {
+      server.pack('a1').subscribe((pack) => packs.push(pack));
+      const pack = http.expectOne(`${URL}/packs/a1`);
+      pack.event({ type: HttpEventType.DownloadProgress, loaded: 1, partialText: '{' });
+      pack.flush('{}');
+      server.image('x.jpg', progress).subscribe((image) => images.push(image));
+      const image = http.expectOne(`${URL}/images/x.jpg`);
+      image.event({ type: HttpEventType.DownloadProgress, loaded: 3 });
+      image.flush(new Blob(['four']));
+    }
+    expect(packs).toEqual(['{}', '{}']);
+    expect(images.map(({ size }) => size)).toEqual([4, 4]);
+    expect(progress.mock.calls).toEqual([[3], [3]]);
+  });
+
+  it('gives up on a pack or an image only after 30 seconds without data', () => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    const server = TestBed.inject(Server);
+    const downloads = new Map<string, Observable<unknown>>([
+      ['packs/a1', server.pack('a1')],
+      ['images/x.jpg', server.image('x.jpg', () => undefined)],
+    ]);
+    for (const [path, download] of downloads) {
+      const fail = vi.fn();
+      download.subscribe({ error: fail });
+      const request = http.expectOne(`${URL}/${path}`);
+      vi.advanceTimersByTime(29_000);
+      request.event({ type: HttpEventType.DownloadProgress, loaded: 1 });
+      vi.advanceTimersByTime(29_000);
+      expect(fail).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(fail.mock.calls[0][0]).toBeInstanceOf(TimeoutError);
+      expect(request.cancelled).toBe(true);
+    }
   });
 });

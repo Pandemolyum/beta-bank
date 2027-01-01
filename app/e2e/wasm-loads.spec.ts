@@ -26,6 +26,23 @@ test('shows an error instead of a blank screen when the .wasm file is blocked', 
   await expect(page.getByTestId('core-version')).toHaveCount(0);
 });
 
+test('the reader of downloads is in the build, but the start does not load it', async ({
+  page,
+  request,
+}) => {
+  const loaded: string[] = [];
+  page.on('request', (request) => loaded.push(new URL(request.url()).pathname));
+  await page.goto('/');
+  await expect(page.getByTestId('core-version')).not.toBeEmpty();
+  await page.waitForLoadState('networkidle');
+  expect(loaded.filter((path) => path.endsWith('.wasm'))).toEqual(['/wasm/beta_core_bg.wasm']);
+  for (const name of ['beta_core_bg.wasm', 'beta_pack_bg.wasm']) {
+    const response = await request.get(`/wasm/${name}`);
+    expect(response.ok()).toBe(true);
+    expect((await response.body()).subarray(0, 4)).toEqual(Buffer.from('\0asm'));
+  }
+});
+
 test('the web build contains the license of the grade tables', async ({ request }) => {
   const response = await request.get('/wasm/sandbag-LICENSE.txt');
 

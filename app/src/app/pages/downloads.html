@@ -1,0 +1,65 @@
+<app-page-heading text="Downloads" />
+@if (!downloads.isAvailable) {
+  <p>Downloads need the Android app.</p>
+} @else {
+  @switch (downloads.listState()) {
+    @case ('reading') {
+      <p role="status">Reading your downloads…</p>
+    }
+    @case ('failed') {
+      <p role="alert">
+        <app-mark>Your downloads could not be read. Start the app again.</app-mark>
+      </p>
+    }
+    @default {
+      @if (!downloads.list().length) {
+        <p>
+          Nothing is downloaded yet. Open an area and tap "Download this area". Then its pages work
+          without a network.
+        </p>
+      }
+    }
+  }
+}
+@if (downloads.list().length) {
+  <ul class="rows">
+    @for (download of downloads.list(); track download.area) {
+      @let activity = downloads.activity();
+      @let isRunning = activity?.area === download.area;
+      @let isOff = activity !== null;
+      <li appKeepFocus>
+        <app-download-row [download]="download" />
+        <div class="actions">
+          <app-download-progress [area]="download.area" />
+          @if (!isRunning) {
+            @if (deleting() === download.area) {
+              <p>Delete this download?</p>
+              <p class="buttons">
+                <button type="button" [disabled]="isOff" (click)="remove(download.area)">
+                  Delete
+                </button>
+                <button type="button" (click)="deleting.set(null)">Keep</button>
+              </p>
+            } @else {
+              <p class="buttons">
+                <button type="button" [disabled]="isOff" (click)="start(download.area)">
+                  {{ download.state === 'incomplete' ? 'Continue' : 'Update' }}
+                </button>
+                <button type="button" [disabled]="isOff" (click)="deleting.set(download.area)">
+                  Delete
+                </button>
+              </p>
+            }
+            @if (isOff) {
+              <p class="small muted">{{ anotherRuns }}</p>
+            }
+          }
+        </div>
+      </li>
+    }
+  </ul>
+  <p>All downloads together: {{ sizeText(downloads.totalBytes()) }}</p>
+  @if (source(); as source) {
+    <app-attribution [answer]="source" />
+  }
+}

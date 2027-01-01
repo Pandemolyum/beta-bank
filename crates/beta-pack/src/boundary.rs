@@ -35,4 +35,9 @@ impl PackReader {
     pub fn photo(&self, file: &str) -> Option<String> {
         self.0.photo(file)
     }
+
+    /// What is inside, as JSON. `undefined` if it can't be written.
+    pub fn contents(&self) -> Option<String> {
+        self.0.contents()
+    }
 }

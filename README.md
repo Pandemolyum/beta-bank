@@ -2,7 +2,7 @@
 
 A mobile-first, offline-capable app for outdoor climbers: areas, routes and topos (photos with route lines drawn on them), built on open data from OpenStreetMap and Wikimedia Commons. Android comes first. The same build also runs as a web app.
 
-The project is at an early stage: two commands import the climbs of a region from OpenStreetMap and OpenBeta into a database, a third one the credits and copies of its photos from Wikimedia Commons, a server answers questions about them, and the app shows them. There are two regions: Red River Gorge in Kentucky, and Falls of Lana in Vermont, which has photos with lines. A climber can walk from the country down to a climb, see it as a line on a photo, zoom in, and choose the grade systems and the unit of length in the settings. This works online only, with the server on the development computer. The server can also send an area as one [pack](docs/designs/phase-2a-region-packs.md) for offline use, which the app does not download yet. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
+The project is at an early stage: two commands import the climbs of a region from OpenStreetMap and OpenBeta into a database, a third one the credits and copies of its photos from Wikimedia Commons, a server answers questions about them, and the app shows them. There are two regions: Red River Gorge in Kentucky, and Falls of Lana in Vermont, which has photos with lines. A climber can walk from the country down to a climb, see it as a line on a photo, zoom in, and choose the grade systems and the unit of length in the settings. The data comes from the server on the development computer. The Android app can also [download](docs/designs/phase-2b-downloads.md) an area with its photos, and then shows it without a network, but without a map yet. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
 
 ## Set up
 
@@ -15,7 +15,7 @@ Install these tools first:
 | [wasm-pack](https://crates.io/crates/wasm-pack) | Exactly 0.15.2: `cargo install wasm-pack --version 0.15.2 --locked` | Everything except `check:rust` |
 | [cargo-llvm-cov](https://crates.io/crates/cargo-llvm-cov) | 0.9.4: `cargo install cargo-llvm-cov --version 0.9.4 --locked` | Only `coverage:rust` |
 | [Docker](https://docs.docker.com/engine/install/) | Any recent version | The database: `db:start`, `import:osm`, `import:openbeta`, `import:commons`, `db:backup`, `db:restore`, `server` and `test:db` |
-| JDK | 21 or newer | Android |
+| JDK | 21. The plugin for files asks for exactly this version. | Android |
 | [Android SDK](https://developer.android.com/studio) | Platform 37. Set `ANDROID_HOME` to its folder. | Android |
 
 Then, from `app/`:
@@ -33,10 +33,10 @@ Run these from `app/`.
 | Command | What it does |
 |---|---|
 | `npm run setup` | Installs npm packages and the Chromium test browser, and builds the WASM packages |
-| `npm start` | Builds the WASM package `beta-core`, then starts the development server on `http://localhost:4200` |
-| `npm run build` | Builds the WASM package `beta-core`, then the production web app |
-| `npm run wasm` | Builds only the two WASM packages: `beta-core`, and `beta-pack`, which reads packs and which the app does not load yet. `-- <name>` builds one of them. |
-| `npm test` | Builds the WASM package `beta-core`, then runs the Angular unit tests once |
+| `npm start` | Builds the WASM packages, then starts the development server on `http://localhost:4200` |
+| `npm run build` | Builds the WASM packages, then the production web app |
+| `npm run wasm` | Builds only the two WASM packages: `beta-core`, and `beta-pack`, which reads packs and which the app loads only for a download. `-- <name>` builds one of them. |
+| `npm test` | Builds the WASM packages, then runs the Angular unit tests once |
 | `npm run test:wasm` | Calls the WASM packages from Node. Run `npm run wasm` first after a change of the Rust code. |
 | `npm run test:e2e` | Checks the last production build in Chromium |
 | `npm run lint` | Checks code and formatting in `app/` |
@@ -84,7 +84,7 @@ PostgreSQL 18 with PostGIS runs in the container `beta-bank-db`, reachable only 
 
   Tested on 2026-12-25 with a Pixel 9 Pro, Android API 37 and WebView 159.
 
-The app keeps each answer for 5 minutes. After a new import, reload the page or start the app again to see the new data at once.
+The app keeps each answer for 5 minutes. After a new import, reload the page or start the app again to see the new data at once. The pages of a downloaded area always come from the download: tap "Update" on the page "Downloads" to see new data there.
 
 | Request | Answer |
 |---|---|
@@ -102,7 +102,7 @@ curl http://127.0.0.1:3000/v1/areas
 ```
 
 - **License:** every answer contains its license, the ODbL, and the attribution that a client must show. Each photo has its own author and license, and a client must show them next to it.
-- **Images:** the app loads them directly from Wikimedia, which then sees the IP address of the phone.
+- **Images:** the app loads them directly from Wikimedia, which then sees the IP address of the phone. In a downloaded area, they are the copies from this server.
 - **Text:** anyone can edit the sources, so show all text as plain text and never as HTML.
 - **Other web pages:** every web page may read the answers, because the data is public (`Access-Control-Allow-Origin: *`).
 - **Address:** only this computer can reach the server. `BETA_LISTEN=<address>:<port>` changes that, but there is no TLS, no login and no limit on requests.
@@ -129,6 +129,8 @@ CI builds the APK but doesn't run it. Check it by hand at the end of each phase 
 7. Walk to "The Box" in Vermont: through "2. Central Vermont", "Lake Dunmore/Falls of Lana", "Box, The" and "The North Overhangs". It must have two photos, each with its credit and one yellow line. Open the second one, zoom in with two fingers, and tap the lower part of the yellow line: "The Box" and "The Box (Left)" must be offered. Open one, and go back twice with the gesture of the system: first to the photo with the same choice, and then to the climb.
 8. Open "Settings" and choose French and feet. Go back: the grades must have `≈`. Swipe the app away and start it again: the choice must still be there. Choose "As recorded" again at the end.
 9. Stop the server and start the app again: it must say "Can't reach the server". After the server has started, "Try again" must work.
+10. Open Vermont, tap "Download this area", and agree to 4 photos with 7.1 MB. Turn on airplane mode, swipe the app away, and start it again: the page must list Vermont. Walk to "The Box" as in step 7: both photos must have their lines and credits, and the page the date of the download. "USA" must say "This page is not in your downloads."
+11. Turn airplane mode off. On the page "Downloads", tap "Update": it must not ask anything. Then delete the download. `adb shell run-as dev.local.betabank ls -R files/downloads` must show no file of it.
 
 - **Memory:** the emulator needs about 3 GB of free memory. On a computer with 8 GB, use a phone.
 - **APKs from CI:** they are signed with a different key than local builds. Run `adb uninstall dev.local.betabank` before switching between the two. This deletes the app's data.

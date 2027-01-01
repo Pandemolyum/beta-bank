@@ -34,6 +34,11 @@
                 "glob": "{*.wasm,sandbag-LICENSE.txt}",
                 "input": "src/wasm/beta-core",
                 "output": "wasm"
+              },
+              {
+                "glob": "*.wasm",
+                "input": "src/wasm/beta-pack",
+                "output": "wasm"
               }
             ],
             "styles": ["src/styles.scss"]

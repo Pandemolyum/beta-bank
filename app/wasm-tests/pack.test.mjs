@@ -58,6 +58,34 @@ test('the answers are those of the server, apart from the images', () => {
   });
 });
 
+test('the contents name everything that the reader answers for', () => {
+  const pack = JSON.parse(fixture('pack'));
+  const { area } = JSON.parse(fixture('region'));
+  withReader((reader) => {
+    const contents = JSON.parse(reader.contents());
+    assert.deepEqual(Object.keys(contents), [
+      ...['format', 'license', 'attribution', 'area', 'name', 'climb_count', 'ids', 'photos'],
+      'images',
+    ]);
+    for (const key of ['format', 'license', 'attribution', 'area']) {
+      assert.deepEqual(contents[key], pack[key], key);
+    }
+    assert.equal(contents.area, area.id);
+    assert.equal(contents.name, 'Red River Gorge');
+    assert.equal(contents.climb_count, 7);
+    const ids = [...pack.inside, ...pack.old_ids].map(([id]) => id);
+    assert.deepEqual(contents.ids, ids.sort());
+    assert.deepEqual(contents.photos, ['Long, from below.jpg', 'Made-up Wall.jpg']);
+    const copies = pack.photos.map(({ copy: { name, bytes } }) => ({ name, bytes }));
+    assert.deepEqual(
+      contents.images,
+      copies.sort((a, b) => (a.name < b.name ? -1 : 1)),
+    );
+    for (const id of contents.ids) assert.ok(reader.area(id) ?? reader.route(id), id);
+    for (const file of contents.photos) assert.ok(reader.photo(file), file);
+  });
+});
+
 test('there is no answer for what is not inside', () => {
   withReader((reader) => {
     // An area above is only partly in the pack.

@@ -1,12 +1,19 @@
 import {
+  HttpClient,
+  HttpContext,
+  HttpContextToken,
+  HttpErrorResponse,
+  HttpEvent,
+  HttpEventType,
   HttpInterceptorFn,
   HttpResourceRef,
   HttpResponse,
   httpResource,
 } from '@angular/common/http';
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
-import { of, tap } from 'rxjs';
+import { Observable, TimeoutError, filter, map, of, tap, timeout } from 'rxjs';
 import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
+import type { Asked } from './pack-reader';
 
 /** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
 export const SERVER_URL = new InjectionToken('SERVER_URL', {
@@ -16,37 +23,85 @@ export const SERVER_URL = new InjectionToken('SERVER_URL', {
 
 const TIMEOUT_MS = 10_000;
 
+/** For a pack and an image, which can need minutes: only as long as nothing arrives. */
+const SILENCE_MS = 30_000;
+const EVENTS = { observe: 'events', reportDownloadProgress: true } as const;
+
 /** Not longer, so that a new hazard does not stay hidden. */
 const KEEP_MS = 5 * 60 * 1000;
+
+/** What a request asks for. A download can answer it. */
+export const ASKED = new HttpContextToken<Asked | null>(() => null);
 
 /** Asks the read API. No other file may send requests to it. */
 @Service()
 export class Server {
   private readonly url = inject(SERVER_URL);
+  private readonly http = inject(HttpClient);
 
   /** The areas at the top. Call it in an injection context, as the next three. */
   topAreas() {
-    return httpResource<AreasAnswer>(() => this.request('areas'));
+    return httpResource<AreasAnswer>(() => ({ url: this.address('areas'), timeout: TIMEOUT_MS }));
   }
 
   area(id: Signal<string>) {
-    return httpResource<AreaAnswer>(() => this.request('areas', id()));
+    return httpResource<AreaAnswer>(() => this.request('areas', { kind: 'area', id: id() }));
   }
 
   climb(id: Signal<string>) {
-    return httpResource<ClimbAnswer>(() => this.request('routes', id()));
+    return httpResource<ClimbAnswer>(() => this.request('routes', { kind: 'route', id: id() }));
   }
 
   /** By its name on Wikimedia Commons, without `File:`. */
   photo(file: Signal<string>) {
-    return httpResource<PhotoAnswer>(() => this.request('photos', file()));
+    return httpResource<PhotoAnswer>(() => this.request('photos', { kind: 'photo', id: file() }));
+  }
+
+  /** The text of the pack of an area. Fails if no data arrives for 30 s. */
+  pack(area: string): Observable<string> {
+    const url = this.address('packs', area);
+    return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'text' }), '');
+  }
+
+  /** The same limit. `progress` gets the bytes of this image that have arrived so far. */
+  image(name: string, progress: (bytes: number) => void): Observable<Blob> {
+    const url = this.address('images', name);
+    return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'blob' }), new Blob(), progress);
+  }
+
+  private request(list: string, asked: Asked) {
+    const context = new HttpContext().set(ASKED, asked);
+    return { url: this.address(list, asked.id), context, timeout: TIMEOUT_MS };
   }
 
   /** The ID or name comes from the address of the page, so it can be any text. */
-  private request(list: string, id?: string) {
+  private address(list: string, id?: string): string {
     const path = id === undefined ? list : `${list}/${encodeURIComponent(id)}`;
-    return { url: `${this.url}/v1/${path}`, timeout: TIMEOUT_MS };
+    return `${this.url}/v1/${path}`;
   }
+}
+
+/** Fails if no event arrives for too long. */
+function bodyOf<Body>(
+  events: Observable<HttpEvent<Body>>,
+  empty: Body,
+  progress?: (bytes: number) => void,
+): Observable<Body> {
+  return events.pipe(
+    timeout({ each: SILENCE_MS }),
+    tap((event) => {
+      if (event.type === HttpEventType.DownloadProgress) progress?.(event.loaded);
+    }),
+    filter((event) => event instanceof HttpResponse),
+    map(({ body }) => body ?? empty),
+  );
+}
+
+/** There is no network, or the server took too long. */
+export function isNoAnswer(error: unknown): boolean {
+  return (
+    error instanceof TimeoutError || (error instanceof HttpErrorResponse && error.status === 0)
+  );
 }
 
 /** `undefined` while it loads and after an error, when `value()` would throw. */
@@ -77,9 +132,12 @@ class KeptAnswers {
   }
 }
 
-/** Answers from memory if it can. Errors are not kept, so trying again asks the server. */
+/**
+ * Answers from memory if it can. Errors are not kept, so trying again asks the server. Packs and
+ * images are not kept either.
+ */
 export const keepAnswers: HttpInterceptorFn = (request, next) => {
-  if (request.method !== 'GET') return next(request);
+  if (request.method !== 'GET' || request.responseType !== 'json') return next(request);
   const kept = inject(KeptAnswers);
   const answer = kept.get(request.urlWithParams);
   if (answer) return of(answer);

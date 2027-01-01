@@ -358,6 +358,27 @@ While the computer also compiled, Kentucky took 551 ms, and 938 ms compressed, i
 
 **Sorting code was a large part of the package:** `collect()` into a `BTreeMap` or `BTreeSet` sorts first, and has its own code for each type. Without it, the package went from 684,735 to 535,826 bytes.
 
+### Downloads
+
+Measured on 2026-12-31 with the finished code of [Phase 2b](../designs/phase-2b-downloads.md), on a Pixel 11 Pro with Android 17 and WebView 159. The server was the development computer, through `adb`.
+
+| | Before Phase 2b | After it |
+|---|---|---|
+| Start of the app: median of 5 cold starts (`TotalTime`), after it with two downloads | 293 ms (289 to 315) | 324 ms (310 to 330) |
+| JavaScript that the start loads, not compressed | 346,428 bytes | 375,938 bytes |
+| APK for debugging, after a clean build | 4.99 MB | 5.34 MB |
+| The package `beta-pack` | 532,534 bytes | 538,661 bytes |
+
+| Without a server | Time until the page is on the screen |
+|---|---|
+| Kentucky, the first page, which reads the pack | 178 ms |
+| Red River Gorge, "Northern Gorge", and "Long Wall" with 61 climbs | 66, 50 and 50 ms |
+
+| Download | Question | Size on the phone |
+|---|---|---|
+| Vermont | 4 photos, 7.1 MB | 7,095,507 bytes of photos, a pack of 50,917 and an `info` file of 2,905 |
+| Kentucky | None, 1.2 s until it is complete | A pack of 3,420,434 bytes and an `info` file of 182,891 |
+
 ## What other apps do
 
 | App | Approach | Problem |

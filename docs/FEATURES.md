@@ -99,7 +99,7 @@ B1 and B3 have worked **online only** since 2026-12-25 ([design](designs/phase-1
 | O5 | Outbox for offline edits that syncs automatically when the phone is back online | MVP |
 | O6 | Approach info: parking and crag coordinates, approach description and an optional GPX track; "Navigate" opens the system map app | v1 |
 
-For O1, the server can send [packs](designs/phase-2a-region-packs.md) since 2026-12-31. The app does not download them yet.
+O2 works since 2026-12-31, and O1 too except for map tiles ([design](designs/phase-2b-downloads.md)): the Android app downloads any area as a [pack](designs/phase-2a-region-packs.md) with its photos, and B1, B3 and T1 then work without a network inside it.
 
 ### 3.3 Topos and drawing on the phone
 
@@ -189,7 +189,9 @@ S1 has worked since 2026-12-26 ([design](designs/phase-1e-grade-system-and-units
 
 Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-pack` (from stored objects to the JSON answers, and the format and the reader of packs; shared by app and server), `crates/beta-db` (loads climbs, areas and packs from the database), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The ingest crate imports OSM ([design](designs/phase-1a-osm-import.md)) and OpenBeta ([design](designs/phase-1b-openbeta-import.md)). It uses the API of OpenBeta and not the Parquet export, because only the API has area IDs and the order of routes along the wall (decided 2026-12-24). The server crate has the [read API](designs/phase-1c-read-api.md#the-api). It is REST and not GraphQL, because three kinds of request don't need a query language (decided 2026-12-24). It also sends [region packs](designs/phase-2a-region-packs.md) (decided 2026-12-31). The publishing proxy comes later.
 
-A pack is one JSON text with the source data of an area and of everything in it. The phone will keep it as one file and not as rows in SQLite (decided 2026-12-31): the reader needs all objects of a climb together, and reads the largest area of today in less than 100 ms. Images and, later, map tiles are separate files. The copies of the photos are in a folder of the server today, and can move to object storage, because their files are named after their content.
+A pack is one JSON text with the source data of an area and of everything in it. The phone keeps it as one file and not as rows in SQLite (decided 2026-12-31): the reader needs all objects of a climb together, and reads the largest area of today in less than 100 ms. Images and, later, map tiles are separate files. The copies of the photos are in a folder of the server today, and can move to object storage, because their files are named after their content.
+
+On the phone, the [files of the downloads](designs/phase-2b-downloads.md#files-on-the-phone) are in a folder of the app that no other app can read: one folder for each downloaded area, with its pack and a description of it, and one folder with the images of all downloads. No file is ever replaced: an update writes new ones, and deletes the old ones after that. The backup of Android leaves this folder out, because above 25 MB it would save nothing of the app.
 
 Splitting the work between Angular and WASM: Angular handles all UI and drawing interaction. Rust/WASM holds the logic that must be identical on the phone and on the server, plus the CPU-heavy work (images, search, sync).
 
@@ -254,6 +256,10 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **Markers on a line are "Not confirmed"** (decided 2026-12-26), such as bolts and anchors, because nobody can confirm them yet.
 - **The app loads photos directly from Wikimedia Commons** (decided 2026-12-26), so Wikimedia sees the IP address of each climber. **Packs use copies on our server** (decided 2026-12-31), at most 1920 pixels wide, because a photo that is replaced on Commons would not fit the lines and the credit in the pack. A copy is only used for the version of the photo that it was made from, and never after the photo is gone ([rules](designs/phase-2a-region-packs.md#copies-of-the-photos)).
 - **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. There are two exceptions, both with the WASM package (decided 2026-12-26): the app converts grades and lengths for display itself, and it asks how far a tap is from each line on a photo. **Offline, the app applies them** (decided 2026-12-31): a pack has the untouched source data, and a second WASM package with the code of the server reads it. So an update of the app also improves packs that are already on the phone. An old app applies its old rules to new data, also to warnings.
+- **The pages of a downloaded area always come from the download** (decided 2026-12-31), even with a network. Every such page shows the date of the download, and from day 30 on a warning ([rules](designs/phase-2b-downloads.md#what-the-climber-sees)).
+- **A download is updated only by a tap** (decided 2026-12-31). The new data is stored first and the photos after it, so that new hazards count at once. "Cancel" at the question about the photos changes nothing, also for an update.
+- **Downloads can overlap** (decided 2026-12-31). Each stays on its own, and a page comes from the newest one that has it.
+- **A link that leads out of a download stays as it is** (decided 2026-12-31). Without a network, the page then says that it is not in the downloads.
 - Tick, BetaNote and Edit are added in the phases that use them (see the [plan](designs/PLAN-OVERVIEW.md)).
 
 The database stores the original data and not the records, because they can be read from it at any time (tables for [OSM](designs/phase-1a-osm-import.md#tables), [OpenBeta](designs/phase-1b-openbeta-import.md#tables), [photos](designs/phase-1f-topo-viewer.md#the-tables) and their [copies](designs/phase-2a-region-packs.md#the-table-photo_copy), decided from 2026-12-24 to 2026-12-31):

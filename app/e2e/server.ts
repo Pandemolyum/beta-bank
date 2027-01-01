@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import { Page, expect } from '@playwright/test';
 import type { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from '../src/app/core/api-types';
 
@@ -11,9 +13,62 @@ const areas = load<AreasAnswer>('areas');
 const [region, longWall, crag] = ['region', 'long-wall', 'crag'].map((n) => load<AreaAnswer>(n));
 const climb = load<ClimbAnswer>('climb');
 const photo = load<PhotoAnswer>('photo');
-export { climb, crag, photo };
+export { climb, crag, photo, region };
 
 export const PHOTO_PATH = `/v1/photos/${encodeURIComponent(photo.photo.file)}`;
+
+/** A PNG image with one color. */
+function png(width: number, height: number, grey: number): Buffer {
+  const chunk = (type: string, content: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), content]);
+    const [length, check] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(content.length);
+    check.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, check]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  // 8 bits for each pixel.
+  header[8] = 8;
+  // Each line starts with a byte for its filter.
+  const line = Buffer.concat([Buffer.alloc(1), Buffer.alloc(width, grey)]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array<Buffer>(height).fill(line)))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+interface Pack {
+  readonly area: string;
+  readonly photos: readonly {
+    readonly copy: { readonly name: string; readonly bytes: number } | null;
+  }[];
+}
+
+/** The copies of the photos by their name, in the order of the pack. */
+export const COPIES = new Map(
+  [png(30, 40, 90), png(40, 30, 150)].map((image): [string, Buffer] => [
+    `${createHash('sha256').update(image).digest('hex')}.png`,
+    image,
+  ]),
+);
+
+/** The pack of the made-up region. Its own copies are made up, so it gets those from above. */
+const PACK = withCopies(load<Pack>('pack'));
+
+function withCopies(pack: Pack): Pack {
+  const copies = [...COPIES];
+  const photos = pack.photos.map((photo, number) => {
+    const [name, image] = copies[number];
+    return { ...photo, copy: { ...photo.copy, name, bytes: image.length } };
+  });
+  return { ...pack, photos };
+}
+
+const PACK_PATH = `/v1/packs/${region.area.id}`;
 
 /** The answers of the made-up server by their path. */
 export const ANSWERS = new Map<string, unknown>([
@@ -21,6 +76,7 @@ export const ANSWERS = new Map<string, unknown>([
   ...[region, longWall, crag].map((a): [string, unknown] => [`/v1/areas/${a.area.id}`, a]),
   [`/v1/routes/${climb.route.id}`, climb],
   [PHOTO_PATH, photo],
+  [PACK_PATH, PACK],
 ]);
 
 /** In place of every photo. The page gives it the right shape. */
@@ -42,11 +98,14 @@ export async function serve(
   await page.route('http://127.0.0.1:3000/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     asked.push(path);
+    const headers = { 'access-control-allow-origin': '*' };
+    const copy = COPIES.get(path.replace('/v1/images/', ''));
+    if (copy) return route.fulfill({ contentType: 'image/png', body: copy, headers });
     const answer = answers.get(path);
     await route.fulfill({
       status: answer ? 200 : 404,
       json: answer ?? { error: 'not found' },
-      headers: { 'access-control-allow-origin': '*' },
+      headers,
     });
   });
   await page.route(/^https?:\/\/([^/]+\.)?wikimedia\.org\//, async (route) => {
@@ -58,6 +117,17 @@ export async function serve(
       body: IMAGE,
       headers: { 'access-control-allow-origin': '*' },
     });
+  });
+  return asked;
+}
+
+/** From now on, nobody answers: the phone has no network. Returns what the page still asks for. */
+export async function stop(page: Page): Promise<string[]> {
+  const asked: string[] = [];
+  await page.unrouteAll();
+  await page.route(/^https?:\/\/(127\.0\.0\.1:3000|([^/]+\.)?wikimedia\.org)\//, async (route) => {
+    asked.push(route.request().url());
+    await route.abort();
   });
   return asked;
 }
@@ -81,6 +151,8 @@ export async function walk(page: Page, names: string[]): Promise<void> {
     await expect(heading(page)).toHaveText(name);
   }
 }
+
+export const scrollPosition = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
 /** Everything to tap that is less than 44 pixels high, with its height. */
 export function tooLow(page: Page) {

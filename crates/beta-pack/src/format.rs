@@ -19,6 +19,14 @@ use crate::photo::{Image, LoadedPhoto};
 /// Goes up if an older reader would show something wrong or leave out a warning.
 pub const FORMAT: u64 = 1;
 
+/// The types of images that we keep, and the endings of their files. The reader
+/// drops copies with any other ending.
+pub const IMAGE_TYPES: [(&str, &str); 3] = [
+    ("image/jpeg", "jpg"),
+    ("image/png", "png"),
+    ("image/webp", "webp"),
+];
+
 /// Unknown fields are ignored. Kinds that a reader does not know are `Unknown`, and it skips
 /// what has them.
 #[derive(Clone, Debug, Deserialize, Serialize)]

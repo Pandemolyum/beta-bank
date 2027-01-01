@@ -7,12 +7,13 @@ use beta_core::area::Area;
 use beta_core::osm_join::What;
 use beta_core::route::Route;
 use beta_core::source::Source;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::answer::{self, AreaParts, Photos, areas_with_first_climbs, files, sorted_routes};
 use crate::collect::{to_map, to_set};
-use crate::format::{FORMAT, OpenBetaRow, OsmRow, Pack};
+use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License};
+use crate::format::{FORMAT, IMAGE_TYPES, OpenBetaRow, OsmRow, Pack};
 use crate::object::{self, Links, Loaded, Objects};
 use crate::photo::LoadedPhoto;
 use crate::tree::{self, Above, Child, child_ids};
@@ -45,6 +46,8 @@ impl From<serde_json::Error> for ReadError {
 /// A pack that was read. It answers only for what is inside: an area above is only partly in
 /// the pack.
 pub struct Reader {
+    /// The chosen one.
+    area: Uuid,
     inside: BTreeMap<Uuid, What>,
     old_ids: BTreeMap<Uuid, Uuid>,
     links: BTreeMap<Uuid, Links>,
@@ -55,6 +58,34 @@ pub struct Reader {
     parents: BTreeMap<Uuid, Vec<(Option<Uuid>, bool)>>,
     photos: BTreeMap<String, LoadedPhoto>,
     climbs_on: BTreeMap<String, Vec<Uuid>>,
+    /// The file of the photo, and the name and the bytes of its copy.
+    copies: Vec<(String, String, u32)>,
+}
+
+/// What the app must know about a pack without opening it again, as JSON.
+#[derive(Serialize)]
+struct Contents<'a> {
+    format: u64,
+    license: License,
+    attribution: [Attribution; 2],
+    /// The chosen area. The app may have asked with an old ID.
+    area: Uuid,
+    name: Option<&'a str>,
+    /// The climbs that `route` answers for.
+    climb_count: u32,
+    /// Everything that `area` and `route` answer for, also old IDs. Sorted.
+    ids: BTreeSet<Uuid>,
+    /// Everything that `photo` answers for. Sorted.
+    photos: Vec<&'a str>,
+    /// The copies of these photos. Each file once, also if two photos have the same
+    /// content. Sorted by name.
+    images: Vec<ContentImage<'a>>,
+}
+
+#[derive(Serialize)]
+struct ContentImage<'a> {
+    name: &'a str,
+    bytes: u32,
 }
 
 /// Read first and alone, because all other fields can change with it.
@@ -92,13 +123,19 @@ impl Reader {
 
         let mut photos = BTreeMap::new();
         let mut climbs_on = BTreeMap::new();
-        for row in pack.photos {
+        let mut copies = Vec::new();
+        for mut row in pack.photos {
+            row.copy = row.copy.filter(|copy| is_image_name(&copy.name));
+            if let Some(copy) = &row.copy {
+                copies.push((row.file.clone(), copy.name.clone(), copy.bytes));
+            }
             climbs_on.insert(row.file.clone(), row.climbs.clone());
             if let Some(photo) = row.read(images) {
                 photos.insert(row.file, photo);
             }
         }
         Ok(Reader {
+            area: pack.area,
             inside,
             old_ids: to_map(pack.old_ids),
             links: read_links(pack.links),
@@ -110,7 +147,62 @@ impl Reader {
             parents,
             photos,
             climbs_on,
+            copies,
         })
+    }
+
+    /// `None` if it can't be written as JSON. The app treats this as a damaged pack.
+    pub fn contents(&self) -> Option<String> {
+        // Loops and vectors, because each chain of iterators and each type of a map makes the
+        // WASM package larger.
+        let mut ids = BTreeSet::new();
+        let mut climb_count = 0;
+        for (id, what) in &self.inside {
+            // An ID without objects has no answer.
+            let has_answer = match what {
+                What::Area => self.load_area(*id).is_some(),
+                What::Route => self.load_route(*id).is_some(),
+            };
+            if has_answer {
+                ids.insert(*id);
+                climb_count += u32::from(*what == What::Route);
+            }
+        }
+        for (old, current) in &self.old_ids {
+            if ids.contains(current) {
+                ids.insert(*old);
+            }
+        }
+        // Sorted, because the keys of a map are.
+        let mut photos = Vec::new();
+        for file in self.photos.keys() {
+            if self.photo(file).is_some() {
+                photos.push(file.as_str());
+            }
+        }
+        let mut images: Vec<ContentImage> = Vec::new();
+        for (file, name, bytes) in &self.copies {
+            if photos.binary_search(&file.as_str()).is_err() {
+                continue;
+            }
+            if let Err(place) = images.binary_search_by(|image| image.name.cmp(name)) {
+                let bytes = *bytes;
+                images.insert(place, ContentImage { name, bytes });
+            }
+        }
+        let area = self.load_area(self.area);
+        let contents = Contents {
+            format: FORMAT,
+            license: LICENSE,
+            attribution: ATTRIBUTION,
+            area: self.area,
+            name: area.as_ref().and_then(|area| area.item.name()),
+            climb_count,
+            ids,
+            photos,
+            images,
+        };
+        serde_json::to_string(&contents).ok()
     }
 
     /// The text that the server sends for an area. `None` if it is not inside.
@@ -241,6 +333,16 @@ impl Reader {
         let climbs = climbs.collect();
         Photos::new(files, photos, climbs_on, climbs)
     }
+}
+
+/// The app uses the name of a copy as the name of a file, so nothing else may be in it.
+fn is_image_name(name: &str) -> bool {
+    let is_digit = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    name.split_once('.').is_some_and(|(digits, ending)| {
+        digits.len() == 64
+            && digits.bytes().all(is_digit)
+            && IMAGE_TYPES.iter().any(|(_, known)| *known == ending)
+    })
 }
 
 /// The areas in the paths. One can be there several times.
@@ -423,5 +525,125 @@ mod tests {
         let reader = read(&odd).unwrap();
         assert_eq!(answer(reader.area(AREA))["area"]["id"], AREA);
         assert_eq!(answer(reader.route(CLIMB))["route"]["paths"], json!([]));
+    }
+
+    const OLD: &str = "00000000-0000-0000-0000-0000000000dd";
+
+    /// A photo with a line of the climb.
+    fn photo(file: &str, copy: Value) -> Value {
+        json!({
+            "file": file, "uploaded_at": TIME, "synced_at": TIME, "width": 4000, "height": 3000,
+            "metadata": { "Artist": "A", "LicenseShortName": "CC0" },
+            "climbs": [CLIMB], "copy": copy
+        })
+    }
+
+    fn copy(name: &str) -> Value {
+        json!({ "name": name, "width": 1920, "height": 1440, "bytes": 5 })
+    }
+
+    /// The climb has a line on each of the photos.
+    fn pack_with_photos(photos: &[Value]) -> Value {
+        let mut pack = pack();
+        for (number, photo) in photos.iter().enumerate() {
+            let suffix = if number == 0 {
+                String::new()
+            } else {
+                format!(":{}", number + 1)
+            };
+            let file = photo["file"].as_str().unwrap();
+            let tags = &mut pack["osm"][0]["tags"];
+            tags[format!("wikimedia_commons{suffix}")] = json!(format!("File:{file}"));
+            tags[format!("wikimedia_commons{suffix}:path")] = json!("0.1,0.2|0.3,0.4B");
+        }
+        pack["photos"] = json!(photos);
+        pack
+    }
+
+    #[test]
+    fn contents_name_everything_with_an_answer() {
+        let mut pack = pack();
+        // An old ID of something that is not inside leads nowhere.
+        pack["old_ids"] = json!([
+            [OLD, CLIMB],
+            [
+                "00000000-0000-0000-0000-0000000000ee",
+                "00000000-0000-0000-0000-0000000000ff"
+            ]
+        ]);
+        let reader = read(&pack).unwrap();
+        let contents = answer(reader.contents());
+        assert_eq!(contents["format"], json!(FORMAT));
+        assert_eq!(contents["license"]["name"], "ODbL-1.0");
+        assert_eq!(contents["attribution"].as_array().unwrap().len(), 2);
+        assert_eq!(contents["area"], AREA);
+        assert_eq!(contents["name"], "crag 3");
+        assert_eq!(contents["climb_count"], 1);
+        assert_eq!(contents["ids"], json!([AREA, CLIMB, OLD]));
+        assert_eq!(contents["photos"], json!([]));
+        assert_eq!(contents["images"], json!([]));
+        assert_eq!(answer(reader.route(OLD))["route"]["id"], CLIMB);
+    }
+
+    #[test]
+    fn contents_leave_out_what_has_no_answer() {
+        let mut part = pack();
+        part["old_ids"] = json!([[OLD, CLIMB]]);
+        // Both objects of the climb, and the name of the area.
+        part["osm"].as_array_mut().unwrap().drain(..2);
+        part["osm"][0]["tags"] = json!({ "climbing": "crag" });
+        let contents = answer(read(&part).unwrap().contents());
+        assert_eq!(contents["name"], Value::Null);
+        assert_eq!(contents["climb_count"], 0);
+        assert_eq!(contents["ids"], json!([AREA]));
+    }
+
+    #[test]
+    fn contents_have_each_image_once() {
+        let name = format!("{}.jpg", "0a".repeat(32));
+        let mut no_author = photo("No author.jpg", copy(&format!("{}.png", "1".repeat(64))));
+        no_author["metadata"] = json!({ "LicenseShortName": "CC0" });
+        let photos = [
+            photo("B.jpg", copy(&name)),
+            photo("A.jpg", copy(&name)),
+            photo("Without a copy.jpg", Value::Null),
+            no_author,
+        ];
+        let reader = read(&pack_with_photos(&photos)).unwrap();
+        let contents = answer(reader.contents());
+        let files = ["A.jpg", "B.jpg", "Without a copy.jpg"];
+        assert_eq!(contents["photos"], json!(files));
+        assert_eq!(contents["images"], json!([{ "name": name, "bytes": 5 }]));
+        for file in files {
+            assert_eq!(answer(reader.photo(file))["photo"]["file"], file);
+        }
+        assert_eq!(reader.photo("No author.jpg"), None);
+    }
+
+    #[test]
+    fn an_image_can_not_lead_out_of_its_folder() {
+        let digits = "0123456789abcdef".repeat(4);
+        for ending in ["jpg", "png", "webp"] {
+            assert!(is_image_name(&format!("{digits}.{ending}")));
+        }
+        for name in [
+            "../x.jpg".to_string(),
+            format!("../{digits}.jpg"),
+            format!("{}.jpg", &digits[1..]),
+            format!("{digits}0.jpg"),
+            format!("{}.jpg", digits.to_uppercase()),
+            format!("{digits}.svg"),
+            format!("{digits}.jpg/../x"),
+            format!("{digits}.tar.jpg"),
+            digits.clone(),
+            String::new(),
+        ] {
+            assert!(!is_image_name(&name), "{name}");
+            let reader = read(&pack_with_photos(&[photo("A.jpg", copy(&name))])).unwrap();
+            let contents = answer(reader.contents());
+            assert_eq!(contents["images"], json!([]), "{name}");
+            assert_eq!(contents["photos"], json!(["A.jpg"]));
+            assert_eq!(answer(reader.photo("A.jpg"))["photo"]["images"], json!([]));
+        }
     }
 }

@@ -66,16 +66,19 @@ export function toPhoto(view: View, at: Point, image: Size): Point {
   };
 }
 
-/** The smallest image that is as wide as the screen needs, or else the largest one. */
+/**
+ * The smallest image that is as wide as the screen needs, or else the largest one. `undefined` if
+ * there is none.
+ */
 export function chooseImage(
   images: readonly Image[],
   view: View,
   image: Size,
   pixelRatio: number,
-): Image {
+): Image | undefined {
   // Rounded, because 426.67 CSS pixels with a ratio of 2.25 are 960 pixels of the screen.
   const needed = Math.round(image.width * view.scale * pixelRatio);
-  return images.find(({ width }) => width >= needed) ?? images[images.length - 1];
+  return images.find(({ width }) => width >= needed) ?? images.at(-1);
 }
 
 /** No empty space next to a photo that is larger than the stage. A smaller one is centred. */

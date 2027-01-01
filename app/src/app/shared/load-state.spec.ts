@@ -2,14 +2,18 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { FakeDeviceFiles, provideDownloads } from '../testing';
 import { LoadState } from './load-state';
 
 async function render(
   error: Error | undefined,
   isLoading = false,
-  what: 'area' | 'climb' | 'photo' = 'climb',
+  what: 'start' | 'area' | 'climb' | 'photo' = 'climb',
+  isApp = false,
 ) {
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), ...provideDownloads(new FakeDeviceFiles(isApp))],
+  });
   const resource = {
     error: signal(error),
     isLoading: signal(isLoading),
@@ -41,6 +45,32 @@ describe('LoadState', () => {
   it.each(['area', 'photo'] as const)('names the %s', async (what) => {
     const { page } = await render(status(404), false, what);
     expect(page.querySelector('h1')?.textContent).toBe(`No ${what} found at this address`);
+  });
+
+  it.each(['area', 'climb', 'photo'] as const)(
+    'says in the app that the %s is not in the downloads',
+    async (what) => {
+      const { page, resource } = await render(status(0), false, what, true);
+      expect(page.querySelector('h1')?.textContent).toBe(
+        "Can't reach the server. This page is not in your downloads.",
+      );
+      expect(page.querySelector('a')?.getAttribute('href')).toBe('/downloads');
+      page.querySelector('button')?.click();
+      expect(resource.reload).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('says nothing about downloads on the start page, after another error, and in a browser', async () => {
+    for (const [error, what, isApp, text] of [
+      [status(0), 'start', true, "Can't reach the server"],
+      [status(500), 'climb', true, 'The server has a problem'],
+      [status(0), 'climb', false, "Can't reach the server"],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { page } = await render(error, false, what, isApp);
+      expect(page.querySelector('h1')?.textContent).toBe(text);
+      expect(page.querySelector('a')).toBeNull();
+    }
   });
 
   // Angular reports a timeout and a lost network with the status 0.

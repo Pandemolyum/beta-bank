@@ -65,8 +65,8 @@ function buildPackage({ name, settings }, commit) {
   if (build.status !== 0) fail(`wasm-pack failed for ${name}`);
 
   // The grade tables are inside both .wasm files, and their license requires its notice in every
-  // copy. angular.json puts the files of beta-core in the web build, which is also what the
-  // Android app contains. Those of beta-pack follow with their first use.
+  // copy. angular.json puts both packages in the web build, which is also what the Android app
+  // contains. The notice of beta-core is there once and covers both, because it is the same text.
   copyFileSync(
     join(repoDir, 'crates', 'beta-core', 'data', 'sandbag', 'LICENSE'),
     join(outDir, 'sandbag-LICENSE.txt'),

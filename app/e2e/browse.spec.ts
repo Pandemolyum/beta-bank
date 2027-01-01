@@ -1,5 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { ANSWERS, WAY, climb, crag, heading, rowLink, serve, start, tooLow, walk } from './server';
+import {
+  ANSWERS,
+  WAY,
+  climb,
+  crag,
+  heading,
+  rowLink,
+  scrollPosition,
+  serve,
+  start,
+  tooLow,
+  walk,
+} from './server';
 
 test('a climber walks from the start to a climb', async ({ page }) => {
   await serve(page);
@@ -45,7 +57,7 @@ test('going back leads to the old position in a long list', async ({ page }) => 
   const asked = await serve(page, answers);
   await start(page);
   await walk(page, WAY.slice(0, 2));
-  const position = () => page.evaluate(() => Math.round(window.scrollY));
+  const position = () => scrollPosition(page);
   // A new page starts at the top.
   expect(await position()).toBe(0);
 

@@ -10,6 +10,9 @@
     <p class="muted">Also called: {{ climb.other_names.join(', ') }}</p>
   }
   <app-warnings [texts]="warnings()" />
+  @if (downloadedAt(); as downloadedAt) {
+    <app-download-note [downloadedAt]="downloadedAt" />
+  }
 
   @if (climb.photos.length) {
     <h2>Photos</h2>

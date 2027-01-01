@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Leaves the downloaded areas out of the backup. If the files of the app have more than 25 MB, Android
+     saves nothing of it, so the settings would be lost too. For Android 11 and older. The rules for newer
+     versions are in data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="file" path="downloads/" />
+</full-backup-content>

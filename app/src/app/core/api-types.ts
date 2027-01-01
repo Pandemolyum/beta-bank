@@ -82,7 +82,7 @@ export interface Photo {
   readonly synced_at: string;
   readonly width: number;
   readonly height: number;
-  /** From small to large, and at least one. */
+  /** From small to large. Empty if a download has no image of the photo. */
   readonly images: readonly Image[];
   /** Of all climbs, from left to right. */
   readonly lines: readonly PhotoLine[];

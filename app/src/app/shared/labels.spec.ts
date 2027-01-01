@@ -12,7 +12,9 @@ import {
   hazardText,
   label,
   lengthText,
+  missingText,
   objectName,
+  sizeText,
   sourceNames,
 } from './labels';
 
@@ -92,6 +94,23 @@ describe('labels', () => {
     expect(lengthText({ ...length, text: '30', metres: 30 }, converted)).toBe('98 ft');
     // The server decides what is unknown, also if the app has another version of the rules.
     expect(lengthText({ ...length, text: 'zero', metres: null }, converted)).toBe('Unknown');
+  });
+
+  it('shows a size in MB', () => {
+    expect([7_095_507, 50_000_000, 100_000, 99_999, 0].map(sizeText)).toEqual([
+      '7.1 MB',
+      '50.0 MB',
+      '0.1 MB',
+      'less than 0.1 MB',
+      'less than 0.1 MB',
+    ]);
+  });
+
+  it('counts photos', () => {
+    expect([1, 2].map(missingText)).toEqual([
+      'Download not complete: 1 photo is missing',
+      'Download not complete: 2 photos are missing',
+    ]);
   });
 
   it('counts climbs', () => {

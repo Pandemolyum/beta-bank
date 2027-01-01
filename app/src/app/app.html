@@ -1,6 +1,11 @@
 <header>
   <a class="touch-link name" routerLink="/">Beta Bank</a>
-  <a class="touch-link" routerLink="/settings">Settings</a>
+  <span class="links">
+    @if (canDownload) {
+      <a class="touch-link" routerLink="/downloads">Downloads</a>
+    }
+    <a class="touch-link" routerLink="/settings">Settings</a>
+  </span>
 </header>
 <main>
   <router-outlet />

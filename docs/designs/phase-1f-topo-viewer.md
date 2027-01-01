@@ -879,7 +879,7 @@ File 55 adds these to the build plan:
 | Step | Note |
 |---|---|
 | 11, region packs | Decide where copies of the photos come from and in which size. A pack must carry the credit. Decided in [Phase 2a](phase-2a-region-packs.md#copies-of-the-photos). |
-| 12, downloads | The viewer takes the addresses of images from the answer of the server. For a downloaded area, they must lead to files on the phone. |
+| 12, downloads | The viewer takes the addresses of images from the answer of the server. For a downloaded area, they must lead to files on the phone. Done in [Phase 2b](phase-2b-downloads.md#where-an-answer-comes-from): the reader puts the address of the folder on the phone before their names. |
 | 14, filters | "Has topo" needs `photo_link` and `commons_photo`: a photo that can't be shown does not count |
 | 19 and 20, drawing | `view.ts` has the calculations for fingers and zoom, and `distance` finds a line. A drawn line should also store the upload time of its photo, so that the warning becomes exact. |
 | 23, several routes on a photo | Numbers and colors by grade go into `PhotoLines` |
