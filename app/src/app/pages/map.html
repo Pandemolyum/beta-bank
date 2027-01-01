@@ -21,6 +21,11 @@
     @if (isWithoutCrags()) {
       <p class="note">This area has no crags on the map.</p>
     }
+    @if (positionNote(); as note) {
+      <p class="note" role="alert">
+        <app-mark>{{ note }}</app-mark>
+      </p>
+    }
     @if (isNotDrawn()) {
       <p class="note" role="alert">
         <app-mark>This device can't show the map.</app-mark>

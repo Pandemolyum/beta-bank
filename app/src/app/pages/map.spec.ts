@@ -255,6 +255,27 @@ describe('MapPage', () => {
     },
   );
 
+  it('says why there is no position, until there is one', async () => {
+    const { page, view, reply, settle } = await open({ area: LONG_WALL });
+    await reply();
+    const note = async () => {
+      await settle();
+      return clean(page.querySelector('[role="alert"]'));
+    };
+    view.options.failed('not allowed');
+    expect(await note()).toBe(
+      'Beta Bank may not use your location. You can allow it in the settings of your phone.',
+    );
+    view.options.failed('no position');
+    expect(await note()).toBe(
+      'Your position is not known yet. Check that the location of your phone is on, and that Beta Bank may use the precise location.',
+    );
+    // The map is still there.
+    expect(page.querySelector('.stage')).not.toBeNull();
+    view.options.located();
+    expect(await note()).toBe('');
+  });
+
   // ---------- The crags ----------
 
   it('lists the crags near a tap', async () => {

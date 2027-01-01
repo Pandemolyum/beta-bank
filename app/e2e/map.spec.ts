@@ -155,3 +155,79 @@ test('the map fits into a small window', async ({ page }) => {
   expect(parts.inside.bottom).toBeLessThanOrEqual(parts.outside.bottom);
   expect(parts.scale).toBeLessThanOrEqual(parts.inside.top + 1);
 });
+
+// ---------- The position ----------
+
+const PLACE = { latitude: 37.7003, longitude: -83.7003 };
+const locate = (page: Page) => page.getByRole('button', { name: 'Find my location' });
+
+/** Counts how often the page stops asking for the position. */
+async function countStops(page: Page): Promise<() => Promise<number>> {
+  await page.addInitScript(() => {
+    const { geolocation } = navigator;
+    const stop = geolocation.clearWatch.bind(geolocation);
+    Object.assign(window, { stops: 0 });
+    geolocation.clearWatch = (id) => {
+      (window as unknown as { stops: number }).stops++;
+      stop(id);
+    };
+  });
+  return () => page.evaluate(() => (window as unknown as { stops: number }).stops);
+}
+
+test('the map shows the position, and the app never stores it', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ ...PLACE, accuracy: 20 });
+  const stops = await countStops(page);
+  const addresses: string[] = [];
+  page.on('request', (request) => addresses.push(request.url() + (request.postData() ?? '')));
+  await serve(page);
+  await openMap(page);
+  await expectDrawn(page);
+  await locate(page).click();
+  const dot = page.locator('.maplibregl-user-location-dot');
+  await expect(dot).toBeVisible();
+  await expect(page.locator('.maplibregl-user-location-accuracy-circle')).toBeVisible();
+  await expect(page.locator('.maplibregl-ctrl-geolocate-active')).toBeVisible();
+
+  // The map follows, also while the climber zooms.
+  await context.setGeolocation({ latitude: 37.7013, longitude: -83.7013, accuracy: 10 });
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.waitForTimeout(800);
+  expect(await view(page)).toBeUndefined();
+  const box = await canvas(page).boundingBox();
+  const at = await dot.boundingBox();
+  if (!box || !at) throw new Error('no map');
+  expect(Math.abs(at.x + at.width / 2 - box.x - box.width / 2)).toBeLessThan(3);
+  expect(Math.abs(at.y + at.height / 2 - box.y - box.height / 2)).toBeLessThan(3);
+
+  // Until the climber moves the map. Then the view is theirs.
+  await page.mouse.move(box.x + 60, box.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 120, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => view(page)).toBeTruthy();
+  await expect(page.locator('.maplibregl-ctrl-geolocate-background')).toBeVisible();
+
+  expect(await stops()).toBe(0);
+  await page.locator('header').getByRole('link', { name: 'Settings' }).click();
+  await expect(heading(page)).toHaveText('Settings');
+  expect(await stops()).toBe(1);
+  expect(addresses.filter((address) => /37\.70|83\.70/.test(address))).toEqual([]);
+});
+
+test('without the permission, the button says why, and can be used again', async ({ page }) => {
+  await serve(page);
+  await openMap(page);
+  await expectDrawn(page);
+  for (let tries = 0; tries < 2; tries++) {
+    await expect(locate(page)).toBeEnabled();
+    await locate(page).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'Beta Bank may not use your location. You can allow it in the settings of your phone.',
+    );
+  }
+  await expect(locate(page)).toHaveCount(1);
+  await expectDrawn(page);
+});

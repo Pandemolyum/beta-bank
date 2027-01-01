@@ -20,9 +20,14 @@ export interface MapViewOptions {
   readonly tile: MapTiles['tile'];
   /** The IDs of the crags near a tap. Empty if there are none. */
   readonly chosen: (ids: readonly string[]) => void;
+  /** Not called while the map follows the climber. */
   readonly moved: (view: View) => void;
-  readonly failed: (problem: 'not drawn') => void;
+  readonly failed: (problem: MapProblem) => void;
+  /** The position of the climber is known. Nobody gets the position itself. */
+  readonly located: () => void;
 }
+
+export type MapProblem = 'not drawn' | 'not allowed' | 'no position';
 
 export interface MapViewApi {
   setCrags(crags: readonly Crag[]): void;
@@ -52,6 +57,10 @@ const MAX_START_ZOOM = 15;
 const START_PADDING = 40;
 /** How exactly a finger can hit a point, in pixels. */
 const NEAR = 22;
+/** Without a view of the sky, there is no position after this. */
+const POSITION_MS = 30_000;
+/** In the error of the browser: the climber does not allow it. */
+const PERMISSION_DENIED = 1;
 /** MapLibre restores a lost context by itself, but not always. */
 const RESTORE_MS = 5000;
 
@@ -86,6 +95,7 @@ async function createMapView(document: Document, options: MapViewOptions): Promi
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
   map.addControl(new library.NavigationControl({ showCompass: false }), 'top-right');
+  const isFollowing = addPosition(library, map, options);
   const unit = options.unit === 'ft' ? 'imperial' : 'metric';
   map.addControl(new library.ScaleControl({ unit }), 'bottom-left');
 
@@ -96,6 +106,8 @@ async function createMapView(document: Document, options: MapViewOptions): Promi
 
   map.on('click', ({ point }) => void tap(map, point, options.chosen));
   map.on('moveend', () => {
+    // The view would be the position of the climber, which the app never stores.
+    if (isFollowing()) return;
     const { lat, lng } = map.getCenter();
     options.moved({ latitude: lat, longitude: lng, zoom: map.getZoom() });
   });
@@ -117,6 +129,43 @@ async function createMapView(document: Document, options: MapViewOptions): Promi
       map.remove();
     },
   };
+}
+
+/**
+ * The button that shows the position and lets the map follow it. Returns if it does. When the map
+ * is removed, the button stops asking for the position.
+ */
+function addPosition(
+  { GeolocateControl }: typeof import('maplibre-gl'),
+  map: LibraryMap,
+  { failed, located }: MapViewOptions,
+): () => boolean {
+  let isOn = false;
+  let hasPosition = false;
+  const add = () => {
+    const button = new GeolocateControl({
+      positionOptions: { enableHighAccuracy: true, timeout: POSITION_MS },
+      trackUserLocation: true,
+    });
+    button.on('trackuserlocationstart', () => (isOn = true));
+    // Also after the climber has moved the map.
+    button.on('trackuserlocationend', () => (isOn = false));
+    button.on('geolocate', () => {
+      hasPosition = true;
+      located();
+    });
+    button.on('error', ({ code }: { code: number }) => {
+      if (code !== PERMISSION_DENIED) return failed('no position');
+      // It has switched itself off for good, but the climber can still allow it.
+      isOn = false;
+      map.removeControl(button);
+      add();
+      failed('not allowed');
+    });
+    map.addControl(button, 'top-right');
+  };
+  add();
+  return () => isOn && hasPosition;
 }
 
 function camera(start: MapViewOptions['start']) {

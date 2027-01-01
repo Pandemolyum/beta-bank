@@ -21,7 +21,7 @@ import { answerOf, isNoAnswer } from '../core/server';
 import { Settings } from '../core/settings';
 import { Crag, MapData } from '../map/map-data';
 import { MapTiles } from '../map/map-tiles';
-import { MAP_VIEW, MapViewApi, View } from '../map/map-view';
+import { MAP_VIEW, MapProblem, MapViewApi, View } from '../map/map-view';
 import { Attribution } from '../shared/attribution';
 import { CragRow } from '../shared/crag-row';
 import { elementSize } from '../shared/element-size';
@@ -34,6 +34,14 @@ import { PageHeading } from '../shared/page-heading';
 const LIST_TIMEOUT_MS = 3000;
 
 const LABEL = 'Map of the crags. All crags are also in the lists of areas.';
+
+/** Why the map does not show the position of the climber. */
+const POSITION_TEXTS: Partial<Record<MapProblem, string>> = {
+  'not allowed':
+    'Beta Bank may not use your location. You can allow it in the settings of your phone.',
+  'no position':
+    'Your position is not known yet. Check that the location of your phone is on, and that Beta Bank may use the precise location.',
+};
 
 /** The crags as points on a map with roads, paths and cliffs. */
 @Component({
@@ -63,7 +71,12 @@ export class MapPage {
   protected readonly creditSize = elementSize(this.credit);
 
   private readonly view = signal<MapViewApi | undefined>(undefined);
-  protected readonly isNotDrawn = signal(false);
+  private readonly problem = signal<MapProblem | undefined>(undefined);
+  protected readonly isNotDrawn = computed(() => this.problem() === 'not drawn');
+  protected readonly positionNote = computed(() => {
+    const problem = this.problem();
+    return problem && POSITION_TEXTS[problem];
+  });
 
   constructor() {
     const destroyed = inject(DestroyRef);
@@ -95,7 +108,7 @@ export class MapPage {
         (view) => (isGone ? view.remove() : this.view.set(view)),
         (error: unknown) => {
           console.error(error);
-          if (!isGone) this.isNotDrawn.set(true);
+          if (!isGone) this.problem.set('not drawn');
         },
       );
     });
@@ -111,7 +124,8 @@ export class MapPage {
       tile: (zoom, x, y) => this.tiles.tile(zoom, x, y),
       chosen: (ids) => this.chosenIds.set(ids),
       moved: (view) => this.remember(view),
-      failed: () => this.isNotDrawn.set(true),
+      failed: (problem) => this.problem.set(problem),
+      located: () => this.problem.set(undefined),
     });
   }
 
