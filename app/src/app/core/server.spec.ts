@@ -145,6 +145,12 @@ describe('Server', () => {
     const third = ask();
     third.request.error(new ProgressEvent('error'));
     await expect(third.part).rejects.toSatisfy(isNoAnswer);
+    const controller = new AbortController();
+    const part = server.mapPart('x.pmtiles', 0, 20, controller.signal);
+    const request = http.expectOne(`${URL}/maps/x.pmtiles`);
+    controller.abort();
+    await expect(part).rejects.toBe(controller.signal.reason);
+    expect(request.cancelled).toBe(true);
   });
 
   it('asks for the map', async () => {

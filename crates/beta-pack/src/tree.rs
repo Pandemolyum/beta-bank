@@ -1,9 +1,9 @@
 //! The area tree, and the paths in it.
 
-use std::collections::BTreeMap;
-
 use beta_core::osm_join::What;
 use uuid::Uuid;
+
+use crate::map::Parents;
 
 /// More paths than this are not sent.
 const MAX_PATHS: usize = 10;
@@ -38,20 +38,22 @@ pub struct Above {
     pub paths: Vec<Vec<Step>>,
 }
 
-/// The parents of each area, and if it is placed there. The lowest parent is first.
-type Links = BTreeMap<Uuid, Vec<(Option<Uuid>, bool)>>;
+/// The lowest parent is first, and an empty one is last, as in PostgreSQL. The order decides
+/// which paths are kept, and which link says if an area is placed.
+pub(crate) fn parent_order(parent: Option<Uuid>) -> (bool, Option<Uuid>) {
+    (parent.is_none(), parent)
+}
 
 /// The paths above an ID. `links` are those of the ID and of every area above it: a child,
 /// its parent, and `is_placed`, in any order.
 pub fn above(id: Uuid, links: Vec<(Uuid, Option<Uuid>, bool)>) -> Above {
-    // An empty parent is last, as in PostgreSQL. The order decides which paths are kept.
-    let key = |parent: Option<Uuid>| (parent.is_none(), parent);
-    let mut by_child = Links::new();
+    let mut by_child = Parents::new();
     for (child, parent, is_placed) in links {
         // Each at its place, because sorting would make the WASM package 26 KB larger. There
         // are only a few parents.
         let parents = by_child.entry(child).or_default();
-        let is_after = |(other, _): &(Option<Uuid>, bool)| key(*other) > key(parent);
+        let is_after =
+            |(other, _): &(Option<Uuid>, bool)| parent_order(*other) > parent_order(parent);
         let place = parents.iter().position(is_after);
         parents.insert(place.unwrap_or(parents.len()), (parent, is_placed));
     }
@@ -70,7 +72,7 @@ pub fn above(id: Uuid, links: Vec<(Uuid, Option<Uuid>, bool)>) -> Above {
 /// Adds every path that goes through `area` and then `below`, which has the steps
 /// from the bottom up. `visited` has the same areas, and the start.
 fn walk(
-    links: &Links,
+    links: &Parents,
     area: Uuid,
     visited: &mut Vec<Uuid>,
     below: &mut Vec<Step>,

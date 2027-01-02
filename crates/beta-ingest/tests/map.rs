@@ -10,28 +10,11 @@ use std::process::{Command, Output};
 
 use beta_ingest::map::{MapInfo, Stored, check_size, store};
 use beta_ingest::region::{REGIONS, Region};
-use common::{MAP_FILE, count, folder, map_info};
+use common::{MAP_FILE, count, dump, folder, map_info, names};
 use sqlx::PgPool;
 
 /// The SHA-256 value of `fixtures/map/made-up-wall.pmtiles`.
 const DIGITS: &str = "a597d58379afe5f8ac7cd92e6809552840abeacea0a8ecb33673ec58682ee522";
-
-fn names(folder: &Path) -> Vec<String> {
-    let files = fs::read_dir(folder).unwrap();
-    let mut names: Vec<String> = files
-        .map(|file| file.unwrap().file_name().into_string().unwrap())
-        .collect();
-    names.sort();
-    names
-}
-
-/// Each row as text.
-async fn rows(pool: &PgPool) -> Vec<String> {
-    sqlx::query_scalar("SELECT m::text FROM map_file m ORDER BY region")
-        .fetch_all(pool)
-        .await
-        .unwrap()
-}
 
 async fn stored(pool: &PgPool, region: &Region, file: &Path, info: &MapInfo, to: &Path) -> Stored {
     store(pool, region, file, info, to).await.unwrap()
@@ -56,7 +39,7 @@ async fn a_region_has_one_current_map(pool: PgPool) {
     assert_eq!(fs::read(maps.join(&name)).unwrap(), content);
     // It is only copied.
     assert_eq!(fs::read(file).unwrap(), content);
-    let before = rows(&pool).await;
+    let before = dump(&pool).await;
     assert_eq!(before.len(), 1);
     let row: (String, i32, f64, f64, f64, f64, String, String) = sqlx::query_as(
         "SELECT name, bytes, south, west, north, east, data_time::text, build FROM map_file",
@@ -64,11 +47,11 @@ async fn a_region_has_one_current_map(pool: PgPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    let info = map_info();
+    let MapInfo { area, .. } = map_info();
     assert_eq!((row.0, row.1), (name.clone(), 66_515));
     assert_eq!(
         (row.2, row.3, row.4, row.5),
-        (info.south, info.west, info.north, info.east)
+        (area.south, area.west, area.north, area.east)
     );
     assert_eq!(row.6, "2027-01-01 04:00:00+00");
     assert_eq!(row.7, "20270101.pmtiles");
@@ -76,7 +59,7 @@ async fn a_region_has_one_current_map(pool: PgPool) {
     // The same again changes nothing.
     let again = stored(&pool, region, file, &map_info(), &maps).await;
     assert!(!again.is_new);
-    assert_eq!(rows(&pool).await, before);
+    assert_eq!(dump(&pool).await, before);
     // Only the row is there, or the file is cut off.
     fs::remove_file(maps.join(&name)).unwrap();
     stored(&pool, region, file, &map_info(), &maps).await;

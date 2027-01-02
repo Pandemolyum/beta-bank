@@ -38,10 +38,7 @@ const DATA_TIME: &str = "planetiler:osm:osmosisreplicationtime";
 /// What `pmtiles show` says about a file, and the build that it is from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MapInfo {
-    pub south: f64,
-    pub west: f64,
-    pub north: f64,
-    pub east: f64,
+    pub area: MapBox,
     /// Of the OSM data, such as `2027-01-01T04:00:00Z`.
     pub data_time: String,
     pub build: String,
@@ -113,6 +110,12 @@ pub fn read_info(
     if (minzoom, maxzoom) != (0, MAX_ZOOM) {
         return Err(format!("the map has zoom {minzoom} to {maxzoom}, not 0 to {MAX_ZOOM}").into());
     }
+    let found = MapBox {
+        south,
+        west,
+        north,
+        east,
+    };
     let expected = region.map_box();
     let sides = [
         (south, expected.south),
@@ -122,13 +125,8 @@ pub fn read_info(
     ];
     let fits = |(found, expected): (f64, f64)| (found - expected).abs() <= BOX_TOLERANCE;
     if !sides.into_iter().all(fits) {
-        let found = bbox(MapBox {
-            south,
-            west,
-            north,
-            east,
-        });
-        return Err(format!("the map has the box {found}, not {}", bbox(expected)).into());
+        let (found, expected) = (bbox(found), bbox(expected));
+        return Err(format!("the map has the box {found}, not {expected}").into());
     }
     let metadata: serde_json::Value = serde_json::from_str(metadata)
         .map_err(|error| format!("can't read the metadata of the map file: {error}"))?;
@@ -137,10 +135,7 @@ pub fn read_info(
         return Err(format!("the map does not say the time of its data: {data_time:?}").into());
     }
     Ok(MapInfo {
-        south,
-        west,
-        north,
-        east,
+        area: found,
         data_time: data_time.to_string(),
         build: build.to_string(),
     })
@@ -289,10 +284,10 @@ pub async fn store(
     .bind(region.name)
     .bind(&name)
     .bind(i32::try_from(content.len())?)
-    .bind(info.south)
-    .bind(info.west)
-    .bind(info.north)
-    .bind(info.east)
+    .bind(info.area.south)
+    .bind(info.area.west)
+    .bind(info.area.north)
+    .bind(info.area.east)
     .bind(&info.data_time)
     .bind(&info.build)
     .execute(pool)
@@ -355,10 +350,12 @@ mod tests {
     fn a_map_must_be_as_expected() {
         let metadata = json!({ DATA_TIME: TIME, "version": "4.15.2" });
         let expected = MapInfo {
-            south: 37.4,
-            west: -84.05,
-            north: 38.099_999_9,
-            east: -83.300_000_1,
+            area: MapBox {
+                south: 37.4,
+                west: -84.05,
+                north: 38.099_999_9,
+                east: -83.300_000_1,
+            },
             data_time: TIME.to_string(),
             build: "20270101.pmtiles".to_string(),
         };

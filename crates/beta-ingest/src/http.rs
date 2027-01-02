@@ -65,16 +65,9 @@ pub fn fetch(server: &Server, body: &Body, delays: &[Duration]) -> Result<String
     let agent = agent(server, MAX_REDIRECTS);
     with_retries(server.name, delays, || {
         let request = agent.post(server.url);
-        let mut response = match body {
+        read_text(match body {
             Body::Form(fields) => request.send_form(fields.iter().copied())?,
             Body::Json(json) => request.content_type("application/json").send(*json)?,
-        };
-        let status = response.status().as_u16();
-        let body = response.body_mut().with_config().limit(MAX_ANSWER_BYTES);
-        let text = body.read_to_string()?;
-        Ok(match status {
-            200 => Ok(text),
-            _ => Err(Refusal { status, text }),
         })
     })
 }
@@ -84,14 +77,19 @@ pub fn fetch(server: &Server, body: &Body, delays: &[Duration]) -> Result<String
 pub fn fetch_text(server: &Server, delays: &[Duration]) -> Result<String, Error> {
     let agent = agent(server, MAX_REDIRECTS);
     with_retries(server.name, delays, || {
-        let mut response = agent.get(server.url).call()?;
-        let status = response.status().as_u16();
-        let body = response.body_mut().with_config().limit(MAX_ANSWER_BYTES);
-        let text = body.read_to_string()?;
-        Ok(match status {
-            200 => Ok(text),
-            _ => Err(Refusal { status, text }),
-        })
+        read_text(agent.get(server.url).call()?)
+    })
+}
+
+fn read_text(
+    mut response: ureq::http::Response<ureq::Body>,
+) -> Result<Result<String, Refusal>, ureq::Error> {
+    let status = response.status().as_u16();
+    let body = response.body_mut().with_config().limit(MAX_ANSWER_BYTES);
+    let text = body.read_to_string()?;
+    Ok(match status {
+        200 => Ok(text),
+        _ => Err(Refusal { status, text }),
     })
 }
 

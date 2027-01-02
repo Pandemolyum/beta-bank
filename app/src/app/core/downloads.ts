@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, Signal, computed, inject, signal } from '@angular/core';
-import { Observable, firstValueFrom, takeUntil } from 'rxjs';
 import { Answer, CragEntry, MapFile } from './api-types';
+import { failOn, until } from './cancel';
 import { DeviceFiles } from './device-files';
 import { newestMaps, readMapName } from './map-name';
 import { Asked, PackProblem, PackReaders } from './pack-reader';
@@ -88,7 +88,7 @@ export const PACK_FORMAT = 1;
 const INFO_VERSION = 1;
 
 /** The pages wait for the list of downloads, but not longer. */
-const LIST_TIMEOUT_MS = 3000;
+export const LIST_TIMEOUT_MS = 3000;
 
 const ROOT = 'downloads';
 const IMAGES = `${ROOT}/images`;
@@ -107,8 +107,6 @@ const TEXTS = {
   notDeleted: 'Could not delete the download. Try again.',
 };
 
-const NOTHING: Download['missing'] = { photos: 0, maps: 0, hasOlderMaps: false, bytes: 0 };
-
 /** The end of a download, with the text for the climber. */
 class Failure extends Error {}
 
@@ -119,6 +117,8 @@ interface MissingFile {
   readonly bytes: number;
   /** The SHA-256 value of its content. */
   readonly digits: string;
+  /** Only of a map: an older one of its region is on the phone. */
+  readonly hasOlder: boolean;
 }
 
 /** A folder in `downloads/`, apart from those of the images and the map files. */
@@ -148,6 +148,21 @@ export class Downloads {
   private readonly newestMaps = computed(() => newestMaps(this.mapFiles()));
   /** The names of the newest map of each region on the phone. */
   readonly maps = computed<readonly string[]>(() => [...this.newestMaps().values()]);
+  /** What all downloads share. No other folder in `downloads/` may have these names. */
+  private readonly shared = {
+    photo: {
+      folder: IMAGES,
+      stored: this.images,
+      isComplete: (name: string) => !name.endsWith('.part'),
+      load: this.server.image.bind(this.server),
+    },
+    map: {
+      folder: MAPS,
+      stored: this.mapFiles,
+      isComplete: (name: string) => readMapName(name) !== undefined,
+      load: this.server.mapFile.bind(this.server),
+    },
+  };
   /** The packs that the reader could not read, by their path. */
   private readonly brokenPacks = signal<ReadonlySet<string>>(new Set());
 
@@ -361,13 +376,12 @@ export class Downloads {
     cancelled.throwIfAborted();
 
     const files = this.missingFiles(contents);
-    const bytes = bytesOf(files);
+    const { photos, maps, bytes } = this.missingOf(files);
     if (files.length) {
       const { promise: confirmed, resolve } = deferred();
       this.agree = resolve;
       const older = [contents.area, area.toLowerCase()];
       const isUpdate = this.folders().some((folder) => older.includes(folder.area));
-      const { photos, maps } = this.missingOf(contents);
       this.currentActivity.set({ step: 'asking', area, isUpdate, photos, maps, bytes });
       await Promise.race([confirmed, failOn(cancelled)]);
       this.currentActivity.set({ step: 'loading', area, doneBytes: 0, bytes });
@@ -383,9 +397,8 @@ export class Downloads {
       };
       const blob = await this.loadFile(file, progress, cancelled);
       if (!blob) continue;
-      const isMap = file.kind === 'map';
-      await saving(this.files.writeBlob(`${isMap ? MAPS : IMAGES}/${file.name}`, blob));
-      const stored = isMap ? this.mapFiles : this.images;
+      const { folder, stored } = this.shared[file.kind];
+      await saving(this.files.writeBlob(`${folder}/${file.name}`, blob));
       stored.update((names) => new Set([...names, file.name]));
       done += file.bytes;
       progress(0);
@@ -399,9 +412,7 @@ export class Downloads {
     cancelled: AbortSignal,
   ): Promise<Blob | undefined> {
     try {
-      const request =
-        kind === 'map' ? this.server.mapFile(name, progress) : this.server.image(name, progress);
-      const blob = await until(request, cancelled);
+      const blob = await until(this.shared[kind].load(name, progress), cancelled);
       if (blob.size !== bytes) throw new Error(`${blob.size} bytes in place of ${bytes}`);
       if ((await sha256(blob)) !== digits) throw new Error('another SHA-256 value');
       return blob;
@@ -471,9 +482,11 @@ export class Downloads {
 
   /** The images and the map files. */
   private async listFiles(): Promise<void> {
-    const [images, maps] = await Promise.all([this.names(IMAGES), this.names(MAPS)]);
-    this.images.set(new Set(images.filter((name) => !name.endsWith('.part'))));
-    this.mapFiles.set(new Set(maps.filter((name) => readMapName(name))));
+    const listing = Object.values(this.shared).map(async ({ folder, stored, isComplete }) => {
+      const names = await this.names(folder);
+      stored.set(new Set(names.filter(isComplete)));
+    });
+    await Promise.all(listing);
   }
 
   /** The maps are first, because they are useful for the whole area. */
@@ -484,7 +497,7 @@ export class Downloads {
       const stored = readMapName(this.newestMaps().get(wanted.region) ?? '');
       // One of the same time, or a newer one from another download, is enough.
       if (stored && stored.time >= wanted.time) return [];
-      return [{ kind: 'map', name, bytes, digits: wanted.digits }];
+      return [{ kind: 'map', name, bytes, digits: wanted.digits, hasOlder: !!stored }];
     });
     const missingImages = images
       .filter(({ name }) => !this.images().has(name))
@@ -493,19 +506,17 @@ export class Downloads {
         name,
         bytes,
         digits: name.split('.')[0],
+        hasOlder: false,
       }));
     return [...missingMaps, ...missingImages];
   }
 
-  private missingOf(contents: Contents): Download['missing'] {
-    const files = this.missingFiles(contents);
+  private missingOf(files: readonly MissingFile[]): Download['missing'] {
     const maps = files.filter(({ kind }) => kind === 'map');
-    const hasOlder = ({ name }: MissingFile) =>
-      this.newestMaps().has(readMapName(name)?.region ?? '');
     return {
       photos: files.length - maps.length,
       maps: maps.length,
-      hasOlderMaps: maps.length > 0 && maps.every(hasOlder),
+      hasOlderMaps: maps.length > 0 && maps.every(({ hasOlder }) => hasOlder),
       bytes: bytesOf(files),
     };
   }
@@ -520,7 +531,7 @@ export class Downloads {
 
   private async readFolders(): Promise<readonly Folder[]> {
     const root = await this.files.list(ROOT);
-    const shared = [IMAGES, MAPS];
+    const shared = Object.values(this.shared).map(({ folder }) => folder);
     const areas = root.filter(
       ({ name, isFolder }) => isFolder && !shared.includes(`${ROOT}/${name}`),
     );
@@ -570,7 +581,8 @@ export class Downloads {
     // Nobody knows which files an `info` file names that can't be read.
     if (this.isUnsure || folders.some((folder) => folder.hasUnreadableInfo)) return;
     try {
-      const needed = new Set([IMAGES, MAPS]);
+      const shared = Object.values(this.shared);
+      const needed = new Set(shared.map(({ folder }) => folder));
       for (const { area, current } of folders) {
         const folder = `${ROOT}/${area}`;
         needed.add(folder);
@@ -596,10 +608,7 @@ export class Downloads {
           if (!needed.has(`${path}/${name}`)) await this.files.remove(`${path}/${name}`);
         }
       }
-      for (const [folder, stored] of [
-        [IMAGES, this.images],
-        [MAPS, this.mapFiles],
-      ] as const) {
+      for (const { folder, stored } of shared) {
         stored.update(
           (names) => new Set([...names].filter((name) => needed.has(`${folder}/${name}`))),
         );
@@ -611,7 +620,7 @@ export class Downloads {
 
   private describe({ area, current }: Folder): Download {
     const info = current?.info;
-    const missing = info ? this.missingOf(info.contents) : NOTHING;
+    const missing = this.missingOf(info ? this.missingFiles(info.contents) : []);
     const canRead =
       info && info.contents.format === PACK_FORMAT && !this.brokenPacks().has(packPath(info));
     return {
@@ -664,21 +673,6 @@ function readInfo(text: string, area: string): DownloadInfo {
     [contents.ids, contents.photos, contents.images].every(Array.isArray);
   if (!isComplete) throw new Error(`${area}: an info file with the version ${info?.version}`);
   return info as DownloadInfo;
-}
-
-/** The value, unless the climber cancels before. */
-function until<T>(source: Observable<T>, cancelled: AbortSignal): Promise<T> {
-  cancelled.throwIfAborted();
-  return firstValueFrom(source.pipe(takeUntil(failOn(cancelled))));
-}
-
-/** Fails as soon as the climber cancels. */
-function failOn(cancelled: AbortSignal): Promise<never> {
-  return new Promise((_, reject) => {
-    const fail = () => reject(cancelled.reason);
-    if (cancelled.aborted) fail();
-    else cancelled.addEventListener('abort', fail, { once: true });
-  });
 }
 
 function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {

@@ -24,10 +24,16 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// loses only the last ones, and does not ask Commons for the others again.
 const IMAGES_AT_ONCE: usize = 20;
 
+/// A source that gives a region with one answer.
 #[derive(Clone, Copy, PartialEq)]
-enum Command {
+enum Source {
     Osm,
     OpenBeta,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Command {
+    Answer(Source),
     Commons,
     Map,
 }
@@ -60,8 +66,8 @@ fn main() -> ExitCode {
 
 fn read_arguments(mut texts: impl Iterator<Item = String>) -> Result<Arguments, String> {
     let command = match texts.next().as_deref() {
-        Some("osm") => Command::Osm,
-        Some("openbeta") => Command::OpenBeta,
+        Some("osm") => Command::Answer(Source::Osm),
+        Some("openbeta") => Command::Answer(Source::OpenBeta),
         Some("commons") => Command::Commons,
         Some("map") => Command::Map,
         _ => return Err("the first argument must be osm, openbeta, commons or map".to_string()),
@@ -105,19 +111,23 @@ fn run(arguments: &Arguments) -> Result<bool, Error> {
         format!("DATABASE_URL is not set. {NO_DATABASE}, and use npm run import:{name}")
     })?;
     match arguments.command {
-        Command::Commons => return import_commons(&address, arguments),
-        Command::Map => return import_map(&address, arguments.region),
-        Command::Osm | Command::OpenBeta => {}
+        Command::Answer(source) => import_answer(&address, source, arguments),
+        Command::Commons => import_commons(&address, arguments),
+        Command::Map => import_map(&address, arguments.region),
     }
+}
+
+/// Returns false if a check stopped the import.
+fn import_answer(address: &str, source: Source, arguments: &Arguments) -> Result<bool, Error> {
+    let name = arguments.command.name();
     // The download blocks, so it ends before the runtime for the database starts.
     let (file, text) = match &arguments.file {
         Some(file) => read_file(file)?,
-        None => download(arguments)?,
+        None => download(source, arguments)?,
     };
-    let result = match arguments.command {
-        Command::Osm => import_osm(&address, arguments, &file, &text),
-        Command::OpenBeta => import_openbeta(&address, arguments, &file, &text),
-        Command::Commons | Command::Map => return Err(format!("{name} has its own steps").into()),
+    let result = match source {
+        Source::Osm => import_osm(address, arguments, &file, &text),
+        Source::OpenBeta => import_openbeta(address, arguments, &file, &text),
     };
     let problem = result.map_err(|error| format!("{error}\nAnswer: {}", file.display()))?;
     let Some(problem) = problem else {
@@ -313,24 +323,21 @@ fn import_openbeta(
 }
 
 /// Returns the path and the text of the saved answer.
-fn download(arguments: &Arguments) -> Result<(PathBuf, String), Error> {
+fn download(source: Source, arguments: &Arguments) -> Result<(PathBuf, String), Error> {
     let region = arguments.region;
     // The time of the request, because the answer of OpenBeta has none.
     let seconds = seconds_now()?;
-    let text = match arguments.command {
-        Command::Osm => {
+    let text = match source {
+        Source::Osm => {
             println!("Asking Overpass for {}", region.name);
             let query = overpass::query(region);
             fetch(&overpass::SERVER, &Body::Form(&[("data", &query)]), &DELAYS)?
         }
-        Command::OpenBeta => {
+        Source::OpenBeta => {
             println!("Asking OpenBeta for {}", region.name);
             let query = serde_json::json!({ "query": openbeta::query(region) }).to_string();
             let answer = fetch(&openbeta::SERVER, &Body::Json(&query), &DELAYS)?;
             openbeta::wrap(seconds, &answer)
-        }
-        Command::Commons | Command::Map => {
-            return Err(format!("{} has its own steps", arguments.command.name()).into());
         }
     };
     let file = save(arguments.command.name(), region, seconds, "json", &text)?;
@@ -399,8 +406,8 @@ impl Command {
     /// The name in the command line, and of the folder in `target/`.
     fn name(self) -> &'static str {
         match self {
-            Command::Osm => "osm",
-            Command::OpenBeta => "openbeta",
+            Command::Answer(Source::Osm) => "osm",
+            Command::Answer(Source::OpenBeta) => "openbeta",
             Command::Commons => "commons",
             Command::Map => "map",
         }

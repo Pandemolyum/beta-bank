@@ -69,7 +69,7 @@ pub async fn wanted(pool: &PgPool, region: &Region, folder: &Path) -> Result<Vec
 }
 
 /// A file can be cut off, for example if the folder was copied and that was interrupted.
-pub(crate) fn has_length(file: &Path, bytes: u64) -> bool {
+fn has_length(file: &Path, bytes: u64) -> bool {
     fs::metadata(file).is_ok_and(|found| found.is_file() && found.len() == bytes)
 }
 

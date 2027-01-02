@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 
 /** The folder of the plugin for `Directory.LibraryNoCloud`. In the browser, addresses start with it. */
 const FOLDER = '/LIBRARY_NO_CLOUD/';
@@ -27,6 +27,16 @@ export async function asApp(page: Page): Promise<void> {
       return route.fulfill({ contentType, body: Buffer.from(content, 'base64') });
     },
   );
+}
+
+/** Downloads the made-up area from its page. */
+export async function download(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Download this area', exact: true }).click();
+  await expect(
+    page.getByText('Map and 2 photos, less than 0.1 MB. Nothing is saved yet.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'This area is in your downloads' })).toBeVisible();
 }
 
 /** The files on the "phone" by their path: texts, and images and maps as Base64. */

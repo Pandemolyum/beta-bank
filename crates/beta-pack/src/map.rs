@@ -14,7 +14,7 @@ use crate::format::is_sha256;
 pub use crate::json::CragEntry;
 use crate::json::area_entry;
 use crate::object::Loaded;
-use crate::tree::Child;
+use crate::tree::{Child, parent_order};
 
 /// The links of the tree from above: what is directly in each area.
 pub type Children = BTreeMap<Uuid, Vec<Child>>;
@@ -108,10 +108,10 @@ pub fn climb_count(children: &Children, area: Uuid) -> i64 {
     count
 }
 
-/// That of the page of the area: of the lowest parent, where no parent is the last one.
+/// That of the page of the area: of the first parent.
 fn is_placed(parents: &Parents, id: Uuid) -> bool {
     let parents = parents.get(&id).into_iter().flatten();
-    let first = parents.min_by_key(|(parent, _)| (parent.is_none(), *parent));
+    let first = parents.min_by_key(|(parent, _)| parent_order(*parent));
     first.is_some_and(|(_, is_placed)| *is_placed)
 }
 

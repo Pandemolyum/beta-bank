@@ -157,22 +157,29 @@ export function megabytes(bytes: number): string {
   return (bytes / 1_000_000).toFixed(1);
 }
 
-export function photoCount(count: number): string {
+function photoCount(count: number): string {
   return count === 1 ? '1 photo' : `${count} photos`;
 }
 
-/** What a download asks for, such as "Map and 4 photos". */
-export function filesText({ photos, maps }: Pick<Missing, 'photos' | 'maps'>): string {
-  const map = maps === 0 ? [] : [maps === 1 ? 'Map' : `${maps} maps`];
+type FileCounts = Pick<Missing, 'photos' | 'maps'>;
+
+/** `one` and `many` are the words for the maps. */
+function mapsAndPhotos({ photos, maps }: FileCounts, one: string, many: string): string {
+  const map = maps === 0 ? [] : [maps === 1 ? one : `${maps} ${many}`];
   return [...map, ...(photos === 0 ? [] : [photoCount(photos)])].join(' and ');
 }
 
+/** What a download asks for, such as "Map and 4 photos". */
+export function filesText(counts: FileCounts): string {
+  return mapsAndPhotos(counts, 'Map', 'maps');
+}
+
 /** A download without all of its photos and maps. */
-export function missingText({ photos, maps, hasOlderMaps }: Missing): string {
-  const age = hasOlderMaps ? 'new ' : '';
-  const map = maps === 0 ? [] : [maps === 1 ? `the ${age}map` : `${maps} ${age}maps`];
-  const files = [...map, ...(photos === 0 ? [] : [photoCount(photos)])].join(' and ');
-  return `Download not complete: ${files} ${photos + maps === 1 ? 'is' : 'are'} missing`;
+export function missingText(missing: Missing): string {
+  const age = missing.hasOlderMaps ? 'new ' : '';
+  const files = mapsAndPhotos(missing, `the ${age}map`, `${age}maps`);
+  const verb = missing.photos + missing.maps === 1 ? 'is' : 'are';
+  return `Download not complete: ${files} ${verb} missing`;
 }
 
 export const CANT_READ = "This version of the app can't read this download. Update the download.";

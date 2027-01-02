@@ -1,8 +1,14 @@
 import { DOCUMENT, InjectionToken, inject } from '@angular/core';
-import type { GeoJSONSource, Map as LibraryMap, Point, VectorTileSource } from 'maplibre-gl';
+import type {
+  GeoJSONSource,
+  LngLat,
+  Map as LibraryMap,
+  Point,
+  VectorTileSource,
+} from 'maplibre-gl';
 import type { Crag } from './map-data';
 import { BASE, CRAGS, GROUP_LAYER, POINT_LAYER, mapStyle } from './map-style';
-import type { MapTiles } from './map-tiles';
+import { MapTiles } from './map-tiles';
 
 export interface View {
   readonly latitude: number;
@@ -17,10 +23,9 @@ export interface MapViewOptions {
   readonly unit: 'm' | 'ft';
   /** For screen readers. */
   readonly label: string;
-  readonly tile: MapTiles['tile'];
   /** The IDs of the crags near a tap. Empty if there are none. */
   readonly chosen: (ids: readonly string[]) => void;
-  /** Not called while the map follows the climber. */
+  /** Not called while the map follows the climber, or is still centred on their position. */
   readonly moved: (view: View) => void;
   readonly failed: (problem: MapProblem) => void;
   /** The position of the climber is known. Nobody gets the position itself. */
@@ -43,7 +48,10 @@ export const MAP_VIEW = new InjectionToken<(options: MapViewOptions) => Promise<
     providedIn: 'root',
     factory: () => {
       const document = inject(DOCUMENT);
-      return (options) => createMapView(document, options);
+      const tiles = inject(MapTiles);
+      // Starts now, while the page waits for the crags. `createMapView` reports an error.
+      void import('maplibre-gl').catch(() => undefined);
+      return (options) => createMapView(document, tiles, options);
     },
   },
 );
@@ -59,24 +67,25 @@ const START_PADDING = 40;
 const NEAR = 22;
 /** Without a view of the sky, there is no position after this. */
 const POSITION_MS = 30_000;
+/** A view whose centre is at most so many metres from the position would give it away. */
+const AT_POSITION_METRES = 20;
 /** In the error of the browser: the climber does not allow it. */
 const PERMISSION_DENIED = 1;
 /** MapLibre restores a lost context by itself, but not always. */
 const RESTORE_MS = 5000;
 
-async function createMapView(document: Document, options: MapViewOptions): Promise<MapViewApi> {
+async function createMapView(
+  document: Document,
+  tiles: MapTiles,
+  options: MapViewOptions,
+): Promise<MapViewApi> {
   const address = (file: string) => new URL(`map/${file}`, document.baseURI).href;
   const [library] = await Promise.all([
     import('maplibre-gl'),
     loadStyles(document, address('maplibre-gl.css')),
   ]);
   library.setWorkerUrl(address('maplibre-gl-worker.mjs'));
-  // It replaces the one of an earlier map.
-  library.addProtocol(PROTOCOL, async ({ url }) => {
-    const [zoom, x, y] = url.slice(`${PROTOCOL}://`.length).split('/').map(Number);
-    // An empty tile draws nothing.
-    return { data: (await options.tile(zoom, x, y)) ?? new ArrayBuffer(0) };
-  });
+  serveTiles(library, tiles);
 
   const { container, start } = options;
   const map = new library.Map({
@@ -95,7 +104,7 @@ async function createMapView(document: Document, options: MapViewOptions): Promi
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
   map.addControl(new library.NavigationControl({ showCompass: false }), 'top-right');
-  const isFollowing = addPosition(library, map, options);
+  const showsPosition = addPosition(library, map, options);
   const unit = options.unit === 'ft' ? 'imperial' : 'metric';
   map.addControl(new library.ScaleControl({ unit }), 'bottom-left');
 
@@ -105,18 +114,22 @@ async function createMapView(document: Document, options: MapViewOptions): Promi
   map.on('style.load', showCrags);
 
   map.on('click', ({ point }) => void tap(map, point, options.chosen));
-  map.on('moveend', () => {
-    // The view would be the position of the climber, which the app never stores.
-    if (isFollowing()) return;
-    const { lat, lng } = map.getCenter();
-    options.moved({ latitude: lat, longitude: lng, zoom: map.getZoom() });
+  map.on('moveend', (event) => {
+    const center = map.getCenter();
+    // The view would be the position of the climber, which the app never stores. With reduced
+    // motion, the button moves the map before it tells the position.
+    if ('geolocateSource' in event || showsPosition(center)) return;
+    options.moved({ latitude: center.lat, longitude: center.lng, zoom: map.getZoom() });
   });
   let restoring: ReturnType<typeof setTimeout> | undefined;
   map.on('webglcontextlost', () => {
     restoring = setTimeout(() => options.failed('not drawn'), RESTORE_MS);
   });
   map.on('webglcontextrestored', () => clearTimeout(restoring));
-  map.on('idle', () => describe(map, container));
+  const report = () => {
+    if (describe(map, container)) map.off('idle', report);
+  };
+  map.on('idle', report);
 
   return {
     setCrags: (newCrags) => {
@@ -132,16 +145,29 @@ async function createMapView(document: Document, options: MapViewOptions): Promi
 }
 
 /**
- * The button that shows the position and lets the map follow it. Returns if it does. When the map
- * is removed, the button stops asking for the position.
+ * MapLibre keeps this function after the map is removed, so it must not hold a map or a page. It
+ * replaces the one of an earlier map.
+ */
+function serveTiles({ addProtocol }: typeof import('maplibre-gl'), tiles: MapTiles): void {
+  addProtocol(PROTOCOL, async ({ url }, { signal }) => {
+    const [zoom, x, y] = url.slice(`${PROTOCOL}://`.length).split('/').map(Number);
+    // An empty tile draws nothing.
+    return { data: (await tiles.tile(zoom, x, y, signal)) ?? new ArrayBuffer(0) };
+  });
+}
+
+/**
+ * The button that shows the position and lets the map follow it. Returns if a view with this centre
+ * would give the position away. When the map is removed, the button stops asking for the position.
  */
 function addPosition(
-  { GeolocateControl }: typeof import('maplibre-gl'),
+  { GeolocateControl, LngLat }: typeof import('maplibre-gl'),
   map: LibraryMap,
   { failed, located }: MapViewOptions,
-): () => boolean {
+): (center: LngLat) => boolean {
   let isOn = false;
-  let hasPosition = false;
+  /** The last one. It stays in this function. */
+  let position: LngLat | undefined;
   const add = () => {
     const button = new GeolocateControl({
       positionOptions: { enableHighAccuracy: true, timeout: POSITION_MS },
@@ -150,8 +176,8 @@ function addPosition(
     button.on('trackuserlocationstart', () => (isOn = true));
     // Also after the climber has moved the map.
     button.on('trackuserlocationend', () => (isOn = false));
-    button.on('geolocate', () => {
-      hasPosition = true;
+    button.on('geolocate', ({ coords }) => {
+      position = new LngLat(coords.longitude, coords.latitude);
       located();
     });
     button.on('error', ({ code }: { code: number }) => {
@@ -165,7 +191,9 @@ function addPosition(
     map.addControl(button, 'top-right');
   };
   add();
-  return () => isOn && hasPosition;
+  // Also after the climber has switched the button off: the map does not move then.
+  return (center) =>
+    position !== undefined && (isOn || center.distanceTo(position) <= AT_POSITION_METRES);
 }
 
 function camera(start: MapViewOptions['start']) {
@@ -230,13 +258,18 @@ async function tap(map: LibraryMap, at: Point, chosen: MapViewOptions['chosen'])
   chosen([...new Set(ids)]);
 }
 
-/** For the browser tests, which can't compare pictures, because fonts differ. */
-function describe(map: LibraryMap, container: HTMLElement): void {
+/**
+ * For the browser tests, which can't compare pictures, because fonts differ. Returns if the map has
+ * drawn tiles and points: then it is not called again, because it looks at the whole screen.
+ */
+function describe(map: LibraryMap, container: HTMLElement): boolean {
   const own = [POINT_LAYER, GROUP_LAYER];
   const base = map.getStyle().layers.filter((layer) => 'source' in layer && layer.source === BASE);
   const count = (layers: string[]) => map.queryRenderedFeatures({ layers }).length;
-  container.dataset['tiles'] = String(count(base.map(({ id }) => id)));
-  container.dataset['points'] = String(count(own));
+  const [tiles, points] = [count(base.map(({ id }) => id)), count(own)];
+  container.dataset['tiles'] = String(tiles);
+  container.dataset['points'] = String(points);
+  return tiles > 0 && points > 0;
 }
 
 /** The CSS of MapLibre is too large for a component, and only the map needs it. */

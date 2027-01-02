@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { MapFile, Place } from '../core/api-types';
-import { Downloads, sourceOf } from '../core/downloads';
+import { Downloads, LIST_TIMEOUT_MS, sourceOf } from '../core/downloads';
 import { readMapName } from '../core/map-name';
 import { answerOf, isNoAnswer } from '../core/server';
 import { Settings } from '../core/settings';
@@ -29,9 +29,6 @@ import { NO_MAP } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
 import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
-
-/** The page waits for the list of downloads, but not longer. */
-const LIST_TIMEOUT_MS = 3000;
 
 const LABEL = 'Map of the crags. All crags are also in the lists of areas.';
 
@@ -64,6 +61,9 @@ export class MapPage {
   private readonly data = inject(MapData).load();
   protected readonly resource = this.data.resource;
   private readonly answer = answerOf(this.resource);
+  private readonly hasFailed = computed(
+    () => this.resource.error() !== undefined && !this.resource.isLoading(),
+  );
 
   private readonly container = viewChild<ElementRef<HTMLElement>>('map');
   private readonly credit = viewChild<ElementRef<HTMLElement>>('credit');
@@ -121,7 +121,6 @@ export class MapPage {
       start,
       label: LABEL,
       unit: this.choices().lengthUnit ?? 'm',
-      tile: (zoom, x, y) => this.tiles.tile(zoom, x, y),
       chosen: (ids) => this.chosenIds.set(ids),
       moved: (view) => this.remember(view),
       failed: (problem) => this.problem.set(problem),
@@ -132,6 +131,8 @@ export class MapPage {
   /** There is a network again. */
   private reconnect(): void {
     if (this.resource.error()) this.resource.reload();
+    // A bad connection can have given something else in place of a file.
+    this.tiles.use(this.data.files());
     this.view()?.reloadTiles();
   }
 
@@ -159,10 +160,9 @@ export class MapPage {
     if (!this.isListKnown()) return undefined;
     const own = this.ownCrags();
     const isOnPhone = own.some(({ downloadedAt }) => downloadedAt !== null);
-    const hasFailed = this.resource.error() !== undefined && !this.resource.isLoading();
-    if (!isOnPhone && !this.answer() && !hasFailed) return undefined;
+    if (!isOnPhone && !this.answer() && !this.hasFailed()) return undefined;
     const crags = own.length ? own : this.data.crags();
-    if (hasFailed && !crags.length) return undefined;
+    if (this.hasFailed() && !crags.length) return undefined;
     return this.savedView() ?? crags;
   });
 
@@ -178,11 +178,7 @@ export class MapPage {
 
   /** Without any crag, the usual error is shown in place of the map. */
   protected readonly hasProblem = computed(
-    () =>
-      !this.start() &&
-      this.isListKnown() &&
-      this.resource.error() !== undefined &&
-      !this.resource.isLoading(),
+    () => !this.start() && this.isListKnown() && this.hasFailed(),
   );
 
   // ---------- The back button ----------
@@ -238,9 +234,10 @@ export class MapPage {
 
   /** If only the downloads are on the map, although it may be needed for more. */
   protected readonly serverNote = computed(() => {
-    const error = this.resource.error();
-    if (!error || this.resource.isLoading()) return undefined;
-    const reason = isNoAnswer(error) ? "Can't reach the server." : 'The server has a problem.';
+    if (!this.hasFailed()) return undefined;
+    const reason = isNoAnswer(this.resource.error())
+      ? "Can't reach the server."
+      : 'The server has a problem.';
     return `${reason} The map shows only your downloads.`;
   });
 

@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use beta_core::osm_join::{OsmElement, OsmId};
@@ -14,7 +15,7 @@ use beta_ingest::map::MapInfo;
 use beta_ingest::openbeta::{self, OpenBetaAnswer};
 use beta_ingest::openbeta_store;
 use beta_ingest::overpass::{Answer, Details, read};
-use beta_ingest::region::{REGIONS, Region};
+use beta_ingest::region::{MapBox, REGIONS, Region};
 use beta_ingest::report::{OpenBetaReport, Report};
 use beta_ingest::store::{Outcome, import};
 use serde_json::Value;
@@ -344,13 +345,27 @@ pub const MAP_FILE: &str = concat!(
 /// at 12.
 pub fn map_info() -> MapInfo {
     MapInfo {
-        south: 37.6903,
-        west: -83.7103,
-        north: 37.7103,
-        east: -83.6903,
+        area: MapBox {
+            south: 37.6903,
+            west: -83.7103,
+            north: 37.7103,
+            east: -83.6903,
+        },
         data_time: "2027-01-01T04:00:00Z".to_string(),
         build: "20270101.pmtiles".to_string(),
     }
+}
+
+// ---------- Folders ----------
+
+/// The names of the files, sorted.
+pub fn names(folder: &Path) -> Vec<String> {
+    let files = fs::read_dir(folder).unwrap();
+    let mut names: Vec<String> = files
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
 }
 
 /// A folder for one test, which does not exist yet.

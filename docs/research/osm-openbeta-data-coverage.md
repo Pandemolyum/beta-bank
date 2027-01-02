@@ -1,6 +1,6 @@
 # What OSM and OpenBeta Contain
 
-*   **Last updated:** 2026-12-31
+*   **Last updated:** 2027-01-01
 *   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), [Phase 1e design](../designs/phase-1e-grade-system-and-units.md), [Phase 1f design](../designs/phase-1f-topo-viewer.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
@@ -378,6 +378,44 @@ Measured on 2026-12-31 with the finished code of [Phase 2b](../designs/phase-2b-
 |---|---|---|
 | Vermont | 4 photos, 7.1 MB | 7,095,507 bytes of photos, a pack of 50,917 and an `info` file of 2,905 |
 | Kentucky | None, 1.2 s until it is complete | A pack of 3,420,434 bytes and an `info` file of 182,891 |
+
+### Maps
+
+Measured on 2027-01-01 with the code of [Phase 2c](../designs/phase-2c-map-view.md). The maps are from the Protomaps build of 2027-01-01.
+
+| | Red River Gorge | Falls of Lana |
+|---|---|---|
+| Map file | 10,392,809 bytes | 3,109,472 bytes |
+| Time of `import:map` | 12 s | 9 s |
+
+| `/v1/map`, with a debug build of the server | |
+|---|---|
+| Crags | 252: 245 in Kentucky and 7 in Vermont, all on a map |
+| Crags with positions more than 200 m apart | 11, at most 686 m ("Board Wall": 685.6 m on a sphere, as `beta-core` computes it, and 684.6 m with PostGIS) |
+| Size, and compressed | 110,612 and 10,938 bytes |
+| 20 requests one after the other | 46 ms in the median, 93 ms at most |
+
+| | Before Phase 2c | After it |
+|---|---|---|
+| The package `beta-pack` | 538,661 bytes | 532,923 bytes |
+| JavaScript that the start loads, not compressed, both measured in the same way | 385,892 bytes | 389,698 bytes |
+| APK for debugging, after a clean build | 5.34 MB | 5.94 MB |
+| Start of the app: median of 5 cold starts (`TotalTime`) with both downloads, measured on the same evening | 309 ms (297 to 321) | 308 ms (301 to 318) |
+
+On a Pixel 11 Pro with Android 17 and WebView 159, in airplane mode:
+
+| | Result |
+|---|---|
+| Map from "Red River Gorge", 5 times | 591 to 846 ms until the first tiles are drawn |
+| 12 gestures with one or two fingers in 11 s | None of 678 frames was slower than 33 ms, the slowest took 17 ms |
+| Position outside, with the precise location | The dot appeared after about 10 s, with a circle of about 75 m, and followed the climber. It looked right, but there is no detailed map of that place to compare it with. |
+| "Don't allow", only the approximate location, and the location of the phone off | The expected message each time, and no dot with the approximate location |
+| A map file of 24,738,023 bytes | Stored after 2.2 s through USB, opened in 58 to 69 ms, and drawn after 738 ms |
+
+| Update of a download from before Phase 2c | Question | Time through USB |
+|---|---|---|
+| Kentucky | Map, 10.4 MB | 1.3 s |
+| Vermont | Map, 3.1 MB, and no photo again | 0.4 s |
 
 ## What other apps do
 

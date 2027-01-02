@@ -62,9 +62,15 @@ test('the map library is loaded only for the map', async ({ page }) => {
   await expect.poll(() => scripts.length).toBe(1);
 });
 
-test('the web build contains the license of the grade tables', async ({ request }) => {
-  const response = await request.get('/wasm/sandbag-LICENSE.txt');
+test('the web build contains the licenses of files that it copies', async ({ request }) => {
+  for (const [address, owner] of [
+    ['/wasm/sandbag-LICENSE.txt', 'Copyright (c) 2022 OpenBeta'],
+    ['/map/symbols-LICENSE.txt', 'Copyright (c) 2017 Mapzen'],
+    ['/map/maplibre-gl/LICENSE.txt', 'Copyright (c) 2023, MapLibre contributors'],
+  ] as const) {
+    const response = await request.get(address);
 
-  expect(response.ok()).toBe(true);
-  expect(await response.text()).toContain('Copyright (c) 2022 OpenBeta');
+    expect(response.ok()).toBe(true);
+    expect(await response.text()).toContain(owner);
+  }
 });

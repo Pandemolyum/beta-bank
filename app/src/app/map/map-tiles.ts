@@ -39,20 +39,35 @@ export class MapTiles {
     this.files = files.map((file) => {
       const key = file.isOnPhone ? `phone/${file.name}` : `server/${file.file.name}`;
       const open = this.files.find((other) => other.key === key);
-      return open ? { ...open, isBroken: false } : this.open(file, key);
+      if (!open) return this.open(file, key);
+      // Not a copy: a request that is still running resets `tiles` after an error.
+      open.isBroken = false;
+      return open;
     });
   }
 
-  /** `undefined` if no file has it. Fails if only the network is missing. */
-  async tile(zoom: number, x: number, y: number): Promise<ArrayBuffer | undefined> {
+  /**
+   * `undefined` if no file has it. Fails if only the network is missing, or if the map does not
+   * need the tile any more.
+   */
+  async tile(
+    zoom: number,
+    x: number,
+    y: number,
+    cancelled?: AbortSignal,
+  ): Promise<ArrayBuffer | undefined> {
     let noAnswer: unknown;
     for (const file of this.files) {
       if (file.isBroken) continue;
       try {
         if (zoom >= BOX_ZOOM && !touches(await boxOf(file), zoom, x, y)) continue;
-        const found = await file.tiles.getZxy(zoom, x, y);
+        const found = await file.tiles.getZxy(zoom, x, y, cancelled);
         if (found) return found.data;
       } catch (error) {
+        // Nothing is wrong with the file.
+        if (cancelled?.aborted && (error as Partial<Error> | undefined)?.name === 'AbortError') {
+          throw error;
+        }
         // `PMTiles` keeps its errors, and would never ask again.
         file.tiles = new PMTiles(file.source);
         if (isNoAnswer(error)) {
@@ -99,8 +114,8 @@ export class MapTiles {
   private onServer({ name }: { readonly name: string }, key: string): Source {
     return {
       getKey: () => key,
-      getBytes: async (offset, length) => ({
-        data: await this.server.mapPart(name, offset, length),
+      getBytes: async (offset, length, cancelled) => ({
+        data: await this.server.mapPart(name, offset, length, cancelled),
       }),
     };
   }

@@ -606,7 +606,7 @@ COMMENT ON TABLE map_file IS
 const MAX_BYTES: u64 = 25_000_000;
 
 /// What `pmtiles show` says about a file, and the build that it is from.
-pub struct MapInfo { pub south: f64, pub west: f64, pub north: f64, pub east: f64, pub data_time: String, pub build: String }
+pub struct MapInfo { pub area: MapBox, pub data_time: String, pub build: String }
 
 /// The newest build with version 4, from the text of `builds.json`, such as `20270101.pmtiles`.
 pub fn newest_build(builds: &str) -> Result<String, Error>;
@@ -793,7 +793,7 @@ export type MapSource =
   /** Keeps the files that are already open. */
   use(files: readonly MapSource[]): void;
   /** `undefined` if no file has it. Fails if only the network is missing. */
-  tile(zoom: number, x: number, y: number): Promise<ArrayBuffer | undefined>;
+  tile(zoom: number, x: number, y: number, cancelled?: AbortSignal): Promise<ArrayBuffer | undefined>;
   /** Closes all files. */
   clear(): void;
 }
@@ -805,7 +805,6 @@ export interface MapViewOptions {
   /** A place, or the crags that must be on the screen. */
   readonly start: View | readonly Crag[];
   readonly unit: 'm' | 'ft';
-  readonly tile: MapTiles['tile'];
   readonly chosen: (ids: readonly string[]) => void;
   /** Not called while the map follows the climber. */
   readonly moved: (view: View) => void;
@@ -831,7 +830,7 @@ export const MAP_VIEW: InjectionToken<(options: MapViewOptions) => Promise<MapVi
 *   **The back button:** after each movement, the page writes the view into the state of the history entry, with `Location.replaceState`, the same address and the state that is already there. If the state has a view, the map starts with it. The address never contains a position.
 *   **Waiting for downloads:** the page waits until `listState` is not `'reading'`, at most 3 s, and only if `Downloads.isAvailable`. In a browser it does not wait. `'failed'` counts as no downloads.
 *   **"In a download"** means that `contents.ids` of a readable download has the chosen area, and not that the area itself was downloaded.
-*   **For the browser tests,** `map-view.ts` writes two attributes on the container after each event `idle`: `data-tiles` with the number of drawn objects from our tiles (`queryRenderedFeatures` without the layers of the crags), and `data-points` with the number of points and groups on the screen.
+*   **For the browser tests,** `map-view.ts` writes two attributes on the container after each event `idle`, until both are above 0: `data-tiles` with the number of drawn objects from our tiles (`queryRenderedFeatures` without the layers of the crags), and `data-points` with the number of points and groups on the screen.
 
 #### The look of the map
 

@@ -1,5 +1,5 @@
 import { Page, expect, test } from '@playwright/test';
-import { asApp } from './device';
+import { asApp, download } from './device';
 import { heading, mapLink, rowLink, serve, start, stop, tooLow, walk } from './server';
 
 const stage = (page: Page) => page.locator('.map');
@@ -25,9 +25,23 @@ async function openMap(page: Page): Promise<void> {
   await expect(heading(page)).toHaveText('Map');
 }
 
-async function tapMiddle(page: Page): Promise<void> {
+async function canvasBox(page: Page) {
   const box = await canvas(page).boundingBox();
   if (!box) throw new Error('no map');
+  return box;
+}
+
+/** To the right and down, from near the corner of the map. */
+async function drag(page: Page, pixels: number): Promise<void> {
+  const { x, y } = await canvasBox(page);
+  await page.mouse.move(x + 60, y + 60);
+  await page.mouse.down();
+  await page.mouse.move(x + 60 + pixels, y + 60 + pixels, { steps: 5 });
+  await page.mouse.up();
+}
+
+async function tapMiddle(page: Page): Promise<void> {
+  const box = await canvasBox(page);
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
@@ -57,8 +71,7 @@ test('going back leads to the same view of the map', async ({ page }) => {
   await serve(page);
   await openMap(page);
   await expectDrawn(page);
-  const box = await canvas(page).boundingBox();
-  if (!box) throw new Error('no map');
+  const box = await canvasBox(page);
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   // A bit to the side, so that the point is still on the screen.
   await page.mouse.move(x, y + 60);
@@ -91,9 +104,7 @@ test('a download has its map without a network', async ({ page }) => {
   await asApp(page);
   await serve(page);
   await start(page);
-  await page.getByRole('button', { name: 'Download this area' }).click();
-  await page.getByRole('button', { name: 'Download', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'This area is in your downloads' })).toBeVisible();
+  await download(page);
   const asked = await stop(page);
   await page.goto('/');
   await rowLink(page, 'Red River Gorge').click();
@@ -196,17 +207,14 @@ test('the map shows the position, and the app never stores it', async ({ page, c
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await page.waitForTimeout(800);
   expect(await view(page)).toBeUndefined();
-  const box = await canvas(page).boundingBox();
+  const box = await canvasBox(page);
   const at = await dot.boundingBox();
-  if (!box || !at) throw new Error('no map');
+  if (!at) throw new Error('no dot');
   expect(Math.abs(at.x + at.width / 2 - box.x - box.width / 2)).toBeLessThan(3);
   expect(Math.abs(at.y + at.height / 2 - box.y - box.height / 2)).toBeLessThan(3);
 
   // Until the climber moves the map. Then the view is theirs.
-  await page.mouse.move(box.x + 60, box.y + 60);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 120, box.y + 120, { steps: 5 });
-  await page.mouse.up();
+  await drag(page, 60);
   await expect.poll(() => view(page)).toBeTruthy();
   await expect(page.locator('.maplibregl-ctrl-geolocate-background')).toBeVisible();
 
@@ -216,6 +224,34 @@ test('the map shows the position, and the app never stores it', async ({ page, c
   expect(await stops()).toBe(1);
   expect(addresses.filter((address) => /37\.70|83\.70/.test(address))).toEqual([]);
 });
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`no view at the position is stored, also later (${reducedMotion})`, async ({
+    page,
+    context,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 37.7013, longitude: -83.7013, accuracy: 10 });
+    await serve(page);
+    await openMap(page);
+    await expectDrawn(page);
+    await locate(page).click();
+    await expect(page.locator('.maplibregl-user-location-dot')).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(await view(page)).toBeUndefined();
+
+    // The button is off, but the map still shows the same place.
+    await locate(page).click();
+    await expect(page.locator('.maplibregl-user-location-dot')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Zoom out' }).click();
+    await page.waitForTimeout(800);
+    expect(await view(page)).toBeUndefined();
+
+    await drag(page, 100);
+    await expect.poll(() => view(page)).toBeTruthy();
+  });
+}
 
 test('without the permission, the button says why, and can be used again', async ({ page }) => {
   await serve(page);

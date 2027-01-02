@@ -152,6 +152,39 @@ describe('MapTiles', () => {
     expect(await text(0, 0, 0)).toBe('server');
   });
 
+  it('works again if the list of files changed during a request without an answer', async () => {
+    const { tiles, server, mapPart, text } = create();
+    server.set(GORGE, pmtiles('server'));
+    tiles.use([onServer(GORGE)]);
+    let fail: (error: unknown) => void = () => undefined;
+    mapPart.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const first = text(0, 0, 0);
+    tiles.use([onServer(GORGE), onServer(LANA)]);
+    fail(new HttpErrorResponse({ status: 0 }));
+    await expect(first).rejects.toSatisfy(isNoAnswer);
+    expect(await text(0, 0, 0)).toBe('server');
+  });
+
+  it('goes on with the same file after a cancelled tile', async () => {
+    const { tiles, server, mapPart, text } = create();
+    server.set(GORGE, pmtiles('server'));
+    tiles.use([onServer(GORGE)]);
+    expect(await text(0, 0, 0)).toBe('server');
+    mapPart.mockClear();
+    const controller = new AbortController();
+    mapPart.mockImplementationOnce(async (_name, _offset, _length, cancelled) => {
+      controller.abort();
+      throw cancelled?.reason;
+    });
+    await expect(tiles.tile(0, 0, 0, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    expect(console.error).not.toHaveBeenCalled();
+    // Only the tile itself: the header and the directory are still known.
+    expect(await text(0, 0, 0)).toBe('server');
+    expect(mapPart).toHaveBeenCalledTimes(2);
+  });
+
   it('draws nothing if the server does not have its file', async () => {
     const { tiles, mapPart, text } = create();
     tiles.use([onServer(GORGE)]);

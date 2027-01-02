@@ -336,6 +336,10 @@ describe('MapPage', () => {
       'ESA WorldCover',
       'CC BY 4.0',
     ]);
+    // The text that ESA asks for, and that the data was changed.
+    expect(clean(page.querySelector('p.small'))).toContain(
+      '© ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) processed by ESA WorldCover consortium, simplified by Protomaps',
+    );
   });
 
   it.each([
@@ -355,7 +359,11 @@ describe('MapPage', () => {
     await fail();
     expect(notes()).toEqual([OFFLINE]);
     view.reloadTiles.mockClear();
+    const use = vi.spyOn(TestBed.inject(MapTiles), 'use');
     window.dispatchEvent(new Event('online'));
+    // First the files, so that a broken one is tried again.
+    expect(use).toHaveBeenCalledOnce();
+    expect(use).toHaveBeenCalledBefore(view.reloadTiles);
     await settle();
     expect(view.reloadTiles).toHaveBeenCalled();
     await reply();

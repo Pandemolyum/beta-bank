@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-31
-*   **Last updated:** 2026-12-31
+*   **Last updated:** 2027-01-01
 
 --------------------------------------------------------------------------------
 
@@ -732,7 +732,7 @@ File 45 adds these to the build plan. The design of [Phase 2b](phase-2b-download
 | 12 | The app asks before it loads the images, with the sum of their sizes from the pack. If the climber should see the size before any download, add a request for it. |
 | 12 | Add the second package to `angular.json`, with its license notice, and load it only for a downloaded area. Build it before `start`, `test` and `build` too. |
 | 12 | Lists can now prefer a grade that was recorded in the chosen system. This changes `beta-core`, and then also the pages online. |
-| 13, map | The tiles of an area are a separate file next to the pack |
+| 13, map | The tiles of an area are a separate file next to the pack. The design is in [Phase 2c](phase-2c-map-view.md): a pack names the map file of each of its regions. |
 | 14, search | The index can be made from a pack on the phone, and stored as a file. A search over several downloads must not load all packs: Kentucky needs 15 MB of memory. |
 | 16, ticks | Backups exist since step 11. The other points of this step stay. Packs have the old IDs, so a tick with an old ID finds its climb offline too, unless the climb is gone from all sources. |
 | 25, accounts | Limits for requests of packs. Making one must not hold up the other requests, for example with `spawn_blocking`. |

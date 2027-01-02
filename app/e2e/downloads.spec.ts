@@ -1,5 +1,5 @@
 import { Locator, Page, expect, test } from '@playwright/test';
-import { asApp, storedFiles } from './device';
+import { asApp, download, storedFiles } from './device';
 import {
   COPIES,
   WAY,
@@ -21,16 +21,6 @@ const NOT_DOWNLOADED = "Can't reach the server. This page is not in your downloa
 const button = (page: Page | Locator, name: string) =>
   page.getByRole('button', { name, exact: true });
 const note = (page: Page) => page.locator('app-download-note');
-
-/** Downloads the made-up area from its page. */
-async function download(page: Page): Promise<void> {
-  await button(page, 'Download this area').click();
-  await expect(
-    page.getByText('Map and 2 photos, less than 0.1 MB. Nothing is saved yet.'),
-  ).toBeVisible();
-  await button(page, 'Download').click();
-  await expect(page.getByRole('link', { name: 'This area is in your downloads' })).toBeVisible();
-}
 
 async function openDownloads(page: Page): Promise<void> {
   await page.locator('header').getByRole('link', { name: 'Downloads' }).click();

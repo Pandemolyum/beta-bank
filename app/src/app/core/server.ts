@@ -11,8 +11,9 @@ import {
   httpResource,
 } from '@angular/common/http';
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
-import { Observable, TimeoutError, filter, firstValueFrom, map, of, tap, timeout } from 'rxjs';
+import { Observable, TimeoutError, filter, map, of, tap, timeout } from 'rxjs';
 import { AreaAnswer, AreasAnswer, ClimbAnswer, MapAnswer, PhotoAnswer } from './api-types';
+import { until } from './cancel';
 import type { Asked } from './pack-reader';
 
 /** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
@@ -63,14 +64,20 @@ export class Server {
   }
 
   /** A part of a map file. Fails after 10 s. */
-  async mapPart(name: string, offset: number, length: number): Promise<ArrayBuffer> {
-    const { status, body } = await firstValueFrom(
+  async mapPart(
+    name: string,
+    offset: number,
+    length: number,
+    cancelled = new AbortController().signal,
+  ): Promise<ArrayBuffer> {
+    const { status, body } = await until(
       this.http.get(this.address('maps', name), {
         headers: { Range: `bytes=${offset}-${offset + length - 1}` },
         observe: 'response',
         responseType: 'arraybuffer',
         timeout: TIMEOUT_MS,
       }),
+      cancelled,
     );
     if (status !== 206 || !body) throw new Error(`${name}: HTTP ${status} in place of a part`);
     return body;
@@ -84,13 +91,16 @@ export class Server {
 
   /** The same limit. `progress` gets the bytes of this image that have arrived so far. */
   image(name: string, progress: (bytes: number) => void): Observable<Blob> {
-    const url = this.address('images', name);
-    return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'blob' }), new Blob(), progress);
+    return this.blob('images', name, progress);
   }
 
   /** A whole map file, for a download. As `image`. */
   mapFile(name: string, progress: (bytes: number) => void): Observable<Blob> {
-    const url = this.address('maps', name);
+    return this.blob('maps', name, progress);
+  }
+
+  private blob(list: string, name: string, progress: (bytes: number) => void): Observable<Blob> {
+    const url = this.address(list, name);
     return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'blob' }), new Blob(), progress);
   }
 
