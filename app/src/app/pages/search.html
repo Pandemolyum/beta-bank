@@ -25,7 +25,12 @@
       </p>
     }
   </div>
-  <app-search-filters [question]="question()" (changed)="chosen($event)" />
+  <app-search-filters
+    [question]="question()"
+    [isOpen]="hasOpenFilters()"
+    (toggled)="toggleFilters($event)"
+    (changed)="chosen($event)"
+  />
 </div>
 
 <p class="visually-hidden" role="status">{{ spoken() }}</p>

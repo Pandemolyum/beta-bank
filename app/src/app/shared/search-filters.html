@@ -1,4 +1,4 @@
-<details>
+<details #details [open]="isOpen()" (toggle)="toggled.emit(details.open)">
   <summary>
     Filters
     @if (count()) {

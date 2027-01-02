@@ -515,6 +515,40 @@ describe('SearchPage', () => {
       expect(names()).toEqual(['a', 'b', 'c', 'd', 'a', 'b', 'c']);
     });
 
+    it('are open again if the address follows after the tap', async () => {
+      const { tap, names, type, page, settle, location, asked } = await open('/search?q=x', () =>
+        searched({ answer: fakeSearchAnswer(similar) }),
+      );
+      await type('y', 100);
+      await tap('Show all 4');
+      await vi.advanceTimersByTimeAsync(250);
+      await settle();
+      expect(location.path()).toBe('/search?q=y');
+      expect(names()).toHaveLength(4);
+      page().querySelector<HTMLElement>('a.row')?.click();
+      await settle();
+      location.back();
+      await settle();
+      expect(names()).toHaveLength(4);
+      asked();
+    });
+
+    it('are closed after going back if the question was new', async () => {
+      const { tap, names, type, page, settle, location, asked } = await open('/search?q=x', () =>
+        searched({ answer: fakeSearchAnswer(similar) }),
+      );
+      await tap('Show all 4');
+      await type('y', 100);
+      expect(names()).toHaveLength(3);
+      page().querySelector<HTMLElement>('a.row')?.click();
+      await settle();
+      location.back();
+      await settle();
+      expect(location.path()).toBe('/search?q=y');
+      expect(names()).toHaveLength(3);
+      asked();
+    });
+
     it('close with a new question', async () => {
       const { tap, names, type, asked } = await open('/search?q=x', () =>
         searched({ answer: fakeSearchAnswer(similar) }),

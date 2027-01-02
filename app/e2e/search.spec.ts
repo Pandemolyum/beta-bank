@@ -76,6 +76,27 @@ test('going back leads to the same results at the same position', async ({ page 
   expect(asked.filter((path) => path === SEARCH_PATH)).toHaveLength(1);
 });
 
+test('going back leads to the same position with open filters too', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await serve(page, withLongList());
+  await start(page);
+  await everywhere(page).click();
+  await page.getByText('Filters').click();
+  await page.getByLabel('Sport').check();
+  const link = rowLink(page, 'Climb 40');
+  await link.scrollIntoViewIfNeeded();
+  const top = async () => Math.round((await link.boundingBox())?.y ?? -1);
+  const before = await top();
+  expect(before).toBeGreaterThan(0);
+  await link.click();
+  await expect(heading(page)).toHaveText('Long');
+
+  await page.goBack();
+  await expect(page.getByLabel('Sport')).toBeChecked();
+  await expect(page.getByLabel('Sport')).toBeVisible();
+  await expect.poll(top).toBe(before);
+});
+
 test('a change of a filter does not move the page', async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 });
   const asked = await serve(page, withLongList());

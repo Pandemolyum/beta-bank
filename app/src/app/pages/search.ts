@@ -42,6 +42,12 @@ interface Asked {
   readonly without: readonly string[];
 }
 
+/** What the climber has opened on the page. */
+interface View {
+  readonly open: readonly string[];
+  readonly hasOpenFilters: boolean;
+}
+
 /**
  * Finds climbs and areas in the downloads, and below them on the server. The page owns the question,
  * and its address follows. So the back button and a copied address lead to the same results.
@@ -98,7 +104,9 @@ export class SearchPage {
       clearTimeout(this.pause);
       this.question.set(question);
       this.addressed.set(question);
-      this.open.set(this.savedLists());
+      const { open, hasOpenFilters } = this.savedView();
+      this.open.set(open);
+      this.hasOpenFilters.set(hasOpenFilters);
     });
 
     // Also an empty question, so that the index is there before the first key.
@@ -152,19 +160,19 @@ export class SearchPage {
       replaceUrl: true,
       // The router would go to the top after each change.
       scroll: 'manual',
+      // It replaces the whole state.
+      state: this.view(),
     });
   }
 
   /**
-   * At once, and without the router, which already goes to another page. The server is not asked,
-   * because the page that comes back asks it.
+   * With what is open now. At once, and without the router, which already goes to another page. The
+   * server is not asked, because the page that comes back asks it.
    */
   private keepAddress(): void {
     const queryParams = toParams(this.question());
     const tree = this.router.createUrlTree([], { relativeTo: this.route, queryParams });
-    const address = this.router.serializeUrl(tree);
-    if (address === this.location.path()) return;
-    this.location.replaceState(address, '', this.location.getState());
+    this.saveView(this.router.serializeUrl(tree));
   }
 
   // ---------- The downloads ----------
@@ -285,17 +293,25 @@ export class SearchPage {
   /** For the names and grades on the page. */
   protected readonly source = computed(() => this.searched()?.answer ?? this.server().answer);
 
-  // ---------- The open lists ----------
+  // ---------- What is open ----------
 
-  /** Such as `server similar`. In the state of the history, for the back button. */
-  protected readonly open = signal(this.savedLists());
+  // In the state of the history. Otherwise the page would have another height after going back, and
+  // other results at the old position.
+
+  /** Such as `server similar`. */
+  protected readonly open = signal(this.savedView().open);
+  protected readonly hasOpenFilters = signal(this.savedView().hasOpenFilters);
   protected readonly openInDownloads = computed(() => this.openIn('downloads'));
   protected readonly openInServer = computed(() => this.openIn('server'));
 
   protected openList(block: 'downloads' | 'server', list: string): void {
     this.open.update((open) => [...open, `${block} ${list}`]);
-    const state = this.location.getState() as object | null;
-    this.location.replaceState(this.location.path(), '', { ...state, open: this.open() });
+    this.saveView();
+  }
+
+  protected toggleFilters(isOpen: boolean): void {
+    this.hasOpenFilters.set(isOpen);
+    this.saveView();
   }
 
   private openIn(block: string): readonly string[] {
@@ -303,9 +319,23 @@ export class SearchPage {
     return lists.filter(([other]) => other === block).map(([, list]) => list);
   }
 
-  private savedLists(): readonly string[] {
-    const { open } = (this.location.getState() ?? {}) as { open?: unknown };
-    return Array.isArray(open) ? open.filter((name) => typeof name === 'string') : [];
+  private view(): View {
+    return { open: this.open(), hasOpenFilters: this.hasOpenFilters() };
+  }
+
+  /** The rest of the state is that of the router. */
+  private saveView(address = this.location.path()): void {
+    const state = this.location.getState() as object | null;
+    this.location.replaceState(address, '', { ...state, ...this.view() });
+  }
+
+  private savedView(): View {
+    const state = (this.location.getState() ?? {}) as Partial<Record<keyof View, unknown>>;
+    const open = Array.isArray(state.open) ? state.open : [];
+    return {
+      open: open.filter((name) => typeof name === 'string'),
+      hasOpenFilters: state.hasOpenFilters === true,
+    };
   }
 }
 

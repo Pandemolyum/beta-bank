@@ -20,6 +20,9 @@ type End = 'from' | 'to';
 })
 export class SearchFilters {
   readonly question = input.required<SearchQuestion>();
+  readonly isOpen = input(false);
+  /** The climber has opened or closed them. Also once if they are open from the start. */
+  readonly toggled = output<boolean>();
   /** The new question, after a change of a filter. */
   readonly changed = output<SearchQuestion>();
 
