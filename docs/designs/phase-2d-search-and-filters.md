@@ -1068,6 +1068,19 @@ Start with the database of [Phase 2c](phase-2c-map-view.md#verification-plan). T
 
 If the data is newer, the counts can differ. The author explains every difference.
 
+**Result on 2027-01-02:** everything is as expected ([measurements](../research/osm-openbeta-data-coverage.md#search)), with one limit missed, and with these differences and additions. All 16 rows of the two tables above have exactly these counts.
+
+*   **The start of the app loads 6,581 bytes more JavaScript,** 386,969 in place of 380,388, both measured in the same way. The limit was 5 KB. About 2 KB are the search in `Downloads`, 1.5 KB the index in `PackReaders`, and 1.4 KB the text of the question. The rest is the link, the route, the labels and the request. Splitting this code would save about 1 KB and still miss the limit. The start is not slower.
+*   **The index on the phone takes 306 ms,** the median of the 3 first times in [step 2](#a-trial-on-the-phone). The limit was 400 ms, but we had expected less than 250 ms. About 100 ms of it is reading the pack through USB. In the finished app, the first results are there 247 to 274 ms after the page opens.
+*   **The start time was compared again on the same day.** The old version had a median of 260 ms in the morning, and the new one 305 ms right after its installation. With both installed new one after the other, the old one had 307 and 308 ms, and the new one 303 and 307 ms. So the start became slower with any new installation, and not with the search.
+*   **What nobody had tried before works:** two packs of Kentucky open at the same time, with two indexes, need 30.7 MB. The server needs about 12 MB more after the first search. One text of a question gave the same answer on the server and in the WASM package, for all 24 that were tried.
+*   **Times were measured with a script in the page,** through remote debugging, from the event of the key to the next drawn frame, and not with a recording of the developer tools. The memory is the size of `WebAssembly.Memory`, without a heap snapshot.
+*   **"Search in this area" on "USA" in airplane mode** found the 3 climbs in the downloads. The block of the server said "No results" and not "Can't reach the server.", because the app keeps each answer for 5 minutes.
+*   **The two agents** found nothing that blocks. They found two gaps in this design, which are fixed, each with a test. Both are marked with "Changed on 2027-01-02, after a review" in this document: an [older download adds its areas above](#where-the-index-comes-from) to entries that a newer one already has, and the app [sends no IDs](#two-blocks-and-no-merging) if the downloads don't know the area of the limit. The credits are now also shown next to the name of the limit if nothing is asked yet.
+*   **The block of the server keeps its height while it is asked again.** Otherwise the page became shorter with each change of a filter, and jumped.
+*   **The package `beta-pack`** first had 593,904 bytes after the two fixes, more than the limit, because of a map with a new type of values. With a type that already existed, it has 589,329.
+*   **Deleting Kentucky** moved the 3 climbs to "Outside your downloaded areas", and after a new download they were in the first block again.
+
 ### Notes for later steps
 
 File 49 adds these to the build plan:

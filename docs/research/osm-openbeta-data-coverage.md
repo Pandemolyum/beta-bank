@@ -1,7 +1,7 @@
 # What OSM and OpenBeta Contain
 
 *   **Last updated:** 2027-01-02
-*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), [Phase 1e design](../designs/phase-1e-grade-system-and-units.md), [Phase 1f design](../designs/phase-1f-topo-viewer.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
+*   **Used by:** [Phase 0b design](../designs/phase-0b-data-types-grades-topo.md), [Phase 1a design](../designs/phase-1a-osm-import.md), [Phase 1b design](../designs/phase-1b-openbeta-import.md), [Phase 1c design](../designs/phase-1c-read-api.md), [Phase 1e design](../designs/phase-1e-grade-system-and-units.md), [Phase 1f design](../designs/phase-1f-topo-viewer.md), [Phase 2d design](../designs/phase-2d-search-and-filters.md), and steps 8 to 10 of the [build plan](../designs/PLAN-OVERVIEW.md)
 
 Measurements of the two open route databases, made while designing the data types. They help to decide how to import, match and show the data. Sources and licenses are in [FEATURES.md §2](../FEATURES.md#2-open-climbing-data-sources-research).
 
@@ -435,6 +435,48 @@ Measured on 2027-01-02 with the finished package of step 2 of [Phase 2d](../desi
 
 *   The limit was 400 ms. We had expected less than 250 ms. About a third is reading the text through USB. In the app, the text comes from a file on the phone, which took [35 to 89 ms](../designs/phase-2b-downloads.md#what-we-have-already-tried) on an emulator.
 *   **Memory of the package:** 16.3 MB after the first index and after the seventh one. With two packs of Kentucky open at the same time, and two indexes, 30.7 MB.
+
+**The finished app,** on the same phone with WebView 159, in airplane mode, with the downloads of Kentucky and Vermont from before Phase 2d. The times are from the remote debugger: from the event of the key to the next drawn frame.
+
+| | Result |
+|---|---|
+| First search after a cold start, "creap show" | 26 ms after the key, because the page makes the index when it opens |
+| From opening the page to the first results, 5 cold starts | 247, 252, 252, 258 and 274 ms |
+| 5 later searches | 23, 59, 20, 17 and 15 ms |
+| Memory of `beta-pack`, before and after 5 searches with pages of Kentucky in between | 26.5 and 26.5 MB |
+| Memory of `beta-core` | 1.2 MB |
+| Start of the app: cold starts (`TotalTime`), both versions installed new one after the other | Medians of 307 and 308 ms before Phase 2d, and of 303 and 307 ms after it |
+
+| | Before Phase 2d | After it |
+|---|---|---|
+| The package `beta-pack` | 532,909 bytes | 589,329 bytes |
+| The package `beta-core` | 68,896 bytes | 70,246 bytes |
+| JavaScript that the start loads, not compressed, both measured in the same way | 380,388 bytes | 386,969 bytes |
+| APK for debugging, after a build that was not clean | 5.94 MB | 6.21 MB |
+
+The first value of the JavaScript is not the 389,865 bytes of [Phase 2c](#maps), because it was measured in another way.
+
+| `/v1/search`, with a debug build of the server | |
+|---|---|
+| First search, which makes the index, in 2 tries | 455 and 605 ms |
+| 20 requests one after the other, for several questions | Medians of 3 to 8 ms |
+| Memory of the server (working set) before and after the first search | 14.3 to 14.7 MB, and 26.9 to 27.0 MB |
+
+`check:packs` compared 90 searches with 4,976 results, and found no difference.
+
+**Names and types** in the packs of Kentucky (3,318 climbs, 303 areas) and Vermont (38 climbs, 10 areas):
+
+| | Kentucky | Vermont |
+|---|---|---|
+| Climbs without a name | 20 | 1 |
+| Climbs with a second name | 95 | 0 |
+| Names that several climbs share | 20, such as "Creep Show" with 3 | 0 |
+| Names with an accent | 2: "Holé Molé" and "Vidal-Bost Memorial Arête" | 0 |
+| Names with an apostrophe | 216, of which 11 have the curly form `’` | 3 |
+| Climbs without a type | 54 | 1 |
+| Climbs with a topo | 0 | 7 |
+| Climbs without any grade; with only unreadable ones, such as `3rd` | 41; 5 | 2; 0 |
+| The widest readable grade | 13 rows (`V0-1`) | 8 rows (`5.11`) |
 
 ## What other apps do
 

@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2027-01-01
-*   **Last updated:** 2027-01-01
+*   **Last updated:** 2027-01-02
 
 --------------------------------------------------------------------------------
 
@@ -1025,7 +1025,7 @@ File 67 adds these to the build plan:
 | Step | Note |
 |---|---|
 | Each new region | Run `import:map`, and then `check:packs`, which reports crags outside of the map. Check the size. Above 25 MB, it needs a smaller box, the [shape of its crags](#alternative-c-one-file-for-each-region-in-the-shape-of-its-crags) or a [cut for each area](#alternative-b-a-cut-for-each-area). Measure `/v1/map`: with a few thousand crags, it should answer only for a part of the map. |
-| 14, search | Filters can also apply to the map. The crags don't have grades yet. If the index can't be an optional field of the `info` file, make the file [again from the stored pack](phase-2b-downloads.md#notes-for-later-steps). |
+| 14, search | Filters can also apply to the map, but the crags don't have grades yet. The design of [Phase 2d](phase-2d-search-and-filters.md#non-goals) leaves this for later, and its [index](phase-2d-search-and-filters.md#notes-for-later-steps) has what the map needs. |
 | 15, offline audit | Check what the map shows without a network, outside of all downloads |
 | 25, accounts | The released app loads map files over HTTPS. Limit these requests. Don't log which parts of a map file an IP address asks for. Map files can move to object storage, which can send parts too. Update the maps with a timer, and delete files that are older than the current one. |
 | 28, dark mode | `@protomaps/basemaps` has a dark style |
