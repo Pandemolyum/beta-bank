@@ -150,6 +150,19 @@ test('a search finds a climb after its pack was freed', () => {
   search.free();
 });
 
+test('a search gives the answers of the server', () => {
+  const search = new PackSearch();
+  withReader((reader) => search.add(reader));
+  for (const [name, question] of [
+    ['search', { q: 'long' }],
+    ['search-filter', { routes: 'yds:5.6:5.9' }],
+  ]) {
+    const answer = search.answer(new URLSearchParams(question).toString());
+    assert.deepEqual(JSON.parse(answer), JSON.parse(fixture(name)), name);
+  }
+  search.free();
+});
+
 test('the package also has the exports of beta-core', () => {
   assert.match(coreVersion(), /^\d+\.\d+\.\d+$/);
 });

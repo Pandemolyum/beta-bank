@@ -1,0 +1,242 @@
+{
+  "attribution": [
+    {
+      "text": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "text": "OpenBeta",
+      "url": "https://openbeta.io/"
+    }
+  ],
+  "license": {
+    "name": "ODbL-1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "search": {
+    "areas": {
+      "count": 0,
+      "items": []
+    },
+    "climbs": {
+      "count": 3,
+      "items": [
+        {
+          "area": null,
+          "climb": {
+            "grade": {
+              "is_readable": true,
+              "system": "yds",
+              "text": "5.9",
+              "uncertain": false
+            },
+            "has_hazards": false,
+            "has_other_grades": false,
+            "id": "00000000-0000-0000-0000-000000000017",
+            "may_be_closed": true,
+            "name": "Left",
+            "safety": null,
+            "styles": [
+              "sport"
+            ]
+          },
+          "has_hazard_above": true,
+          "other_name": null,
+          "path": [
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000001",
+              "is_placed": true,
+              "name": "Long Wall"
+            },
+            {
+              "has_hazards": true,
+              "id": "00000000-0000-0000-0000-000000000014",
+              "is_placed": true,
+              "name": "Made-up Wall"
+            }
+          ]
+        },
+        {
+          "area": null,
+          "climb": {
+            "grade": {
+              "is_readable": true,
+              "system": "yds",
+              "text": "5.6",
+              "uncertain": false
+            },
+            "has_hazards": false,
+            "has_other_grades": true,
+            "id": "00000000-0000-0000-0000-000000000019",
+            "may_be_closed": false,
+            "name": "With a Point",
+            "safety": null,
+            "styles": [
+              "sport"
+            ]
+          },
+          "has_hazard_above": true,
+          "other_name": null,
+          "path": [
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000001",
+              "is_placed": true,
+              "name": "Long Wall"
+            },
+            {
+              "has_hazards": true,
+              "id": "00000000-0000-0000-0000-000000000014",
+              "is_placed": true,
+              "name": "Made-up Wall"
+            }
+          ]
+        },
+        {
+          "area": null,
+          "climb": {
+            "grade": {
+              "is_readable": true,
+              "system": "yds",
+              "text": "5.7",
+              "uncertain": false
+            },
+            "has_hazards": true,
+            "has_other_grades": true,
+            "id": "00000000-0000-0000-0000-000000000013",
+            "may_be_closed": true,
+            "name": "Long",
+            "safety": {
+              "is_dangerous": true,
+              "text": "R"
+            },
+            "styles": [
+              "sport"
+            ]
+          },
+          "has_hazard_above": true,
+          "other_name": null,
+          "path": [
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000001",
+              "is_placed": true,
+              "name": "Long Wall"
+            },
+            {
+              "has_hazards": true,
+              "id": "00000000-0000-0000-0000-000000000014",
+              "is_placed": true,
+              "name": "Made-up Wall"
+            }
+          ]
+        }
+      ]
+    },
+    "in_area": null,
+    "similar": {
+      "count": 0,
+      "items": []
+    },
+    "unclear": {
+      "count": 3,
+      "items": [
+        {
+          "area": null,
+          "climb": {
+            "grade": null,
+            "has_hazards": false,
+            "has_other_grades": false,
+            "id": "00000000-0000-0000-0000-000000000011",
+            "may_be_closed": false,
+            "name": "Far Climb",
+            "safety": null,
+            "styles": []
+          },
+          "has_hazard_above": false,
+          "other_name": null,
+          "path": [
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000004",
+              "is_placed": true,
+              "name": "Red River Gorge"
+            },
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000015",
+              "is_placed": false,
+              "name": "Far Wall"
+            }
+          ]
+        },
+        {
+          "area": null,
+          "climb": {
+            "grade": null,
+            "has_hazards": false,
+            "has_other_grades": false,
+            "id": "00000000-0000-0000-0000-000000000012",
+            "may_be_closed": false,
+            "name": "Nobody Graded This",
+            "safety": null,
+            "styles": []
+          },
+          "has_hazard_above": true,
+          "other_name": null,
+          "path": [
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000001",
+              "is_placed": true,
+              "name": "Long Wall"
+            },
+            {
+              "has_hazards": true,
+              "id": "00000000-0000-0000-0000-000000000014",
+              "is_placed": true,
+              "name": "Made-up Wall"
+            }
+          ]
+        },
+        {
+          "area": null,
+          "climb": {
+            "grade": {
+              "is_readable": false,
+              "system": "yds",
+              "text": "not a grade",
+              "uncertain": false
+            },
+            "has_hazards": false,
+            "has_other_grades": false,
+            "id": "00000000-0000-0000-0000-000000000010",
+            "may_be_closed": false,
+            "name": "Only in OpenBeta",
+            "safety": null,
+            "styles": [
+              "sport"
+            ]
+          },
+          "has_hazard_above": false,
+          "other_name": null,
+          "path": [
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000004",
+              "is_placed": true,
+              "name": "Red River Gorge"
+            },
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000002",
+              "is_placed": true,
+              "name": "Other Wall"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

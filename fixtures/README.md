@@ -69,6 +69,8 @@ All climbs, areas and values are made up, except the names and IDs of the three 
 | `photo.json` | The photo "Made-up Wall.jpg", with the lines of "Long" and "Right". They share a part. |
 | `map.json` | `/v1/map`. Its map file is the one in `map/`, under the name that `import:map` would give it. |
 | `pack.json` | `/v1/packs/…` for Red River Gorge: the [source data](../docs/designs/phase-2a-region-packs.md#the-format-of-a-pack) of the other files, except `areas.json` and `map.json`. The reader gives the same answers from it. The copies of the photos are made up: their names are the SHA-256 values of short texts. |
+| `search.json` | `/v1/search?q=long`: an area and a climb. The [index of the search](../docs/designs/phase-2d-search-and-filters.md) gives the same answer from `pack.json`. |
+| `search-filter.json` | `/v1/search?routes=yds:5.6:5.9`: climbs in the order of their crags, and some whose grade is unclear |
 
 If the format changes on purpose, write the files again from `app/`, and check the difference with `git diff`. The database must run:
 

@@ -194,6 +194,8 @@ async fn whole_answers_are_those_of_the_files(pool: PgPool) {
             Some("osm/relation/101".to_string()),
         ),
         ("photo.json", "/v1/photos/Made-up%20Wall.jpg", None),
+        ("search.json", "/v1/search?q=long", None),
+        ("search-filter.json", "/v1/search?routes=yds:5.6:5.9", None),
     ] {
         let id = match source {
             Some(source) => id_of(&pool, &source).await,

@@ -17,12 +17,16 @@ use crate::map::map_files;
 use crate::object::read_what;
 use crate::photo::{climbs_on, current_copies, photos};
 
-/// About three times Red River Gorge.
+/// The limit for a pack that is sent. About three times Red River Gorge.
 pub const MAX_CLIMBS: usize = 10_000;
 
 /// `None` if there is no such area, or if all its objects are gone. An old ID gives the pack
-/// of the current one.
-pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Error> {
+/// of the current one. Fails if there are more climbs than `max_climbs`.
+pub async fn load(
+    db: &mut PgConnection,
+    area: Uuid,
+    max_climbs: Option<usize>,
+) -> Result<Option<Pack>, Error> {
     let Some(area) = resolve(db, area, What::Area).await? else {
         return Ok(None);
     };
@@ -32,7 +36,7 @@ pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Err
         .filter(|(_, what)| **what == What::Route)
         .map(|(id, _)| *id)
         .collect();
-    if climbs.len() > MAX_CLIMBS {
+    if max_climbs.is_some_and(|max| climbs.len() > max) {
         return Err(Error::TooLarge);
     }
 

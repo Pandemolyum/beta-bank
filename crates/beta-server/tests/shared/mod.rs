@@ -8,6 +8,7 @@ pub mod common;
 
 use std::path::Path;
 
+use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use beta_core::osm_join::OsmId;
@@ -20,7 +21,7 @@ use beta_ingest::http::FetchedImage;
 use beta_ingest::map;
 use beta_ingest::overpass::{self, Answer};
 use beta_ingest::region::{REGIONS, Region};
-use beta_server::{MapFolder, PhotoFolder, router};
+use beta_server::{MapFolder, PhotoFolder};
 use common::{
     LANA_CLIMBS, MAP_FILE, OPENBETA_FILE, add, add_member, at, climb, file, import_lana_photos,
     imported, imported_in, links, main_id, map_info, openbeta_area, openbeta_at, openbeta_imported,
@@ -75,15 +76,29 @@ pub async fn request_with(
     address: &str,
     headers: &[(&str, &str)],
 ) -> Reply {
+    request_to(&router(server, folders), method, address, headers).await
+}
+
+/// A new server, which has no index of the search yet.
+pub fn router(server: &PgPool, folders: Folders<'_>) -> Router {
+    let photos = PhotoFolder(folders.photos.to_path_buf());
+    let maps = MapFolder(folders.maps.to_path_buf());
+    beta_server::router(server.clone(), photos, maps)
+}
+
+/// Several requests to the same server share its index of the search.
+pub async fn request_to(
+    router: &Router,
+    method: Method,
+    address: &str,
+    headers: &[(&str, &str)],
+) -> Reply {
     let mut request = Request::builder().method(method).uri(address);
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
     let request = request.body(Body::empty()).unwrap();
-    let photos = PhotoFolder(folders.photos.to_path_buf());
-    let maps = MapFolder(folders.maps.to_path_buf());
-    let router = router(server.clone(), photos, maps);
-    let response = router.oneshot(request).await.unwrap();
+    let response = router.clone().oneshot(request).await.unwrap();
     let (parts, body) = response.into_parts();
     let bytes = to_bytes(body, usize::MAX).await.unwrap().to_vec();
     Reply {
