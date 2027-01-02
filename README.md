@@ -2,7 +2,7 @@
 
 A mobile-first, offline-capable app for outdoor climbers: areas, routes and topos (photos with route lines drawn on them), built on open data from OpenStreetMap and Wikimedia Commons. Android comes first. The same build also runs as a web app.
 
-The project is at an early stage: two commands import the climbs of a region from OpenStreetMap and OpenBeta into a database, a third one the credits and copies of its photos from Wikimedia Commons, a server answers questions about them, and the app shows them. There are two regions: Red River Gorge in Kentucky, and Falls of Lana in Vermont, which has photos with lines. A climber can walk from the country down to a climb, see it as a line on a photo, zoom in, and choose the grade systems and the unit of length in the settings. The data comes from the server on the development computer. The Android app can also [download](docs/designs/phase-2b-downloads.md) an area with its photos, and then shows it without a network, but without a map yet. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
+The project is at an early stage: two commands import the climbs of a region from OpenStreetMap and OpenBeta into a database, a third one the credits and copies of its photos from Wikimedia Commons, a fourth one cuts out its [map](docs/designs/phase-2c-map-view.md), a server answers questions about them, and the app shows them. There are two regions: Red River Gorge in Kentucky, and Falls of Lana in Vermont, which has photos with lines. A climber can walk from the country down to a climb, see it as a line on a photo, zoom in, and choose the grade systems and the unit of length in the settings. A map shows the crags with roads, footpaths, cliffs and the position of the climber. The data comes from the server on the development computer. The Android app can also [download](docs/designs/phase-2b-downloads.md) an area with its photos and its map, and then shows it without a network. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
 
 ## Set up
 
@@ -14,7 +14,7 @@ Install these tools first:
 | [Node](https://nodejs.org/) | 26 (CI uses the version in [`app/.nvmrc`](app/.nvmrc)) | Everything |
 | [wasm-pack](https://crates.io/crates/wasm-pack) | Exactly 0.15.2: `cargo install wasm-pack --version 0.15.2 --locked` | Everything except `check:rust` |
 | [cargo-llvm-cov](https://crates.io/crates/cargo-llvm-cov) | 0.9.4: `cargo install cargo-llvm-cov --version 0.9.4 --locked` | Only `coverage:rust` |
-| [Docker](https://docs.docker.com/engine/install/) | Any recent version | The database: `db:start`, `import:osm`, `import:openbeta`, `import:commons`, `db:backup`, `db:restore`, `server` and `test:db` |
+| [Docker](https://docs.docker.com/engine/install/) | Any recent version | The database: `db:start`, `import:osm`, `import:openbeta`, `import:commons`, `import:map`, `db:backup`, `db:restore`, `server` and `test:db` |
 | JDK | 21. The plugin for files asks for exactly this version. | Android |
 | [Android SDK](https://developer.android.com/studio) | Platform 37. Set `ANDROID_HOME` to its folder. | Android |
 
@@ -49,8 +49,9 @@ Run these from `app/`.
 | `npm run import:osm -- <region>` | Downloads the region from OpenStreetMap and stores it in the database. Run it again to update. The regions are `red-river-gorge` and `falls-of-lana`. |
 | `npm run import:openbeta -- <region>` | The same for [OpenBeta](https://openbeta.io/). Both imports then work out which climbs and areas are the same in both sources. |
 | `npm run import:commons -- <region>` | Asks [Wikimedia Commons](https://commons.wikimedia.org/) for the credits and the image addresses of the photos that have a line, and saves a [copy](#the-database) of each new or replaced photo. Run it after each `import:osm`. Red River Gorge has no such photo. |
+| `npm run import:map -- <region>` | Cuts the [map](#the-database) of the region out of the newest build of [Protomaps](https://docs.protomaps.com/basemaps/downloads), which is made from OpenStreetMap each day. Needs Docker and a network, and loads about 10 MB. Run it again for a newer map. |
 | `npm run server` | Starts the [server](#the-server) on `http://127.0.0.1:3000`. Ctrl+C ends it. |
-| `npm run check:packs` | Compares every answer from [packs](#packs) with the answer of the server, for all data in the database. Needs `npm run server`, and `npm run wasm` after a change of the Rust code. `-- <id>` checks only one area. Run it after importing a new region. |
+| `npm run check:packs` | Compares every answer from [packs](#packs) with the answer of the server, for all data in the database, and reports crags that are on no map. Needs `npm run server`, and `npm run wasm` after a change of the Rust code. `-- <id>` checks only one area. Run it after importing a new region. |
 | `npm run test:db` | Runs the tests of the imports and of the server that need the database, each in a database of its own |
 | `npm run android:apk` | Builds a debug APK from the last production build |
 | `npm run android:run` | Installs and starts the last production build on an emulator or phone. `-- --target <id>` selects the device; `adb devices` lists the IDs. |
@@ -67,8 +68,9 @@ PostgreSQL 18 with PostGIS runs in the container `beta-bank-db`, reachable only 
 - **Matches:** once the region has OpenBeta data, each import writes all climbs and areas that are the same in both sources to a file in `target/matches/`, with the names and grades of both. It contains OpenStreetMap data, so the ODbL applies to it too. The rules are in the [design](docs/designs/phase-1b-openbeta-import.md#which-climbs-are-the-same).
 - **Area tree:** once the region has OpenBeta data, each import also stores which area contains which areas and climbs. The rules are in the [design](docs/designs/phase-1c-read-api.md#how-the-tree-is-made). A database that was filled before this update has no tree yet: run one of the two imports again. A saved answer is enough.
 - **Too many objects gone:** an import stops if more than 10% of the region, and more than 20 objects, are gone from its source. The import from OpenBeta also stops if the region has fewer climbs than it says, by the same limits. Read the report. If the change is real, run the command that it prints.
-- **Backups:** `npm run db:backup` before each import, and before you delete the volume of the database. A new import gives the same climbs, but new IDs, and only a backup keeps the old ones. The files are in `backups/`, which Git ignores. Nothing makes them by itself. They contain the database, so the same license applies to them. If `db:restore` says that something is connected to the database, stop the server and every other program that uses it, such as a database tool. It prints the command that deletes the old database. After a restore, run `import:commons` for each region: since the backup, a photo can have been deleted or replaced on Commons.
+- **Backups:** `npm run db:backup` before each import, and before you delete the volume of the database. A new import gives the same climbs, but new IDs, and only a backup keeps the old ones. The files are in `backups/`, which Git ignores. Nothing makes them by itself. They contain the database, so the same license applies to them. If `db:restore` says that something is connected to the database, stop the server and every other program that uses it, such as a database tool. It prints the command that deletes the old database. After a restore, run `import:commons` for each region: since the backup, a photo can have been deleted or replaced on Commons. Then run `import:map` for each region: the backup can name a map file that is not in the folder.
 - **Copies of the photos:** `import:commons` saves the images in `data/photos/`, at most 1920 pixels wide, for [packs](#packs). Git ignores the folder, and `BETA_PHOTOS=<folder>` sets another one. Each photo has its own author and license, in the table `commons_photo`. A backup does not contain the images: after `db:restore` on another computer, `import:commons` loads those that are missing. `--file` loads no image, because Commons would send that of today.
+- **Map files:** `import:map` saves the map of a region in `data/maps/`, as one [PMTiles](https://docs.protomaps.com/pmtiles/) file with at most 25 MB. Git ignores the folder, and `BETA_MAPS=<folder>` sets another one. A file never changes, and old ones stay, about 10 MB for each import. They contain data from OpenStreetMap (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)) and ESA WorldCover ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), and every map must show "© OpenStreetMap contributors, Protomaps, ESA WorldCover". The page with the map must also have the [text that ESA asks for](https://esa-worldcover.org/en/data-access): "© ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) processed by ESA WorldCover consortium".
 - **Start again:** `docker rm --force beta-bank-db` and `docker volume rm beta-bank-db` delete the database. A new one gives every climb a new ID, so make a backup first.
 
 ## The server
@@ -94,6 +96,8 @@ The app keeps each answer for 5 minutes. After a new import, reload the page or 
 | `GET /v1/photos/<name>` | One photo with its credit, the addresses of its images, and the lines of all climbs on it |
 | `GET /v1/packs/<id>` | The [pack](#packs) of an area |
 | `GET /v1/images/<name>` | One copy of a photo. The name is in the pack. |
+| `GET /v1/map` | All crags with their positions, and the current map file of each region |
+| `GET /v1/maps/<name>` | A map file, or the part that the header `Range` asks for |
 
 Start at the top, and follow the `id` of an area down to a climb:
 
@@ -101,7 +105,7 @@ Start at the top, and follow the `id` of an area down to a climb:
 curl http://127.0.0.1:3000/v1/areas
 ```
 
-- **License:** every answer contains its license, the ODbL, and the attribution that a client must show. Each photo has its own author and license, and a client must show them next to it.
+- **License:** every JSON answer contains its license, the ODbL, and the attribution that a client must show. Each photo has its own author and license, and a client must show them next to it. A map file also contains data under CC BY 4.0, and does not say so itself: see [Map files](#the-database).
 - **Images:** the app loads them directly from Wikimedia, which then sees the IP address of the phone. In a downloaded area, they are the copies from this server.
 - **Text:** anyone can edit the sources, so show all text as plain text and never as HTML.
 - **Other web pages:** every web page may read the answers, because the data is public (`Access-Control-Allow-Origin: *`).
@@ -114,7 +118,7 @@ A pack has the source data of an area and of everything in it, for use without a
 
 - **Size:** Kentucky has 3.4 MB, or 0.6 MB compressed. The images are separate downloads, and the pack has the size of each one.
 - **Limit:** an area with more than 10,000 climbs gives HTTP 422.
-- **License:** a pack is under the ODbL, as the database. Each photo has its own license.
+- **License:** a pack is under the ODbL, as the database. Each photo has its own license, and so has each [map file](#the-database).
 
 ## Check the app on Android
 
@@ -129,8 +133,9 @@ CI builds the APK but doesn't run it. Check it by hand at the end of each phase 
 7. Walk to "The Box" in Vermont: through "2. Central Vermont", "Lake Dunmore/Falls of Lana", "Box, The" and "The North Overhangs". It must have two photos, each with its credit and one yellow line. Open the second one, zoom in with two fingers, and tap the lower part of the yellow line: "The Box" and "The Box (Left)" must be offered. Open one, and go back twice with the gesture of the system: first to the photo with the same choice, and then to the climb.
 8. Open "Settings" and choose French and feet. Go back: the grades must have `≈`. Swipe the app away and start it again: the choice must still be there. Choose "As recorded" again at the end.
 9. Stop the server and start the app again: it must say "Can't reach the server". After the server has started, "Try again" must work.
-10. Open Vermont, tap "Download this area", and agree to 4 photos with 7.1 MB. Turn on airplane mode, swipe the app away, and start it again: the page must list Vermont. Walk to "The Box" as in step 7: both photos must have their lines and credits, and the page the date of the download. "USA" must say "This page is not in your downloads."
-11. Turn airplane mode off. On the page "Downloads", tap "Update": it must not ask anything. Then delete the download. `adb shell run-as dev.local.betabank ls -R files/downloads` must show no file of it.
+10. Open Vermont, tap "Download this area", and agree to the map and 4 photos with 10.2 MB. Turn on airplane mode, swipe the app away, and start it again: the page must list Vermont. Walk to "The Box" as in step 7: both photos must have their lines and credits, and the page the date of the download. "USA" must say "This page is not in your downloads."
+11. Still in airplane mode, open "Falls of Lana" and tap "Map": all its crags must be on the screen, with roads around them. Zoom in with two fingers until footpaths are visible, and tap a crag: it must be in the list below the map, with the date of the download. Open it and go back: the map must have the same view. Tap the button with the dot, and allow the precise location: outside, a blue dot must appear where you are, after a minute at most.
+12. Turn airplane mode off. On the page "Downloads", tap "Update": it must not ask anything. Then delete the download. `adb shell run-as dev.local.betabank ls -R files/downloads` must show no file of it.
 
 - **Memory:** the emulator needs about 3 GB of free memory. On a computer with 8 GB, use a phone.
 - **APKs from CI:** they are signed with a different key than local builds. Run `adb uninstall dev.local.betabank` before switching between the two. This deletes the app's data.
@@ -174,5 +179,6 @@ Tool and action versions are pinned and don't update by themselves. At the start
 The code is under the [MIT license](LICENSE). Climbing data has its own licenses, see [the spec](docs/FEATURES.md#2-open-climbing-data-sources-research). In this repo:
 
 - **The database:** the database is under the ODbL, see [The database](#the-database).
-- **Test data:** the records in [`fixtures/`](fixtures/README.md) come from OpenStreetMap (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)), OpenBeta and Wikimedia Commons. They are not under the MIT license of the code.
+- **Test data:** the records in [`fixtures/`](fixtures/README.md) come from OpenStreetMap (© OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/)), OpenBeta and Wikimedia Commons. The map there is a cut of a Protomaps build, with data from OpenStreetMap and ESA WorldCover ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). They are not under the MIT license of the code.
+- **Symbols of the map:** [`app/public/map/`](app/public/map/symbols-LICENSE.txt) contains the symbols of Protomaps, which are made from [tangrams/icons](https://github.com/tangrams/icons), © 2017 Mapzen, under their own MIT license.
 - **Grade tables:** [`crates/beta-core/data/sandbag/`](crates/beta-core/data/sandbag/README.md) contains OpenBeta's tables under their own MIT license.

@@ -39,8 +39,12 @@ function containerExists() {
   return result.stdout.split('\n').includes(NAME);
 }
 
+/** The settings in `package.json`, such as the versions of the Docker images. */
+function config() {
+  return JSON.parse(readFileSync(join(appDir, 'package.json'), 'utf8')).config;
+}
+
 function createContainer() {
-  const packageJson = JSON.parse(readFileSync(join(appDir, 'package.json'), 'utf8'));
   return docker([
     'run',
     '--detach',
@@ -51,7 +55,7 @@ function createContainer() {
     ...['--volume', `${NAME}:/var/lib/postgresql`],
     ...['--env', `POSTGRES_PASSWORD=${PASSWORD}`],
     ...['--env', `POSTGRES_DB=${DATABASE}`],
-    packageJson.config.postgisImage,
+    config().postgisImage,
   ]);
 }
 
@@ -158,7 +162,8 @@ function restore([path]) {
       `The database from before is now ${before}. If you don't need it any more:\n` +
       `  docker exec ${NAME} dropdb -U postgres ${before}\n` +
       `Now run import:commons for each region: since the backup, a photo can have been deleted or\n` +
-      `replaced on Commons.`,
+      `replaced on Commons. Then run import:map for each region: the backup can name a map file\n` +
+      `that is not in data/maps/.`,
   );
 }
 
@@ -174,6 +179,8 @@ function run([command, ...args]) {
       DATABASE_URL: process.env.DATABASE_URL ?? address,
       // Not in target/, because `cargo clean` would delete it.
       BETA_PHOTOS: process.env.BETA_PHOTOS ?? join(repoDir, 'data', 'photos'),
+      BETA_MAPS: process.env.BETA_MAPS ?? join(repoDir, 'data', 'maps'),
+      BETA_PMTILES_IMAGE: process.env.BETA_PMTILES_IMAGE ?? config().pmtilesImage,
     },
   });
   if (result.error) fail(`can't run ${command}: ${result.error.message}`);

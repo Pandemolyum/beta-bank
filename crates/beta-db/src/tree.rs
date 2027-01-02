@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use beta_core::osm_join::What;
+use beta_pack::map::{Children, Parents};
 pub use beta_pack::tree::{Above, Child, Step};
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -73,6 +74,32 @@ pub async fn climb_counts(
     };
     let rows: Vec<(Uuid, i64)> = query.fetch_all(db).await?;
     Ok(rows.into_iter().collect())
+}
+
+/// A child, its kind, its parent, the order along the wall, and if it is placed.
+type Link = (Uuid, String, Option<Uuid>, Option<i64>, bool);
+
+/// All links, from above and from below.
+pub async fn whole_tree(db: &mut PgConnection) -> Result<(Children, Parents), Error> {
+    let rows: Vec<Link> = sqlx::query_as(
+        "SELECT t.child, c.what, t.parent, t.wall_order, t.is_placed
+         FROM tree_link t JOIN climbing_id c ON c.id = t.child ORDER BY t.child",
+    )
+    .fetch_all(db)
+    .await?;
+    let (mut children, mut parents) = (Children::new(), Parents::new());
+    for (id, what, parent, wall_order, is_placed) in rows {
+        parents.entry(id).or_default().push((parent, is_placed));
+        if let Some(parent) = parent {
+            children.entry(parent).or_default().push(Child {
+                id,
+                what: read_what(&what)?,
+                wall_order,
+                is_placed,
+            });
+        }
+    }
+    Ok((children, parents))
 }
 
 /// The area that the app opens first. Goes down from the top while there is exactly

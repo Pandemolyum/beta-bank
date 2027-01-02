@@ -96,9 +96,11 @@ describe('DeviceFiles', () => {
     expect(await files.address('downloads/images')).toBe('file:///data/downloads/images/');
     expect(await files.readText('downloads/a.json')).toBe('é');
     await expect(files.readText('downloads/b.json')).rejects.toThrow('404');
+    expect((await files.readBlob('downloads/a.json')).size).toBe(2);
+    await expect(files.readBlob('downloads/b.json')).rejects.toThrow('404');
   });
 
-  it('does not wait forever for a text', async () => {
+  it.each(['readText', 'readBlob'] as const)('does not wait forever (%s)', async (read) => {
     const limit = new AbortController();
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
     const fetch = vi.fn(
@@ -106,7 +108,7 @@ describe('DeviceFiles', () => {
         new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
     );
     vi.stubGlobal('fetch', fetch);
-    const text = create().readText('downloads/a.json');
+    const text = create()[read]('downloads/a.json');
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(timeout).toHaveBeenCalledExactlyOnceWith(10_000);
     limit.abort(new Error('too slow'));

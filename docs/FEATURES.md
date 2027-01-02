@@ -1,6 +1,6 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2026-12-31
+> Status: draft · Last updated: 2027-01-01
 >
 > Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
@@ -65,7 +65,7 @@ Researched on 2026-12-10. Licenses and API access change over time, so **check e
    - **Photo credit:** the author, or the text in [`Attribution`](https://www.mediawiki.org/wiki/Extension:CommonsMetadata) if the photo has one, the license name with a link to the license, a link to the file page on Commons, and a note if we changed the image, for example by resizing it.
 5. **Write-back, as openclimbing.org does it:** route edits are sent to OSM through the user's own OSM account, using OAuth 2. Unlike openclimbing.org, edits are first reviewed in Beta Bank. Who reviews them is not decided yet ([open question 3](#6-open-questions)). Photos are uploaded to Wikimedia Commons. Paths are saved as `wikimedia_commons:path`. Users without an OSM account can save edits locally or privately and publish them later.
 6. **Provenance on every record:** source, source ID, license and last sync time. A route has local edits if one of its records comes from a user.
-7. **Offline base maps:** the OSM tile usage policy **forbids bulk or offline downloads from `tile.openstreetmap.org`**. Offline maps therefore need self-hosted vector tiles, for example Protomaps/PMTiles extracts per region, or a tile provider whose terms allow offline caching.
+7. **Offline base maps:** the OSM tile usage policy **forbids bulk or offline downloads from `tile.openstreetmap.org`**. Our tiles come from [Protomaps](https://docs.protomaps.com/basemaps/downloads), which makes a map of the world from OSM each day, and our own server sends them (decided 2027-01-01, [design](designs/phase-2c-map-view.md)). `import:map` cuts one file for each region. The tiles contain OSM data under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), Natural Earth, which is in the public domain, and the ground cover of [ESA WorldCover](https://esa-worldcover.org/en/data-access) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Every map shows "© OpenStreetMap contributors, Protomaps, ESA WorldCover".
 
 ---
 
@@ -88,6 +88,8 @@ Priority tiers: **MVP** is the first Android release, **v1** is the public relea
 
 B1 and B3 have worked **online only** since 2026-12-25 ([design](designs/phase-1d-area-and-climb-screens.md)). Since 2026-12-26 they show the preferred grade ([design](designs/phase-1e-grade-system-and-units.md)), with the conversion of B5 between YDS, French and UIAA, and between the V scale and Font. Until B6, the app starts at the first area that offers a choice.
 
+B2 works since 2027-01-01 ([design](designs/phase-2c-map-view.md)): each area has a link to a map of all crags, which starts at this area. It shows crags and no single climbs, because many climbs have only the position of their crag. The map already shows the position of the climber, so this part of B6 is in the MVP (decided 2027-01-01).
+
 ### 3.2 Offline
 
 | # | Feature | Tier |
@@ -99,7 +101,7 @@ B1 and B3 have worked **online only** since 2026-12-25 ([design](designs/phase-1
 | O5 | Outbox for offline edits that syncs automatically when the phone is back online | MVP |
 | O6 | Approach info: parking and crag coordinates, approach description and an optional GPX track; "Navigate" opens the system map app | v1 |
 
-O2 works since 2026-12-31, and O1 too except for map tiles ([design](designs/phase-2b-downloads.md)): the Android app downloads any area as a [pack](designs/phase-2a-region-packs.md) with its photos, and B1, B3 and T1 then work without a network inside it.
+O2 works since 2026-12-31 ([design](designs/phase-2b-downloads.md)), and O1 since 2027-01-01, when the [map](designs/phase-2c-map-view.md#downloads-with-a-map) was added: the Android app downloads any area as a [pack](designs/phase-2a-region-packs.md) with its photos and the map of its region. B1, B2, B3 and T1 then work without a network inside it.
 
 ### 3.3 Topos and drawing on the phone
 
@@ -180,8 +182,8 @@ S1 has worked since 2026-12-26 ([design](designs/phase-1e-grade-system-and-units
 │   • shares the crates `beta-core` (same validation & grade        │
 │     logic) and `beta-pack` (same answers)                         │
 │   • ingest workers: OSM (Overpass/extracts), OpenBeta (API)       │
-│   • sends region "packs" (source data) and copies of the photos;  │
-│     map tiles will be separate files                              │
+│   • sends region "packs" (source data), copies of the photos,     │
+│     and a map file (PMTiles) for each region                      │
 │   • user data: accounts, ticks, private beta, votes, moderation   │
 │   • publishing proxy: OSM API, Wikimedia Commons API (OAuth 2)    │
 └───────────────────────────────────────────────────────────────────┘
@@ -189,9 +191,9 @@ S1 has worked since 2026-12-26 ([design](designs/phase-1e-grade-system-and-units
 
 Repo layout: a Cargo workspace with `crates/beta-core` (shared by app and server), `crates/beta-pack` (from stored objects to the JSON answers, and the format and the reader of packs; shared by app and server), `crates/beta-db` (loads climbs, areas and packs from the database), `crates/beta-server` (API, region packs, publishing proxy) and `crates/beta-ingest` (OSM and OpenBeta ingest workers), plus the Angular + Capacitor app in `app/`. The ingest crate imports OSM ([design](designs/phase-1a-osm-import.md)) and OpenBeta ([design](designs/phase-1b-openbeta-import.md)). It uses the API of OpenBeta and not the Parquet export, because only the API has area IDs and the order of routes along the wall (decided 2026-12-24). The server crate has the [read API](designs/phase-1c-read-api.md#the-api). It is REST and not GraphQL, because three kinds of request don't need a query language (decided 2026-12-24). It also sends [region packs](designs/phase-2a-region-packs.md) (decided 2026-12-31). The publishing proxy comes later.
 
-A pack is one JSON text with the source data of an area and of everything in it. The phone keeps it as one file and not as rows in SQLite (decided 2026-12-31): the reader needs all objects of a climb together, and reads the largest area of today in less than 100 ms. Images and, later, map tiles are separate files. The copies of the photos are in a folder of the server today, and can move to object storage, because their files are named after their content.
+A pack is one JSON text with the source data of an area and of everything in it. The phone keeps it as one file and not as rows in SQLite (decided 2026-12-31): the reader needs all objects of a climb together, and reads the largest area of today in less than 100 ms. Images and map files are separate. They are in folders of the server today, and can move to object storage, because the files are named after their content.
 
-On the phone, the [files of the downloads](designs/phase-2b-downloads.md#files-on-the-phone) are in a folder of the app that no other app can read: one folder for each downloaded area, with its pack and a description of it, and one folder with the images of all downloads. No file is ever replaced: an update writes new ones, and deletes the old ones after that. The backup of Android leaves this folder out, because above 25 MB it would save nothing of the app.
+On the phone, the [files of the downloads](designs/phase-2b-downloads.md#files-on-the-phone) are in a folder of the app that no other app can read: one folder for each downloaded area, with its pack and a description of it, one folder with the images of all downloads, and one with the [map files](designs/phase-2c-map-view.md#downloads-with-a-map), of which all downloads in a region share the newest one. No file is ever replaced: an update writes new ones, and deletes the old ones after that. The backup of Android leaves this folder out, because above 25 MB it would save nothing of the app.
 
 Splitting the work between Angular and WASM: Angular handles all UI and drawing interaction. Rust/WASM holds the logic that must be identical on the phone and on the server, plus the CPU-heavy work (images, search, sync).
 
@@ -293,7 +295,7 @@ An object that is gone from its source is marked with `missing_since` and never 
 3. **Who reviews OSM edits?** (see [§2.3](#23-data-strategy), point 5) Decided 2026-12-13: edits are reviewed in Beta Bank before going to OSM. Still open: who reviews them (the author, other users or moderators).
 4. **Non-OSM users:** what is published, and where, for users who don't want OSM or Wikimedia accounts? One option is the Beta Bank database under ODbL, with the photo license chosen at upload.
 5. **Test area:** Decided 2026-12-13: the app launches in North America first. Decided 2026-12-14: the test area is Red River Gorge, Kentucky. Decided 2026-12-26: Falls of Lana, Vermont, is the second one, because Red River Gorge has no photo in OSM ([design](designs/phase-1f-topo-viewer.md)).
-6. **Offline map tiles** (see [§2.3](#23-data-strategy), point 7): self-host PMTiles or use a commercial provider whose terms allow offline caching.
+6. **Offline map tiles** (see [§2.3](#23-data-strategy), point 7): Decided 2027-01-01: we cut the tiles of each region out of the free builds of Protomaps, and our own server sends them as PMTiles files ([design](designs/phase-2c-map-view.md)). No provider sees what climbers look at, and there is no fee for each user.
 7. **Confirming lengths and anchors** (see the trust rule in [§5](#5-core-data-model-sketch)): which step lets users add and confirm them? [C2](#35-community-and-contribution) (corrections) comes after the MVP. Also open: what happens to a value and its confirmations after a review, and whether a length can be confirmed when its unit, or the part of the route it covers, is unclear.
 
 ## 7. Sources

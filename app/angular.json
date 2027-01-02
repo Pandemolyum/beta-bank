@@ -39,6 +39,16 @@
                 "glob": "*.wasm",
                 "input": "src/wasm/beta-pack",
                 "output": "wasm"
+              },
+              {
+                "glob": "{maplibre-gl-worker.mjs,maplibre-gl.css}",
+                "input": "node_modules/maplibre-gl/dist",
+                "output": "map"
+              },
+              {
+                "glob": "LICENSE.txt",
+                "input": "node_modules/maplibre-gl",
+                "output": "map/maplibre-gl"
               }
             ],
             "styles": ["src/styles.scss"]

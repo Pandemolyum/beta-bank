@@ -1,3 +1,4 @@
+import { fakeMissing } from '../testing';
 import {
   ANCHOR_KINDS,
   GRADE_SYSTEMS,
@@ -9,6 +10,7 @@ import {
   STYLES,
   climbCount,
   countText,
+  filesText,
   hazardText,
   label,
   lengthText,
@@ -106,11 +108,41 @@ describe('labels', () => {
     ]);
   });
 
-  it('counts photos', () => {
-    expect([1, 2].map(missingText)).toEqual([
-      'Download not complete: 1 photo is missing',
-      'Download not complete: 2 photos are missing',
-    ]);
+  it.each([
+    [0, 1, '1 photo', '1 photo is missing', undefined],
+    [0, 2, '2 photos', '2 photos are missing', undefined],
+    [1, 0, 'Map', 'the map is missing', 'the new map is missing'],
+    [
+      1,
+      1,
+      'Map and 1 photo',
+      'the map and 1 photo are missing',
+      'the new map and 1 photo are missing',
+    ],
+    [
+      1,
+      4,
+      'Map and 4 photos',
+      'the map and 4 photos are missing',
+      'the new map and 4 photos are missing',
+    ],
+    [2, 0, '2 maps', '2 maps are missing', '2 new maps are missing'],
+    [
+      2,
+      4,
+      '2 maps and 4 photos',
+      '2 maps and 4 photos are missing',
+      '2 new maps and 4 photos are missing',
+    ],
+  ])('names %i maps and %i photos', (maps, photos, question, text, withOlder) => {
+    expect(filesText({ maps, photos })).toBe(question);
+    const missing = fakeMissing({ maps, photos });
+    expect(missingText(missing)).toBe(`Download not complete: ${text}`);
+    if (withOlder) {
+      expect(missingText({ ...missing, hasOlderMaps: true })).toBe(
+        `Download not complete: ${withOlder}`,
+      );
+    }
   });
 
   it('counts climbs', () => {

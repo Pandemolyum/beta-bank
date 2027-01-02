@@ -1,30 +1,41 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs, path};
 
 use beta_ingest::copies::{self, Saved};
-use beta_ingest::http::{Body, DELAYS, Server, fetch, fetch_image};
+use beta_ingest::http::{Body, DELAYS, Server, fetch, fetch_image, fetch_text};
 use beta_ingest::region::{REGIONS, Region};
 use beta_ingest::report::MatchReport;
 use beta_ingest::store;
-use beta_ingest::{Error, MIGRATOR, commons, commons_store, openbeta, openbeta_store, overpass};
+use beta_ingest::{
+    Error, MIGRATOR, commons, commons_store, map, openbeta, openbeta_store, overpass,
+};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 const USAGE: &str = "usage: beta-ingest osm|openbeta <region> [--file <answer>] [--accept-missing]
-       beta-ingest commons <region> [--file <answer>]";
+       beta-ingest commons <region> [--file <answer>]
+       beta-ingest map <region>";
 const NO_DATABASE: &str = "Start it from app/ with: npm run db:start";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// So many images are loaded before their copies are stored. An import that is interrupted
 /// loses only the last ones, and does not ask Commons for the others again.
 const IMAGES_AT_ONCE: usize = 20;
 
+/// A source that gives a region with one answer.
 #[derive(Clone, Copy, PartialEq)]
-enum Command {
+enum Source {
     Osm,
     OpenBeta,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Command {
+    Answer(Source),
     Commons,
+    Map,
 }
 
 struct Arguments {
@@ -55,10 +66,11 @@ fn main() -> ExitCode {
 
 fn read_arguments(mut texts: impl Iterator<Item = String>) -> Result<Arguments, String> {
     let command = match texts.next().as_deref() {
-        Some("osm") => Command::Osm,
-        Some("openbeta") => Command::OpenBeta,
+        Some("osm") => Command::Answer(Source::Osm),
+        Some("openbeta") => Command::Answer(Source::OpenBeta),
         Some("commons") => Command::Commons,
-        _ => return Err("the first argument must be osm, openbeta or commons".to_string()),
+        Some("map") => Command::Map,
+        _ => return Err("the first argument must be osm, openbeta, commons or map".to_string()),
     };
     let (mut region, mut file, mut accept_missing) = (None, None, false);
     while let Some(text) = texts.next() {
@@ -76,9 +88,13 @@ fn read_arguments(mut texts: impl Iterator<Item = String>) -> Result<Arguments, 
             other => return Err(format!("unexpected argument {other}")),
         }
     }
-    // Nothing is deleted if photos are gone, so there is no limit to accept.
-    if accept_missing && command == Command::Commons {
-        return Err("commons has no --accept-missing".to_string());
+    // Nothing is deleted if photos are gone, so there is no limit to accept. A map replaces
+    // the one before it.
+    if accept_missing && matches!(command, Command::Commons | Command::Map) {
+        return Err(format!("{} has no --accept-missing", command.name()));
+    }
+    if file.is_some() && command == Command::Map {
+        return Err("map has no --file".to_string());
     }
     Ok(Arguments {
         command,
@@ -94,18 +110,24 @@ fn run(arguments: &Arguments) -> Result<bool, Error> {
     let address = env::var("DATABASE_URL").map_err(|_| {
         format!("DATABASE_URL is not set. {NO_DATABASE}, and use npm run import:{name}")
     })?;
-    if arguments.command == Command::Commons {
-        return import_commons(&address, arguments);
+    match arguments.command {
+        Command::Answer(source) => import_answer(&address, source, arguments),
+        Command::Commons => import_commons(&address, arguments),
+        Command::Map => import_map(&address, arguments.region),
     }
+}
+
+/// Returns false if a check stopped the import.
+fn import_answer(address: &str, source: Source, arguments: &Arguments) -> Result<bool, Error> {
+    let name = arguments.command.name();
     // The download blocks, so it ends before the runtime for the database starts.
     let (file, text) = match &arguments.file {
         Some(file) => read_file(file)?,
-        None => download(arguments)?,
+        None => download(source, arguments)?,
     };
-    let result = match arguments.command {
-        Command::Osm => import_osm(&address, arguments, &file, &text),
-        Command::OpenBeta => import_openbeta(&address, arguments, &file, &text),
-        Command::Commons => return Err("commons has its own steps".into()),
+    let result = match source {
+        Source::Osm => import_osm(address, arguments, &file, &text),
+        Source::OpenBeta => import_openbeta(address, arguments, &file, &text),
     };
     let problem = result.map_err(|error| format!("{error}\nAnswer: {}", file.display()))?;
     let Some(problem) = problem else {
@@ -126,9 +148,7 @@ fn run(arguments: &Arguments) -> Result<bool, Error> {
 /// each download blocks. Returns false if only the copies failed.
 fn import_commons(address: &str, arguments: &Arguments) -> Result<bool, Error> {
     let region = arguments.region;
-    let folder = env::var_os("BETA_PHOTOS").filter(|folder| !folder.is_empty());
-    let folder = folder.ok_or("BETA_PHOTOS is not set. Use npm run import:commons")?;
-    let folder = path::absolute(folder)?;
+    let folder = path::absolute(variable("BETA_PHOTOS", Command::Commons)?)?;
     let mut files = with_database(address, async |pool| {
         commons_store::files(pool, region).await
     })?;
@@ -178,6 +198,40 @@ fn import_commons(address: &str, arguments: &Arguments) -> Result<bool, Error> {
         eprintln!("The credits are saved, but not all copies of the images: {error}");
     }
     Ok(problem.is_none())
+}
+
+/// Cuts the region out of the newest map of Protomaps, with Docker.
+fn import_map(address: &str, region: &Region) -> Result<bool, Error> {
+    let folder = path::absolute(variable("BETA_MAPS", Command::Map)?)?;
+    let image = variable("BETA_PMTILES_IMAGE", Command::Map)?;
+    let image = image.to_str().ok_or("can't read BETA_PMTILES_IMAGE")?;
+    // First, so that nothing is loaded in vain if the database does not answer.
+    with_database(address, async |_| Ok(()))?;
+    let build = map::newest_build(&fetch_text(&map::SERVER, &DELAYS)?)?;
+    println!("Cutting {} out of {build}", region.name);
+    let (cut, info) = map::cut(image, region, &build, &folder)?;
+    let stored = with_database(address, async |pool| {
+        map::store(pool, region, &cut.file, &info, &folder).await
+    })?;
+    println!(
+        "\n{}: {} bytes, with OSM data of {}",
+        stored.name, stored.bytes, info.data_time
+    );
+    println!(
+        "{}",
+        if stored.is_new {
+            "Imported."
+        } else {
+            "The region already has this map."
+        }
+    );
+    Ok(true)
+}
+
+/// A variable that `npm run` sets.
+fn variable(name: &str, command: Command) -> Result<OsString, Error> {
+    let value = env::var_os(name).filter(|value| !value.is_empty());
+    Ok(value.ok_or_else(|| format!("{name} is not set. Use npm run import:{}", command.name()))?)
 }
 
 /// Loads the images that are missing in the folder.
@@ -269,23 +323,22 @@ fn import_openbeta(
 }
 
 /// Returns the path and the text of the saved answer.
-fn download(arguments: &Arguments) -> Result<(PathBuf, String), Error> {
+fn download(source: Source, arguments: &Arguments) -> Result<(PathBuf, String), Error> {
     let region = arguments.region;
     // The time of the request, because the answer of OpenBeta has none.
     let seconds = seconds_now()?;
-    let text = match arguments.command {
-        Command::Osm => {
+    let text = match source {
+        Source::Osm => {
             println!("Asking Overpass for {}", region.name);
             let query = overpass::query(region);
             fetch(&overpass::SERVER, &Body::Form(&[("data", &query)]), &DELAYS)?
         }
-        Command::OpenBeta => {
+        Source::OpenBeta => {
             println!("Asking OpenBeta for {}", region.name);
             let query = serde_json::json!({ "query": openbeta::query(region) }).to_string();
             let answer = fetch(&openbeta::SERVER, &Body::Json(&query), &DELAYS)?;
             openbeta::wrap(seconds, &answer)
         }
-        Command::Commons => return Err("commons has its own steps".into()),
     };
     let file = save(arguments.command.name(), region, seconds, "json", &text)?;
     Ok((file, text))
@@ -353,9 +406,10 @@ impl Command {
     /// The name in the command line, and of the folder in `target/`.
     fn name(self) -> &'static str {
         match self {
-            Command::Osm => "osm",
-            Command::OpenBeta => "openbeta",
+            Command::Answer(Source::Osm) => "osm",
+            Command::Answer(Source::OpenBeta) => "openbeta",
             Command::Commons => "commons",
+            Command::Map => "map",
         }
     }
 }

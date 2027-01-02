@@ -12,3 +12,4 @@ Index of what this reviewer has learned. One line per entry; details in sibling 
 - [Read API decisions](read-api-decisions.md) — answers and `tree_link` are ODbL; pitch times fixed; what to check for user records, write-back, a public server
 - [App screens decisions](app-screens-decisions.md) — attribution and sources on the pages, `fixtures/api/` is MIT; pitch links fixed; what to check for user records, packs
 - [App downloads decisions](app-downloads-decisions.md) — Phase 2b: accepted points, 3 low findings; what to check for tiles, search and deltas
+- [Map view decisions](map-view-decisions.md) — Phase 2c: accepted points, 4 low findings (fixed); what to check for new tile sources and a public server

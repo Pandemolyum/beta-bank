@@ -73,8 +73,36 @@ function wrongImages(pack, reader) {
   });
 }
 
+/** The crags and map files of a pack must be those of the server for what is inside. */
+function wrongCrags(pack, contents, map) {
+  const inside = new Set(pack.inside.map(([id]) => id));
+  const expected = new Map(
+    map.crags.filter(({ id }) => inside.has(id)).map((crag) => [crag.id, JSON.stringify(crag)]),
+  );
+  const found = new Map(contents.crags.map((crag) => [crag.id, JSON.stringify(crag)]));
+  const ids = new Set([...expected.keys(), ...found.keys()]);
+  const files = new Set(map.maps.map((file) => JSON.stringify(file)));
+  const unknown = contents.maps?.filter((file) => !files.has(JSON.stringify(file)));
+  return [
+    ...[...ids]
+      .filter((id) => found.get(id) !== expected.get(id))
+      .map((id) => `crag ${id}:\n    server: ${expected.get(id)}\n    reader: ${found.get(id)}`),
+    ...(unknown ?? [{ name: 'no list of map files' }]).map(
+      ({ name }) => `the server does not have the map file of the pack: ${name}`,
+    ),
+  ];
+}
+
+/** Crags that no map file shows. */
+function outsideOfMaps({ crags, maps }) {
+  const isOn = ({ latitude, longitude }, { south, west, north, east }) =>
+    latitude >= south && latitude <= north && longitude >= west && longitude <= east;
+  const outside = crags.filter(({ place }) => !maps.some((file) => isOn(place, file)));
+  return outside.map(({ id, name }) => `${name} (${id}) is on no map. Run import:map`);
+}
+
 /** Returns the differences. */
-async function check(id, name, memory) {
+async function check(id, name, memory, map) {
   const before = performance.now();
   const { status, text, headers } = await get(`/v1/packs/${id}`);
   if (status !== 200) return [`the pack of ${name} gives HTTP ${status}: ${text}`];
@@ -84,7 +112,8 @@ async function check(id, name, memory) {
   const pack = JSON.parse(text);
   const count = (wanted) => pack.inside.filter(([, kind]) => kind === wanted).length;
 
-  const differences = wrongImages(pack, reader);
+  const contents = JSON.parse(reader.contents());
+  const differences = [...wrongImages(pack, reader), ...wrongCrags(pack, contents, map)];
   const waiting = questions(pack, reader);
   const total = waiting.length;
   let readerTime = 0;
@@ -115,6 +144,7 @@ async function check(id, name, memory) {
       `  inside: ${count('area')} areas and ${count('route')} climbs, old IDs: ${pack.old_ids.length}`,
       `  photos: ${pack.photos.length}, with images of ${megabytes(images)}`,
       `  photos without a copy: ${withoutCopy.join(', ') || 'none'}`,
+      `  crags: ${contents.crags.length}, map files: ${(contents.maps ?? []).map((file) => `${file.name.split('_')[0]} (${megabytes(file.bytes)})`).join(', ') || 'none'}`,
       `  size: ${megabytes(Buffer.byteLength(text))}, compressed ${megabytes(compressed)}`,
       `  loaded in ${(loaded - before).toFixed(0)} ms, read in ${(read - loaded).toFixed(0)} ms`,
       `  memory of the package: ${megabytes(memory.buffer.byteLength)}`,
@@ -141,8 +171,12 @@ if (id) {
 }
 if (areas.length === 0) fail('there is no area below the start area');
 
-const differences = [];
-for (const area of areas) differences.push(...(await check(area.id, area.name, memory)));
+const map = await getJson('/v1/map');
+const differences = outsideOfMaps(map);
+console.log(
+  `${map.crags.length} crags and ${map.maps.length} map files. Crags on no map: ${differences.length}`,
+);
+for (const area of areas) differences.push(...(await check(area.id, area.name, memory, map)));
 for (const text of differences.slice(0, SHOWN_DIFFERENCES)) console.error(`\n${text}`);
-if (differences.length > 0) fail(`${differences.length} answers differ`);
+if (differences.length > 0) fail(`${differences.length} answers differ, or crags are on no map`);
 console.log('No difference.');

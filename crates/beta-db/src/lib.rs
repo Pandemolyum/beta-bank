@@ -2,12 +2,14 @@
 //!
 //! The design is in `docs/designs/phase-1c-read-api.md`, and that of the photos in
 //! `docs/designs/phase-1f-topo-viewer.md`. That of the packs is in
-//! `docs/designs/phase-2a-region-packs.md`. The tables are in
+//! `docs/designs/phase-2a-region-packs.md`, and that of the map files in
+//! `docs/designs/phase-2c-map-view.md`. The tables are in
 //! `crates/beta-ingest/migrations/`.
 
 use std::fmt;
 
 pub mod load;
+pub mod map;
 pub mod object;
 pub mod pack;
 pub mod photo;

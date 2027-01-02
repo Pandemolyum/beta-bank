@@ -12,7 +12,8 @@ import {
 } from '@angular/common/http';
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
 import { Observable, TimeoutError, filter, map, of, tap, timeout } from 'rxjs';
-import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
+import { AreaAnswer, AreasAnswer, ClimbAnswer, MapAnswer, PhotoAnswer } from './api-types';
+import { until } from './cancel';
 import type { Asked } from './pack-reader';
 
 /** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
@@ -23,7 +24,7 @@ export const SERVER_URL = new InjectionToken('SERVER_URL', {
 
 const TIMEOUT_MS = 10_000;
 
-/** For a pack and an image, which can need minutes: only as long as nothing arrives. */
+/** For a pack, an image and a map file, which can need minutes: only as long as nothing arrives. */
 const SILENCE_MS = 30_000;
 const EVENTS = { observe: 'events', reportDownloadProgress: true } as const;
 
@@ -57,6 +58,31 @@ export class Server {
     return httpResource<PhotoAnswer>(() => this.request('photos', { kind: 'photo', id: file() }));
   }
 
+  /** All crags and map files. Call it in an injection context. */
+  map(): HttpResourceRef<MapAnswer | undefined> {
+    return httpResource<MapAnswer>(() => ({ url: this.address('map'), timeout: TIMEOUT_MS }));
+  }
+
+  /** A part of a map file. Fails after 10 s. */
+  async mapPart(
+    name: string,
+    offset: number,
+    length: number,
+    cancelled = new AbortController().signal,
+  ): Promise<ArrayBuffer> {
+    const { status, body } = await until(
+      this.http.get(this.address('maps', name), {
+        headers: { Range: `bytes=${offset}-${offset + length - 1}` },
+        observe: 'response',
+        responseType: 'arraybuffer',
+        timeout: TIMEOUT_MS,
+      }),
+      cancelled,
+    );
+    if (status !== 206 || !body) throw new Error(`${name}: HTTP ${status} in place of a part`);
+    return body;
+  }
+
   /** The text of the pack of an area. Fails if no data arrives for 30 s. */
   pack(area: string): Observable<string> {
     const url = this.address('packs', area);
@@ -65,7 +91,16 @@ export class Server {
 
   /** The same limit. `progress` gets the bytes of this image that have arrived so far. */
   image(name: string, progress: (bytes: number) => void): Observable<Blob> {
-    const url = this.address('images', name);
+    return this.blob('images', name, progress);
+  }
+
+  /** A whole map file, for a download. As `image`. */
+  mapFile(name: string, progress: (bytes: number) => void): Observable<Blob> {
+    return this.blob('maps', name, progress);
+  }
+
+  private blob(list: string, name: string, progress: (bytes: number) => void): Observable<Blob> {
+    const url = this.address(list, name);
     return bodyOf(this.http.get(url, { ...EVENTS, responseType: 'blob' }), new Blob(), progress);
   }
 

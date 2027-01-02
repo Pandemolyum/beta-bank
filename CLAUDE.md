@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, the rules for photo credits, and those that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports two regions, Red River Gorge and Falls of Lana, from OSM and OpenBeta into PostGIS, and the credits and copies of their photos from Wikimedia Commons. `beta-server` answers read-only requests for areas, climbs and photos, and sends an area as one pack for offline use. `beta-pack` makes the answers from stored objects, on the server and from a pack. The app shows them, from the start area down to a climb, draws the climbs as lines on their photos, and converts grades and lengths to what the climber chose in the settings. The Android app can download an area with its photos and then shows it without a network. Everything else needs the server. There is no map and no search yet (steps 13 and 14 of the build plan).
+Beta Bank is a mobile-first, offline-capable app for outdoor climbers, built on open data (OSM + Wikimedia Commons, modeled on openclimbing.org). The build path from Rust to Android works. `beta-core` has the data types, the parsers, grade conversion, the rules for photo credits, and those that join OSM objects, match OSM with OpenBeta, and make one area tree. `beta-ingest` imports two regions, Red River Gorge and Falls of Lana, from OSM and OpenBeta into PostGIS, the credits and copies of their photos from Wikimedia Commons, and cuts their maps out of a Protomaps build. `beta-server` answers read-only requests for areas, climbs, photos and the map, and sends an area as one pack for offline use. `beta-pack` makes the answers from stored objects, on the server and from a pack. The app shows them, from the start area down to a climb, draws the climbs as lines on their photos, and converts grades and lengths to what the climber chose in the settings. A map shows all crags and the position of the climber. The Android app can download an area with its photos and its map, and then shows it without a network. Everything else needs the server. There is no search yet (step 14 of the build plan).
 
 - [`README.md`](README.md): tools to install, all commands, and the manual Android check.
 - [`docs/FEATURES.md`](docs/FEATURES.md): the spec (vision, data sources and licensing, features by tier, architecture, data model, open questions). Read it before design decisions.
@@ -28,8 +28,9 @@ Run from `app/`. `build`, `start` and `test` rebuild both WASM packages first; `
 | `npm run import:osm -- red-river-gorge` | Imports the region (or `falls-of-lana`) from Overpass into the database; `--file <answer>` imports a saved answer |
 | `npm run import:openbeta -- red-river-gorge` | The same from the OpenBeta API. Both imports then match the two sources. |
 | `npm run import:commons -- falls-of-lana` | Credits and image addresses of the photos with lines, from the Commons API, and copies of the images in `data/photos/`; run it after `import:osm` |
+| `npm run import:map -- red-river-gorge` | Cuts the map of the region out of the newest Protomaps build, with Docker, into `data/maps/` |
 | `npm run server` | Read API on `http://127.0.0.1:3000`; needs `npm run db:start` and data from the imports |
-| `npm run check:packs` | Compares every answer from packs with the running server; run it after importing a new region |
+| `npm run check:packs` | Compares every answer from packs with the running server, and reports crags on no map; run it after importing a new region |
 | `npm run test:db` | Tests of `beta-ingest`, `beta-db` and `beta-server` that need the database; run `npm run db:start` first |
 | `npm test` | Angular unit tests |
 | `npm run test:wasm` | Calls the WASM packages from Node; run `npm run wasm` first |
@@ -60,7 +61,7 @@ beta-bank/
 │   ├── beta-pack/          # from stored objects to JSON answers, the format of region packs, and their reader (server and WASM)
 │   ├── beta-db/            # loads climbs, areas, the area tree and packs from the database; used by the server and the imports
 │   ├── beta-server/        # Axum read API with region packs; later also the OSM/Commons publishing proxy
-│   └── beta-ingest/        # OSM (Overpass/Geofabrik), OpenBeta (API) and Commons (photo credits and copies) ingest workers
+│   └── beta-ingest/        # OSM (Overpass/Geofabrik), OpenBeta (API), Commons (photo credits and copies) and Protomaps (map files) ingest workers
 ├── app/                    # Angular + Capacitor app; wasm-pack output goes to app/src/wasm/ (generated, not in git)
 ├── fixtures/               # test data: expected parser results and real records, with their own licenses (README.md)
 ├── docs/

@@ -1,7 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Download } from '../core/downloads';
-import { FakeDownloads, clean, fakeDownload, tapButton } from '../testing';
+import {
+  FakeDownloads,
+  clean,
+  fakeDownload,
+  fakeMap,
+  fakeMissing,
+  mapName,
+  tapButton,
+} from '../testing';
 import { DownloadArea } from './download-area';
 
 const CANT_READ = "This version of the app can't read this download. Update the download.";
@@ -25,10 +33,12 @@ async function render(download?: Download) {
   return { page, downloads, fixture, buttons, tap, stable: () => fixture.whenStable() };
 }
 
-const missing = (count: number) => ({
+const missing = (photos: number) => ({
   state: 'incomplete' as const,
-  missing: { count, bytes: count },
+  missing: fakeMissing({ photos, bytes: photos }),
 });
+/** With a map. */
+const complete = () => fakeDownload({ maps: [fakeMap(mapName('gorge'))] });
 
 describe('DownloadArea', () => {
   it('offers to download an area, also one in a larger download', async () => {
@@ -46,9 +56,37 @@ describe('DownloadArea', () => {
   });
 
   it('has only a link if the download is complete', async () => {
-    const { page, buttons } = await render(fakeDownload());
+    const { page, buttons } = await render(complete());
     expect(clean(page)).toBe('This area is in your downloads');
     expect(page.querySelector('a')?.getAttribute('href')).toBe('/downloads');
+    expect(buttons()).toEqual([]);
+  });
+
+  it('says what is missing of the maps', async () => {
+    const change = {
+      state: 'incomplete',
+      missing: fakeMissing({ maps: 1, hasOlderMaps: true, bytes: 5 }),
+    } as const;
+    const { page } = await render(fakeDownload({}, change));
+    expect(clean(page)).toBe('Download not complete: the new map is missing Continue');
+  });
+
+  it('updates a download from before the maps', async () => {
+    const { page, downloads, tap, stable } = await render(
+      fakeDownload({ crags: undefined, maps: undefined }),
+    );
+    expect(clean(page)).toBe('This area is in your downloads This download has no map yet. Update');
+    await tap('Update');
+    expect(downloads.start).toHaveBeenCalledExactlyOnceWith('a1');
+    downloads.activity.set({ step: 'checking', area: 'a2' });
+    await stable();
+    expect(page.querySelector('button')?.disabled).toBe(true);
+    expect(clean(page)).toContain('Another download is running');
+  });
+
+  it('says that there is no map for an area', async () => {
+    const { page, buttons } = await render(fakeDownload({ maps: [] }));
+    expect(clean(page)).toBe('This area is in your downloads There is no map for this area yet.');
     expect(buttons()).toEqual([]);
   });
 

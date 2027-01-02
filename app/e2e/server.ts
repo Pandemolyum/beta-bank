@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { Page, expect } from '@playwright/test';
-import type { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from '../src/app/core/api-types';
+import type {
+  AreaAnswer,
+  AreasAnswer,
+  ClimbAnswer,
+  MapAnswer,
+  PhotoAnswer,
+} from '../src/app/core/api-types';
 
 function load<T>(name: string): T {
   return JSON.parse(readFileSync(join(__dirname, `../../fixtures/api/${name}.json`), 'utf8'));
@@ -13,7 +19,8 @@ const areas = load<AreasAnswer>('areas');
 const [region, longWall, crag] = ['region', 'long-wall', 'crag'].map((n) => load<AreaAnswer>(n));
 const climb = load<ClimbAnswer>('climb');
 const photo = load<PhotoAnswer>('photo');
-export { climb, crag, photo, region };
+const map = load<MapAnswer>('map');
+export { climb, crag, longWall, photo, region };
 
 export const PHOTO_PATH = `/v1/photos/${encodeURIComponent(photo.photo.file)}`;
 
@@ -70,12 +77,30 @@ function withCopies(pack: Pack): Pack {
 
 const PACK_PATH = `/v1/packs/${region.area.id}`;
 
+/** The map file that the pack names, around "Made-up Wall". */
+const MAP = readFileSync(join(__dirname, '../../fixtures/map/made-up-wall.pmtiles'));
+const [{ name: MAP_NAME }] = map.maps;
+const MAP_PATH = `/v1/maps/${MAP_NAME}`;
+
+/** The whole map file, or the part that the page asks for. */
+function mapAnswer(range: string | undefined) {
+  const contentType = 'application/vnd.pmtiles';
+  const headers = { 'access-control-allow-origin': '*' };
+  const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(range ?? '') ?? [];
+  if (!first || !last) return { contentType, headers, body: MAP };
+  const body = MAP.subarray(Number(first), Number(last) + 1);
+  const end = Number(first) + body.length - 1;
+  const contentRange = { 'content-range': `bytes ${first}-${end}/${MAP.length}` };
+  return { status: 206, contentType, headers: { ...headers, ...contentRange }, body };
+}
+
 /** The answers of the made-up server by their path. */
 export const ANSWERS = new Map<string, unknown>([
   ['/v1/areas', areas],
   ...[region, longWall, crag].map((a): [string, unknown] => [`/v1/areas/${a.area.id}`, a]),
   [`/v1/routes/${climb.route.id}`, climb],
   [PHOTO_PATH, photo],
+  ['/v1/map', map],
   [PACK_PATH, PACK],
 ]);
 
@@ -101,6 +126,7 @@ export async function serve(
     const headers = { 'access-control-allow-origin': '*' };
     const copy = COPIES.get(path.replace('/v1/images/', ''));
     if (copy) return route.fulfill({ contentType: 'image/png', body: copy, headers });
+    if (path === MAP_PATH) return route.fulfill(mapAnswer(route.request().headers()['range']));
     const answer = answers.get(path);
     await route.fulfill({
       status: answer ? 200 : 404,
@@ -153,6 +179,10 @@ export async function walk(page: Page, names: string[]): Promise<void> {
 }
 
 export const scrollPosition = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+
+/** The link "Map" on the page of an area. */
+export const mapLink = (page: Page) =>
+  page.locator('main').getByRole('link', { name: 'Map', exact: true });
 
 /** Everything to tap that is less than 44 pixels high, with its height. */
 export function tooLow(page: Page) {

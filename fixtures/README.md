@@ -2,13 +2,14 @@
 
 Used by the tests in [`crates/beta-core/tests/`](../crates/beta-core/tests/), [`crates/beta-server/tests/`](../crates/beta-server/tests/), [`app/wasm-tests/`](../app/wasm-tests/), [`app/src/`](../app/src/) and [`app/e2e/`](../app/e2e/). Not part of the app or the server.
 
-The [MIT license](../LICENSE) of the code does **not** cover the records in `osm/`, `openbeta/` and `commons/`.
+The [MIT license](../LICENSE) of the code does **not** cover the records in `osm/`, `openbeta/` and `commons/`, and the map in `map/`.
 
 | Folder | Source | License | Attribution |
 |---|---|---|---|
 | `osm/` | [OpenStreetMap](https://www.openstreetmap.org/copyright), through the [Overpass API](https://overpass-api.de/) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) | © OpenStreetMap contributors |
 | `openbeta/` | [OpenBeta](https://openbeta.io/), through its [GraphQL API](https://api.openbeta.io) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | OpenBeta |
 | `commons/` | [Wikimedia Commons](https://commons.wikimedia.org/), through its [API](https://commons.wikimedia.org/w/api.php). Only metadata, no photos. | Per photo, see below | Per photo, see below |
+| `map/` | A cut of a [Protomaps](https://docs.protomaps.com/basemaps/downloads) build, which is made from [OpenStreetMap](https://www.openstreetmap.org/copyright), [Natural Earth](https://www.naturalearthdata.com/) and [ESA WorldCover](https://esa-worldcover.org/en) | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), public domain, and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | © OpenStreetMap contributors, Protomaps, ESA WorldCover |
 | `expected/` | Made for this project. Some single texts, and the line in the last three entries of `line-distances.json`, are copied from OSM tags (© OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)). | [MIT](../LICENSE) | |
 | `api/` | Made for this project: answers of the server to made-up data | [MIT](../LICENSE) | |
 
@@ -66,13 +67,26 @@ All climbs, areas and values are made up, except the names and IDs of the three 
 | `crag.json` | "Made-up Wall" |
 | `climb.json` | "Long", with every warning except "gone" |
 | `photo.json` | The photo "Made-up Wall.jpg", with the lines of "Long" and "Right". They share a part. |
-| `pack.json` | `/v1/packs/…` for Red River Gorge: the [source data](../docs/designs/phase-2a-region-packs.md#the-format-of-a-pack) of the other files, except `areas.json`. The reader gives the same answers from it. The copies of the photos are made up: their names are the SHA-256 values of short texts. |
+| `map.json` | `/v1/map`. Its map file is the one in `map/`, under the name that `import:map` would give it. |
+| `pack.json` | `/v1/packs/…` for Red River Gorge: the [source data](../docs/designs/phase-2a-region-packs.md#the-format-of-a-pack) of the other files, except `areas.json` and `map.json`. The reader gives the same answers from it. The copies of the photos are made up: their names are the SHA-256 values of short texts. |
 
 If the format changes on purpose, write the files again from `app/`, and check the difference with `git diff`. The database must run:
 
 ```sh
 BETA_WRITE_FIXTURES=1 npm run test:db
 ```
+
+## `map/`
+
+`made-up-wall.pmtiles` is a real map with 0.01 degrees to each side of 37.7003, -83.7003, the position of the made-up crag "Made-up Wall" in `api/`. It has only zoom 12 to 15, because each tile of the low zooms has 50 to 180 KB. It is from the build of 2027-01-01, has 66,515 bytes, and was made with this command, where the image is `pmtilesImage` in [`app/package.json`](../app/package.json):
+
+```sh
+docker run --rm --volume <folder>:/out <image> \
+  extract https://build.protomaps.com/20270101.pmtiles /out/made-up-wall.pmtiles \
+  --bbox=-83.7103,37.6903,-83.6903,37.7103 --minzoom=12
+```
+
+Protomaps keeps a build for about a week, so use a newer one if this one is gone. Then the name, the size and the SHA-256 value in the tests change too. [`import:map`](../docs/designs/phase-2c-map-view.md#making-a-map-file) makes the maps of whole regions.
 
 ## `commons/`
 

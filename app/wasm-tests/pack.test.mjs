@@ -65,7 +65,7 @@ test('the contents name everything that the reader answers for', () => {
     const contents = JSON.parse(reader.contents());
     assert.deepEqual(Object.keys(contents), [
       ...['format', 'license', 'attribution', 'area', 'name', 'climb_count', 'ids', 'photos'],
-      'images',
+      ...['images', 'crags', 'maps'],
     ]);
     for (const key of ['format', 'license', 'attribution', 'area']) {
       assert.deepEqual(contents[key], pack[key], key);
@@ -84,6 +84,28 @@ test('the contents name everything that the reader answers for', () => {
     for (const id of contents.ids) assert.ok(reader.area(id) ?? reader.route(id), id);
     for (const file of contents.photos) assert.ok(reader.photo(file), file);
   });
+});
+
+test('the contents have the crags and map files of the server', () => {
+  const map = JSON.parse(fixture('map'));
+  withReader((reader) => {
+    const contents = JSON.parse(reader.contents());
+    // All crags of the made-up data are in the region.
+    assert.ok(map.crags.length > 1);
+    assert.deepEqual(contents.crags, map.crags);
+    assert.equal(map.maps.length, 1);
+    assert.deepEqual(contents.maps, map.maps);
+    for (const { id, above } of contents.crags) {
+      assert.ok(reader.area(id), id);
+      assert.ok(above.includes(contents.area), id);
+    }
+  });
+  // A pack from before the maps.
+  const older = JSON.parse(fixture('pack'));
+  delete older.maps;
+  const reader = PackReader.read(JSON.stringify(older), IMAGES);
+  assert.equal(JSON.parse(reader.contents()).maps, null);
+  reader.free();
 });
 
 test('there is no answer for what is not inside', () => {

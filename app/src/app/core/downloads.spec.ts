@@ -7,6 +7,8 @@ import {
   FakePack,
   SERVER_PROVIDERS,
   fakeContents,
+  fakeMap,
+  fakeMissing,
   fakePackReader,
   provideDownloads,
   putDownload,
@@ -19,21 +21,36 @@ const URL = 'http://127.0.0.1:3000/v1';
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-12-31T12:00:00.000Z');
 
+/** An image, or a map file. */
 interface MadeUpImage {
   readonly name: string;
   readonly bytes: number;
   readonly blob: Blob;
 }
 
-async function image(text: string): Promise<MadeUpImage> {
+async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   const digits = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0'));
-  return { name: `${digits.join('')}.jpg`, bytes: text.length, blob: new Blob([text]) };
+  return digits.join('');
+}
+
+async function image(text: string): Promise<MadeUpImage> {
+  return { name: `${await sha256(text)}.jpg`, bytes: text.length, blob: new Blob([text]) };
+}
+
+/** `day` is in January 2027. */
+async function map(region: string, day: string, text: string): Promise<MadeUpImage> {
+  const name = `${region}_202701${day}040000_${await sha256(text)}.pmtiles`;
+  return { name, bytes: text.length, blob: new Blob([text]) };
 }
 
 let one: MadeUpImage;
 let two: MadeUpImage;
 let three: MadeUpImage;
+/** Maps of a region with 7 and 9 bytes, and one of another region with 5. */
+let oldMap: MadeUpImage;
+let newMap: MadeUpImage;
+let otherMap: MadeUpImage;
 
 const packOf = (contents: Partial<Contents>, answers: FakePack['answers'] = {}): FakePack => ({
   contents: fakeContents(contents),
@@ -43,14 +60,27 @@ const packOf = (contents: Partial<Contents>, answers: FakePack['answers'] = {}):
 const withImages = (images: readonly MadeUpImage[], contents: Partial<Contents> = {}) =>
   packOf({ images: images.map(({ name, bytes }) => ({ name, bytes })), ...contents });
 
+const withMaps = (maps: readonly MadeUpImage[], contents: Partial<Contents> = {}) =>
+  packOf({ maps: maps.map(({ name, bytes }) => fakeMap(name, bytes)), ...contents });
+
+/** A download from before the maps. */
+const withoutMaps = (contents: Partial<Contents> = {}) =>
+  packOf({ ...contents, crags: undefined, maps: undefined });
+
 /** Puts a download on the phone, as an earlier start of the app left it. */
 function put(
   files: FakeDeviceFiles,
   pack: FakePack,
-  { time = NOW.getTime() - DAY, images = [] as readonly MadeUpImage[], change = {} } = {},
+  {
+    time = NOW.getTime() - DAY,
+    images = [] as readonly MadeUpImage[],
+    maps = [] as readonly MadeUpImage[],
+    change = {},
+  } = {},
 ) {
   putDownload(files, pack, new Date(time).toISOString(), change);
   for (const { name, blob } of images) files.files.set(`downloads/images/${name}`, blob);
+  for (const { name, blob } of maps) files.files.set(`downloads/maps/${name}`, blob);
 }
 
 /** Tries again until it does not throw. `vi.waitFor` would move the clock. */
@@ -79,7 +109,7 @@ function open(files = new FakeDeviceFiles()) {
   const sendPack = async (area: string, pack: FakePack) =>
     (await request(`packs/${area}`)).flush(JSON.stringify(pack));
   const sendImage = async ({ name, blob }: MadeUpImage) =>
-    (await request(`images/${name}`)).flush(blob);
+    (await request(`${name.endsWith('.pmtiles') ? 'maps' : 'images'}/${name}`)).flush(blob);
   return { downloads, files, http, request, step, sendPack, sendImage };
 }
 
@@ -108,6 +138,9 @@ async function download(
 }
 
 const names = ({ files }: FakeDeviceFiles) => [...files.keys()].sort();
+/** The names of the map files on the phone. */
+const mapNames = (files: FakeDeviceFiles) =>
+  names(files).flatMap((name) => (name.startsWith('downloads/maps/') ? [name.slice(15)] : []));
 const state = ({ list }: Downloads) => list().map(({ area, state }) => `${area} ${state}`);
 const problem = (downloads: Downloads) => downloads.problem()?.text;
 const missing = (downloads: Downloads) => downloads.list()[0]?.missing;
@@ -121,6 +154,9 @@ it('the app reads the format of the server', () => {
 describe('Downloads', () => {
   beforeAll(async () => {
     [one, two, three] = await Promise.all(['one', 'number two', 'three'].map(image));
+    oldMap = await map('gorge', '01', 'old map');
+    newMap = await map('gorge', '02', 'newer map');
+    otherMap = await map('lana', '01', 'other');
   });
 
   beforeEach(() => {
@@ -147,7 +183,8 @@ describe('Downloads', () => {
       step: 'asking',
       area: 'a1',
       isUpdate: false,
-      count: 2,
+      photos: 2,
+      maps: 0,
       bytes: 13,
     });
     expect(names(files)).toEqual([]);
@@ -223,12 +260,12 @@ describe('Downloads', () => {
     await done;
     expect(second.cancelled).toBe(true);
     expect(state(downloads)).toEqual(['a1 incomplete']);
-    expect(missing(downloads)).toEqual({ count: 1, bytes: 10 });
+    expect(missing(downloads)).toEqual(fakeMissing({ photos: 1, bytes: 10 }));
 
     done = downloads.start('a1');
     await sendPack('a1', pack);
     await step('asking');
-    expect(downloads.activity()).toMatchObject({ isUpdate: true, count: 1, bytes: 10 });
+    expect(downloads.activity()).toMatchObject({ isUpdate: true, photos: 1, bytes: 10 });
     downloads.confirm();
     await sendImage(two);
     await done;
@@ -245,7 +282,7 @@ describe('Downloads', () => {
     const done = downloads.start('a1');
     await sendPack('a1', withImages([one, two]));
     await step('asking');
-    expect(downloads.activity()).toMatchObject({ isUpdate: true, count: 1, bytes: 10 });
+    expect(downloads.activity()).toMatchObject({ isUpdate: true, photos: 1, bytes: 10 });
     downloads.cancel();
     await done;
     expect(names(files)).toEqual(before);
@@ -334,7 +371,7 @@ describe('Downloads', () => {
     put(files, withImages([one, two]), { images: [two] });
     const { downloads } = await openLoaded(files);
     expect(state(downloads)).toEqual(['a1 incomplete']);
-    expect(missing(downloads)).toEqual({ count: 1, bytes: 3 });
+    expect(missing(downloads)).toEqual(fakeMissing({ photos: 1, bytes: 3 }));
     expect(downloads.activity()).toBeNull();
   });
 
@@ -459,7 +496,7 @@ describe('Downloads', () => {
     await sendImage(three);
     await done;
     expect(downloads.problem()).toBeNull();
-    expect(missing(downloads)).toEqual({ count: 1, bytes: 3 });
+    expect(missing(downloads)).toEqual(fakeMissing({ photos: 1, bytes: 3 }));
     expect(files.files.has(`downloads/images/${three.name}`)).toBe(true);
   });
 
@@ -473,7 +510,7 @@ describe('Downloads', () => {
     (await request(`images/${two.name}`)).error(new ProgressEvent('error'));
     await done;
     expect(problem(downloads)).toBe("Can't reach the server");
-    expect(missing(downloads)).toEqual({ count: 2, bytes: 15 });
+    expect(missing(downloads)).toEqual(fakeMissing({ photos: 2, bytes: 15 }));
     http.expectNone(`${URL}/images/${three.name}`);
   });
 
@@ -593,7 +630,13 @@ describe('Downloads', () => {
     const before = names(files);
     const opened = await openLoaded(files);
     expect(opened.downloads.list()).toEqual([
-      { area: 'a1', info: undefined, state: 'unreadable', missing: { count: 0, bytes: 0 } },
+      {
+        area: 'a1',
+        info: undefined,
+        state: 'unreadable',
+        missing: fakeMissing(),
+        mapCount: null,
+      },
     ]);
     expect(names(files)).toEqual(before);
 
@@ -677,7 +720,7 @@ describe('Downloads', () => {
     put(files, withImages([one]), { images: [one] });
     const before = names(files);
     const list = files.list;
-    for (const broken of ['downloads', 'downloads/a1', 'downloads/images']) {
+    for (const broken of ['downloads', 'downloads/a1', 'downloads/images', 'downloads/maps']) {
       files.list = (folder) =>
         folder === broken ? Promise.reject(new Error('no plugin')) : list(folder);
       const { downloads } = await openLoaded(files);
@@ -735,6 +778,174 @@ describe('Downloads', () => {
     await downloads.remove('a1');
     expect(problem(downloads)).toBe('Could not delete the download. Try again.');
     expect(state(downloads)).toEqual(['a1 complete']);
+  });
+
+  // ---------- Maps ----------
+
+  it('loads the map before the photos, and shares it with other downloads', async () => {
+    const opened = await openLoaded();
+    const { downloads, files, http, request, step, sendPack, sendImage } = opened;
+    const { images } = withImages([one, two]).contents;
+    const pack = withMaps([oldMap], { images });
+    const done = downloads.start('a1');
+    await sendPack('a1', pack);
+    await step('asking');
+    expect(downloads.activity()).toMatchObject({ photos: 2, maps: 1, bytes: 7 + 13 });
+    downloads.confirm();
+    await request(`maps/${oldMap.name}`).then((map) => {
+      http.expectNone(`${URL}/images/${one.name}`);
+      map.event({ type: HttpEventType.DownloadProgress, loaded: 4 });
+      expect(downloads.activity()).toMatchObject({ doneBytes: 4, bytes: 20 });
+      map.flush(oldMap.blob);
+    });
+    await sendImage(one);
+    await sendImage(two);
+    await done;
+    expect(state(downloads)).toEqual(['a1 complete']);
+    expect(downloads.list()[0].mapCount).toBe(1);
+    expect(downloads.maps()).toEqual([oldMap.name]);
+    expect(await (await downloads.openMap(oldMap.name)).text()).toBe('old map');
+    expect(downloads.totalBytes()).toBe(sizeOf(pack) + 20);
+
+    // No question, because the map is there.
+    const second = withMaps([oldMap], { area: 'a2' });
+    await download(opened, second);
+    expect(state(downloads).sort()).toEqual(['a1 complete', 'a2 complete']);
+    expect(mapNames(files)).toEqual([oldMap.name]);
+    // It counts once.
+    expect(downloads.totalBytes()).toBe(sizeOf(pack) + sizeOf(second) + 20);
+  });
+
+  it.each([
+    ['404', (request: TestRequest) => request.flush(null, { status: 404, statusText: 'x' })],
+    ['another size', (request: TestRequest) => request.flush(new Blob(['longer map']))],
+    ['another content', (request: TestRequest) => request.flush(new Blob(['pam dlo']))],
+  ])('skips a map with %s, and loads the photos', async (_, answer) => {
+    const { downloads, files, request, step, sendPack, sendImage } = await openLoaded();
+    const done = downloads.start('a1');
+    await sendPack('a1', withMaps([oldMap], { images: withImages([one]).contents.images }));
+    await step('asking');
+    downloads.confirm();
+    answer(await request(`maps/${oldMap.name}`));
+    await sendImage(one);
+    await done;
+    expect(downloads.problem()).toBeNull();
+    expect(state(downloads)).toEqual(['a1 incomplete']);
+    expect(missing(downloads)).toEqual(fakeMissing({ maps: 1, bytes: 7 }));
+    expect(files.files.has(`downloads/images/${one.name}`)).toBe(true);
+    expect(mapNames(files)).toEqual([]);
+  });
+
+  it('changes nothing if the climber declines a newer map', async () => {
+    const files = new FakeDeviceFiles();
+    put(files, withMaps([oldMap]), { maps: [oldMap] });
+    const before = names(files);
+    const { downloads, step, sendPack } = await openLoaded(files);
+    const done = downloads.start('a1');
+    await sendPack('a1', withMaps([newMap]));
+    await step('asking');
+    expect(downloads.activity()).toMatchObject({ isUpdate: true, photos: 0, maps: 1, bytes: 9 });
+    downloads.cancel();
+    await done;
+    expect(names(files)).toEqual(before);
+    expect(state(downloads)).toEqual(['a1 complete']);
+    expect(downloads.maps()).toEqual([oldMap.name]);
+  });
+
+  it.each(['the network ends', 'the climber cancels'])(
+    'keeps the old map until the new one is complete, if %s',
+    async (reason) => {
+      const files = new FakeDeviceFiles();
+      put(files, withMaps([oldMap]), { maps: [oldMap] });
+      const first = await openLoaded(files);
+      const done = first.downloads.start('a1');
+      await first.sendPack('a1', withMaps([newMap]));
+      await first.step('asking');
+      first.downloads.confirm();
+      const loading = await first.request(`maps/${newMap.name}`);
+      if (reason === 'the network ends') loading.error(new ProgressEvent('error'));
+      else first.downloads.cancel();
+      await done;
+      const expectOldMap = ({ downloads }: typeof first) => {
+        expect(state(downloads)).toEqual(['a1 incomplete']);
+        expect(missing(downloads)).toEqual(fakeMissing({ maps: 1, hasOlderMaps: true, bytes: 9 }));
+        expect(downloads.maps()).toEqual([oldMap.name]);
+        expect(mapNames(files)).toEqual([oldMap.name]);
+        expect(downloads.totalBytes()).toBe(sizeOf(withMaps([newMap])) + 9);
+      };
+      expectOldMap(first);
+
+      // Also after the next start, with a part of the new file.
+      files.files.set(`downloads/maps/${newMap.name}.part`, 'x');
+      const second = await openLoaded(files);
+      expectOldMap(second);
+      await download(second, withMaps([newMap]), [newMap]);
+      expect(state(second.downloads)).toEqual(['a1 complete']);
+      expect(second.downloads.maps()).toEqual([newMap.name]);
+      expect(mapNames(files)).toEqual([newMap.name]);
+    },
+  );
+
+  it('uses the newest map for all downloads of a region', async () => {
+    const files = new FakeDeviceFiles();
+    const [first, second] = [withMaps([oldMap]), withMaps([oldMap], { area: 'a2' })];
+    put(files, first, { maps: [oldMap] });
+    put(files, second);
+    put(files, withMaps([otherMap], { area: 'b' }), { maps: [otherMap] });
+    const opened = await openLoaded(files);
+    const { downloads } = opened;
+    await download(opened, withMaps([newMap]), [newMap]);
+    expect(state(downloads).sort()).toEqual(['a1 complete', 'a2 complete', 'b complete']);
+    expect(mapNames(files)).toEqual([newMap.name, otherMap.name]);
+
+    // The other one still needs a map of this region, and only its size is known now.
+    await downloads.remove('a1');
+    await downloads.remove('b');
+    expect(state(downloads)).toEqual(['a2 complete']);
+    expect(mapNames(files)).toEqual([newMap.name]);
+    expect(downloads.totalBytes()).toBe(sizeOf(second) + 7);
+    expect(state((await openLoaded(files)).downloads)).toEqual(['a2 complete']);
+    await (await openLoaded(files)).downloads.remove('a2');
+    expect(names(files)).toEqual([]);
+  });
+
+  it('keeps all maps while a download can not be read', async () => {
+    const files = new FakeDeviceFiles();
+    put(files, withMaps([newMap]), { maps: [oldMap, newMap] });
+    put(files, packOf({ area: 'a2' }), { change: { version: 2 } });
+    const { downloads } = await openLoaded(files);
+    expect(mapNames(files)).toEqual([oldMap.name, newMap.name]);
+    expect(downloads.maps()).toEqual([newMap.name]);
+    await downloads.remove('a2');
+    expect(mapNames(files)).toEqual([newMap.name]);
+  });
+
+  it('reads a download from before the maps, and an update gives it one', async () => {
+    const files = new FakeDeviceFiles();
+    const { contents } = withoutMaps();
+    put(files, { contents, answers: { 'area a1': 'old' } });
+    expect(names(files).some((name) => String(files.files.get(name)).includes('crags'))).toBe(
+      false,
+    );
+    const opened = await openLoaded(files);
+    const { downloads } = opened;
+    expect(state(downloads)).toEqual(['a1 complete']);
+    expect(downloads.list()[0].mapCount).toBeNull();
+    expect(missing(downloads)).toEqual(fakeMissing());
+    expect((await downloads.answer({ kind: 'area', id: 'a1' }))?.body).toBe('old');
+    await download(opened, withMaps([oldMap]), [oldMap]);
+    expect(downloads.list()[0].mapCount).toBe(1);
+  });
+
+  it('is complete without a map if there is none for the area', async () => {
+    const opened = await openLoaded();
+    await download(opened, withMaps([]));
+    expect(state(opened.downloads)).toEqual(['a1 complete']);
+    expect(opened.downloads.list()[0].mapCount).toBe(0);
+    // The pack is older than the maps.
+    await download(opened, packOf({ maps: null }));
+    expect(state(opened.downloads)).toEqual(['a1 complete']);
+    expect(opened.downloads.list()[0].mapCount).toBeNull();
   });
 
   it('never uses the files outside of the app', async () => {

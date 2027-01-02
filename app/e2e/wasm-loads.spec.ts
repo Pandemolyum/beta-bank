@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { mapLink, serve, start, walk } from './server';
 
 const cargoToml = readFileSync(join(__dirname, '../../Cargo.toml'), 'utf8');
 const workspaceVersion = cargoToml.match(/^version = "(.+)"$/m)?.[1] ?? 'no version in Cargo.toml';
@@ -36,6 +37,8 @@ test('the reader of downloads is in the build, but the start does not load it', 
   await expect(page.getByTestId('core-version')).not.toBeEmpty();
   await page.waitForLoadState('networkidle');
   expect(loaded.filter((path) => path.endsWith('.wasm'))).toEqual(['/wasm/beta_core_bg.wasm']);
+  // Neither its worker, nor its CSS file.
+  expect(loaded.filter((path) => path.startsWith('/map/'))).toEqual([]);
   for (const name of ['beta_core_bg.wasm', 'beta_pack_bg.wasm']) {
     const response = await request.get(`/wasm/${name}`);
     expect(response.ok()).toBe(true);
@@ -43,9 +46,31 @@ test('the reader of downloads is in the build, but the start does not load it', 
   }
 });
 
-test('the web build contains the license of the grade tables', async ({ request }) => {
-  const response = await request.get('/wasm/sandbag-LICENSE.txt');
+test('the map library is loaded only for the map', async ({ page }) => {
+  const scripts: string[] = [];
+  page.on('response', async (response) => {
+    if (!response.url().endsWith('.js')) return;
+    const text = await response.text().catch(() => '');
+    if (text.includes('maplibregl-canvas')) scripts.push(new URL(response.url()).pathname);
+  });
+  await serve(page);
+  await start(page);
+  await walk(page, ['Long Wall']);
+  await page.waitForLoadState('networkidle');
+  expect(scripts).toEqual([]);
+  await mapLink(page).click();
+  await expect.poll(() => scripts.length).toBe(1);
+});
 
-  expect(response.ok()).toBe(true);
-  expect(await response.text()).toContain('Copyright (c) 2022 OpenBeta');
+test('the web build contains the licenses of files that it copies', async ({ request }) => {
+  for (const [address, owner] of [
+    ['/wasm/sandbag-LICENSE.txt', 'Copyright (c) 2022 OpenBeta'],
+    ['/map/symbols-LICENSE.txt', 'Copyright (c) 2017 Mapzen'],
+    ['/map/maplibre-gl/LICENSE.txt', 'Copyright (c) 2023, MapLibre contributors'],
+  ] as const) {
+    const response = await request.get(address);
+
+    expect(response.ok()).toBe(true);
+    expect(await response.text()).toContain(owner);
+  }
 });

@@ -4,22 +4,24 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use beta_core::osm_join::{OsmElement, OsmId};
 use beta_core::source::OsmKind::{Node, Way};
 use beta_ingest::commons::{self, CommonsAnswer};
 use beta_ingest::commons_store;
+use beta_ingest::map::MapInfo;
 use beta_ingest::openbeta::{self, OpenBetaAnswer};
 use beta_ingest::openbeta_store;
 use beta_ingest::overpass::{Answer, Details, read};
-use beta_ingest::region::{REGIONS, Region};
+use beta_ingest::region::{MapBox, REGIONS, Region};
 use beta_ingest::report::{OpenBetaReport, Report};
 use beta_ingest::store::{Outcome, import};
 use serde_json::Value;
 use sqlx::PgPool;
 
-pub const TABLES: [&str; 10] = [
+pub const TABLES: [&str; 11] = [
     "import_run",
     "osm_object",
     "osm_member",
@@ -30,6 +32,7 @@ pub const TABLES: [&str; 10] = [
     "photo_link",
     "commons_photo",
     "photo_copy",
+    "map_file",
 ];
 
 pub const FILE: &str = include_str!("../import.json");
@@ -328,6 +331,41 @@ pub fn replace_photo(answer: &mut CommonsAnswer, file: &str) {
     let mut photos = answer.photos.iter_mut();
     let photo = photos.find(|photo| photo.file == file).unwrap();
     photo.photo.timestamp = "2026-12-28T00:00:00Z".to_string();
+}
+
+// ---------- A map file ----------
+
+/// A real cut around "Made-up Wall".
+pub const MAP_FILE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/map/made-up-wall.pmtiles"
+);
+
+/// What belongs to [`MAP_FILE`]. The command could not import it, because its zooms start
+/// at 12.
+pub fn map_info() -> MapInfo {
+    MapInfo {
+        area: MapBox {
+            south: 37.6903,
+            west: -83.7103,
+            north: 37.7103,
+            east: -83.6903,
+        },
+        data_time: "2027-01-01T04:00:00Z".to_string(),
+        build: "20270101.pmtiles".to_string(),
+    }
+}
+
+// ---------- Folders ----------
+
+/// The names of the files, sorted.
+pub fn names(folder: &Path) -> Vec<String> {
+    let files = fs::read_dir(folder).unwrap();
+    let mut names: Vec<String> = files
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
 }
 
 /// A folder for one test, which does not exist yet.

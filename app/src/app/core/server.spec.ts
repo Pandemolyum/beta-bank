@@ -7,17 +7,19 @@ import areasFile from '../../../../fixtures/api/areas.json';
 import climbFile from '../../../../fixtures/api/climb.json';
 import cragFile from '../../../../fixtures/api/crag.json';
 import longWallFile from '../../../../fixtures/api/long-wall.json';
+import mapAnswerFile from '../../../../fixtures/api/map.json';
 import photoFile from '../../../../fixtures/api/photo.json';
 import regionFile from '../../../../fixtures/api/region.json';
-import { AreaAnswer, AreasAnswer, ClimbAnswer, PhotoAnswer } from './api-types';
+import { AreaAnswer, AreasAnswer, ClimbAnswer, MapAnswer, PhotoAnswer } from './api-types';
 import { SERVER_PROVIDERS } from '../testing';
-import { Server } from './server';
+import { Server, isNoAnswer } from './server';
 
 // The compiler checks that each file has the fields of its type.
 const areas: AreasAnswer = areasFile;
 const areaAnswers: AreaAnswer[] = [regionFile, longWallFile, cragFile];
 const climb: ClimbAnswer = climbFile;
 const photo: PhotoAnswer = photoFile;
+const mapFile: MapAnswer = mapAnswerFile;
 
 const URL = 'http://127.0.0.1:3000/v1';
 
@@ -101,7 +103,7 @@ describe('Server', () => {
     await vi.waitFor(() => expect(resource.value()).toEqual(areaAnswers[0]));
   });
 
-  it('asks for packs and images, and never keeps them', () => {
+  it('asks for packs, images and map files, and never keeps them', () => {
     const server = TestBed.inject(Server);
     const packs: string[] = [];
     const images: Blob[] = [];
@@ -115,19 +117,58 @@ describe('Server', () => {
       const image = http.expectOne(`${URL}/images/x.jpg`);
       image.event({ type: HttpEventType.DownloadProgress, loaded: 3 });
       image.flush(new Blob(['four']));
+      server.mapFile('x.pmtiles', progress).subscribe((map) => images.push(map));
+      const map = http.expectOne(`${URL}/maps/x.pmtiles`);
+      map.event({ type: HttpEventType.DownloadProgress, loaded: 5 });
+      map.flush(new Blob(['eleven']));
     }
     expect(packs).toEqual(['{}', '{}']);
-    expect(images.map(({ size }) => size)).toEqual([4, 4]);
-    expect(progress.mock.calls).toEqual([[3], [3]]);
+    expect(images.map(({ size }) => size)).toEqual([4, 6, 4, 6]);
+    expect(progress.mock.calls).toEqual([[3], [5], [3], [5]]);
   });
 
-  it('gives up on a pack or an image only after 30 seconds without data', () => {
+  it('asks for a part of a map file', async () => {
+    const server = TestBed.inject(Server);
+    const ask = () => {
+      const part = server.mapPart('x.pmtiles', 100, 20);
+      const request = http.expectOne(`${URL}/maps/x.pmtiles`);
+      expect(request.request.headers.get('Range')).toBe('bytes=100-119');
+      return { part, request };
+    };
+    const first = ask();
+    first.request.flush(new ArrayBuffer(20), { status: 206, statusText: 'x' });
+    expect((await first.part).byteLength).toBe(20);
+    // The whole file would be taken for a part.
+    const second = ask();
+    second.request.flush(new ArrayBuffer(500));
+    await expect(second.part).rejects.toThrow('HTTP 200');
+    const third = ask();
+    third.request.error(new ProgressEvent('error'));
+    await expect(third.part).rejects.toSatisfy(isNoAnswer);
+    const controller = new AbortController();
+    const part = server.mapPart('x.pmtiles', 0, 20, controller.signal);
+    const request = http.expectOne(`${URL}/maps/x.pmtiles`);
+    controller.abort();
+    await expect(part).rejects.toBe(controller.signal.reason);
+    expect(request.cancelled).toBe(true);
+  });
+
+  it('asks for the map', async () => {
+    const server = TestBed.inject(Server);
+    const resource = TestBed.runInInjectionContext(() => server.map());
+    TestBed.tick();
+    http.expectOne(`${URL}/map`).flush(mapFile);
+    await vi.waitFor(() => expect(resource.value()).toEqual(mapFile));
+  });
+
+  it('gives up on a pack, an image or a map only after 30 seconds without data', () => {
     vi.useRealTimers();
     vi.useFakeTimers();
     const server = TestBed.inject(Server);
     const downloads = new Map<string, Observable<unknown>>([
       ['packs/a1', server.pack('a1')],
       ['images/x.jpg', server.image('x.jpg', () => undefined)],
+      ['maps/x.pmtiles', server.mapFile('x.pmtiles', () => undefined)],
     ]);
     for (const [path, download] of downloads) {
       const fail = vi.fn();

@@ -15,7 +15,7 @@ use beta_ingest::copies::{Saved, SavedCopy, Wanted, save, save_all, store, wante
 use beta_ingest::http::FetchedImage;
 use beta_ingest::region::{REGIONS, Region};
 use beta_ingest::{Error, overpass};
-use common::{LANA_CLIMBS, count, folder, import_lana_photos, imported_in, replace_photo};
+use common::{LANA_CLIMBS, count, folder, import_lana_photos, imported_in, names, replace_photo};
 use sqlx::PgPool;
 
 const LANA: &Region = &REGIONS[1];
@@ -24,16 +24,6 @@ const BASE: &str = "North Overhangs base.jpg";
 const BOX: &str = "The Box at Lana.jpg";
 
 // ---------- Helpers ----------
-
-/// The names of the files, sorted.
-fn names(folder: &Path) -> Vec<String> {
-    let files = fs::read_dir(folder).unwrap();
-    let mut names: Vec<String> = files
-        .map(|file| file.unwrap().file_name().into_string().unwrap())
-        .collect();
-    names.sort();
-    names
-}
 
 fn jpeg(bytes: &[u8]) -> Result<FetchedImage, Error> {
     Ok(FetchedImage {

@@ -1,0 +1,93 @@
+{
+  "attribution": [
+    {
+      "text": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "text": "OpenBeta",
+      "url": "https://openbeta.io/"
+    }
+  ],
+  "crags": [
+    {
+      "above": [
+        "00000000-0000-0000-0000-000000000003",
+        "00000000-0000-0000-0000-000000000004",
+        "00000000-0000-0000-0000-000000000005"
+      ],
+      "climb_count": 1,
+      "first_climbs": [],
+      "has_hazards": false,
+      "id": "00000000-0000-0000-0000-000000000002",
+      "is_placed": true,
+      "kind": "crag",
+      "name": "Other Wall",
+      "other_names": [],
+      "place": {
+        "latitude": 37.71,
+        "longitude": -83.71,
+        "what": "centre"
+      },
+      "places_apart": null
+    },
+    {
+      "above": [
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000003",
+        "00000000-0000-0000-0000-000000000004",
+        "00000000-0000-0000-0000-000000000005"
+      ],
+      "climb_count": 5,
+      "first_climbs": [],
+      "has_hazards": true,
+      "id": "00000000-0000-0000-0000-000000000014",
+      "is_placed": true,
+      "kind": "crag",
+      "name": "Made-up Wall",
+      "other_names": [],
+      "place": {
+        "latitude": 37.7003,
+        "longitude": -83.7003,
+        "what": "centre"
+      },
+      "places_apart": null
+    },
+    {
+      "above": [
+        "00000000-0000-0000-0000-000000000003",
+        "00000000-0000-0000-0000-000000000004",
+        "00000000-0000-0000-0000-000000000005"
+      ],
+      "climb_count": 1,
+      "first_climbs": [],
+      "has_hazards": false,
+      "id": "00000000-0000-0000-0000-000000000015",
+      "is_placed": false,
+      "kind": "crag",
+      "name": "Far Wall",
+      "other_names": [],
+      "place": {
+        "latitude": 37.6,
+        "longitude": -83.6,
+        "what": "centre"
+      },
+      "places_apart": null
+    }
+  ],
+  "license": {
+    "name": "ODbL-1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "maps": [
+    {
+      "bytes": 66515,
+      "data_time": "2027-01-01T04:00:00Z",
+      "east": -83.6903,
+      "name": "red-river-gorge_20270101040000_a597d58379afe5f8ac7cd92e6809552840abeacea0a8ecb33673ec58682ee522.pmtiles",
+      "north": 37.7103,
+      "south": 37.6903,
+      "west": -83.7103
+    }
+  ]
+}

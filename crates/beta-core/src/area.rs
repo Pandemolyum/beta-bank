@@ -1,7 +1,11 @@
 //! A climbing area, and what each source says about it.
 
+use crate::osm_join::metres;
 use crate::route::{Hazard, Names, Place, main_name, other_names};
 use crate::source::{self, Record, Source, SourceInfo};
+
+/// From this distance on, the records of an area disagree about its position.
+const APART_METRES: f64 = 200.0;
 
 /// Our own ID, and the records that describe the area.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,6 +105,20 @@ impl Area {
             .filter_map(|r| Some((&r.info.source, r.place.as_ref()?)))
             .collect()
     }
+
+    /// The largest distance in metres between the positions of two records. `None` if it is
+    /// not more than 200 m.
+    pub fn places_apart(&self) -> Option<f64> {
+        let position = |place: &Place| (place.latitude, place.longitude);
+        let places = self.records.iter().filter_map(|r| r.place.as_ref());
+        let mut largest = 0.0;
+        for (index, place) in places.clone().enumerate() {
+            for other in places.clone().skip(index + 1) {
+                largest = metres(position(place), position(other)).max(largest);
+            }
+        }
+        (largest > APART_METRES).then_some(largest)
+    }
 }
 
 impl AreaRecord {
@@ -132,18 +150,50 @@ mod tests {
     use crate::route::PlaceKind;
     use crate::source::OsmKind;
 
+    fn record(id: u64, kind: AreaKind) -> AreaRecord {
+        let info = SourceInfo {
+            source: Source::Osm(OsmKind::Node, id),
+            version: None,
+            license: "ODbL-1.0".to_string(),
+            synced_at: "2026-12-24T00:00:00Z".to_string(),
+            original: BTreeMap::new(),
+        };
+        AreaRecord::new(info, kind)
+    }
+
+    #[test]
+    fn records_can_disagree_about_the_position() {
+        // One degree of latitude.
+        const DEGREE: f64 = 111_195.0;
+        let apart = |metres: &[Option<f64>]| {
+            let mut area = Area::new("a1".to_string());
+            for (id, metres) in (1..).zip(metres) {
+                let mut record = record(id, AreaKind::Crag);
+                record.place = metres.map(|metres| Place {
+                    latitude: 37.7 + metres / DEGREE,
+                    longitude: -83.7,
+                    what: PlaceKind::Centre,
+                });
+                area.set_record(record);
+            }
+            area.places_apart().map(f64::round)
+        };
+        assert_eq!(apart(&[]), None);
+        assert_eq!(apart(&[Some(0.0)]), None);
+        assert_eq!(apart(&[Some(0.0), None]), None);
+        assert_eq!(apart(&[Some(0.0), Some(0.0)]), None);
+        assert_eq!(apart(&[Some(0.0), Some(199.0)]), None);
+        assert_eq!(apart(&[Some(0.0), Some(201.0)]), Some(201.0));
+        // The largest distance, also if it is not that to the first record.
+        assert_eq!(apart(&[Some(0.0), Some(300.0), Some(-150.0)]), Some(450.0));
+        assert_eq!(
+            apart(&[Some(0.0), None, Some(150.0), Some(250.0)]),
+            Some(250.0)
+        );
+    }
+
     #[test]
     fn a_list_takes_each_value_from_the_first_record_that_has_it() {
-        let record = |id, kind| {
-            let info = SourceInfo {
-                source: Source::Osm(OsmKind::Node, id),
-                version: None,
-                license: "ODbL-1.0".to_string(),
-                synced_at: "2026-12-24T00:00:00Z".to_string(),
-                original: BTreeMap::new(),
-            };
-            AreaRecord::new(info, kind)
-        };
         let mut area = Area::new("a1".to_string());
         assert_eq!((area.name(), area.kind(), area.place()), (None, None, None));
 

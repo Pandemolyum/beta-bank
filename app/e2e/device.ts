@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 
 /** The folder of the plugin for `Directory.LibraryNoCloud`. In the browser, addresses start with it. */
 const FOLDER = '/LIBRARY_NO_CLOUD/';
@@ -20,14 +20,26 @@ export async function asApp(page: Page): Promise<void> {
       const files = await storedFiles(page).catch(() => new Map<string, string>());
       const content = files.get(path);
       if (content === undefined) return route.fulfill({ status: 404 });
-      return path.endsWith('.json')
-        ? route.fulfill({ contentType: 'application/json', body: content })
-        : route.fulfill({ contentType: 'image/png', body: Buffer.from(content, 'base64') });
+      if (path.endsWith('.json')) {
+        return route.fulfill({ contentType: 'application/json', body: content });
+      }
+      const contentType = path.endsWith('.pmtiles') ? 'application/octet-stream' : 'image/png';
+      return route.fulfill({ contentType, body: Buffer.from(content, 'base64') });
     },
   );
 }
 
-/** The files on the "phone" by their path: texts, and images as Base64. */
+/** Downloads the made-up area from its page. */
+export async function download(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Download this area', exact: true }).click();
+  await expect(
+    page.getByText('Map and 2 photos, less than 0.1 MB. Nothing is saved yet.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'This area is in your downloads' })).toBeVisible();
+}
+
+/** The files on the "phone" by their path: texts, and images and maps as Base64. */
 export async function storedFiles(page: Page): Promise<Map<string, string>> {
   const files = await page.evaluate(
     () =>

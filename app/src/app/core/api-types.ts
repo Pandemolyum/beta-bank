@@ -1,7 +1,7 @@
 /**
  * The answers of the read API, with its names. The format is described in
- * docs/designs/phase-1c-read-api.md, phase-1d-area-and-climb-screens.md and
- * phase-1f-topo-viewer.md.
+ * docs/designs/phase-1c-read-api.md, phase-1d-area-and-climb-screens.md, phase-1f-topo-viewer.md
+ * and phase-2c-map-view.md.
  *
  * Fixed texts, such as the kind of an anchor, are `string`: the server can be newer than the app.
  * `null` means that the source says nothing.
@@ -23,6 +23,25 @@ export interface ClimbAnswer extends Answer {
 
 export interface PhotoAnswer extends Answer {
   readonly photo: Photo;
+}
+
+/** What the map shows: the points, and the files with its tiles. */
+export interface MapAnswer extends Answer {
+  readonly crags: readonly CragEntry[];
+  /** The current one of each region. */
+  readonly maps: readonly MapFile[];
+}
+
+/** A file with the tiles of a region, and its box in degrees. */
+export interface MapFile {
+  readonly name: string;
+  readonly bytes: number;
+  readonly south: number;
+  readonly west: number;
+  readonly north: number;
+  readonly east: number;
+  /** Of the OSM data in it. */
+  readonly data_time: string;
 }
 
 export interface Answer {
@@ -134,6 +153,15 @@ export interface AreaEntry {
   readonly first_climbs: readonly string[];
   /** Of the area itself. */
   readonly has_hazards: boolean;
+}
+
+/** A point on the map: an area with a climb that is sorted directly into it. */
+export interface CragEntry extends AreaEntry {
+  readonly place: Place;
+  /** The largest distance in metres between its records, if it is more than 200. */
+  readonly places_apart: number | null;
+  /** The IDs of all areas above it. */
+  readonly above: readonly string[];
 }
 
 /** What every list of climbs shows. */

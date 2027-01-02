@@ -13,7 +13,8 @@ use uuid::Uuid;
 use crate::answer::{self, AreaParts, Photos, areas_with_first_climbs, files, sorted_routes};
 use crate::collect::{to_map, to_set};
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License};
-use crate::format::{FORMAT, IMAGE_TYPES, OpenBetaRow, OsmRow, Pack};
+use crate::format::{FORMAT, IMAGE_TYPES, OpenBetaRow, OsmRow, Pack, is_sha256};
+use crate::map::{self, Children, CragEntry, MapRow, Parents, is_map_name};
 use crate::object::{self, Links, Loaded, Objects};
 use crate::photo::LoadedPhoto;
 use crate::tree::{self, Above, Child, child_ids};
@@ -53,13 +54,13 @@ pub struct Reader {
     links: BTreeMap<Uuid, Links>,
     objects: Objects,
     /// In the order of their IDs, as the server loads them.
-    children: BTreeMap<Uuid, Vec<Child>>,
-    /// The parents of each area and climb, and if it is placed there.
-    parents: BTreeMap<Uuid, Vec<(Option<Uuid>, bool)>>,
+    children: Children,
+    parents: Parents,
     photos: BTreeMap<String, LoadedPhoto>,
     climbs_on: BTreeMap<String, Vec<Uuid>>,
     /// The file of the photo, and the name and the bytes of its copy.
     copies: Vec<(String, String, u32)>,
+    maps: Option<Vec<MapRow>>,
 }
 
 /// What the app must know about a pack without opening it again, as JSON.
@@ -80,6 +81,10 @@ struct Contents<'a> {
     /// The copies of these photos. Each file once, also if two photos have the same
     /// content. Sorted by name.
     images: Vec<ContentImage<'a>>,
+    /// The points on the map.
+    crags: Vec<CragEntry<'a>>,
+    /// The map files. `None` if the pack is older than the maps.
+    maps: Option<&'a [MapRow]>,
 }
 
 #[derive(Serialize)]
@@ -107,8 +112,8 @@ impl Reader {
 
         let mut tree = pack.tree;
         tree.sort();
-        let mut children: BTreeMap<Uuid, Vec<Child>> = BTreeMap::new();
-        let mut parents: BTreeMap<Uuid, Vec<(Option<Uuid>, bool)>> = BTreeMap::new();
+        let mut children = Children::new();
+        let mut parents = Parents::new();
         for (id, parent, wall_order, is_placed) in tree {
             parents.entry(id).or_default().push((parent, is_placed));
             if let (Some(parent), Some(what)) = (parent, inside.get(&id)) {
@@ -134,6 +139,10 @@ impl Reader {
                 photos.insert(row.file, photo);
             }
         }
+        let mut maps = pack.maps;
+        if let Some(maps) = &mut maps {
+            maps.retain(|map| is_map_name(&map.name));
+        }
         Ok(Reader {
             area: pack.area,
             inside,
@@ -148,6 +157,7 @@ impl Reader {
             photos,
             climbs_on,
             copies,
+            maps,
         })
     }
 
@@ -191,6 +201,10 @@ impl Reader {
             }
         }
         let area = self.load_area(self.area);
+        // An area above can have a climb from inside too, but is only partly in the pack.
+        let mut can_be_crags = map::with_sorted_climbs(&self.children);
+        can_be_crags.retain(|id| self.inside.contains_key(id));
+        let can_be_crags = self.load_areas(can_be_crags.into_iter());
         let contents = Contents {
             format: FORMAT,
             license: LICENSE,
@@ -201,6 +215,8 @@ impl Reader {
             ids,
             photos,
             images,
+            crags: map::crags(&self.children, &self.parents, &can_be_crags),
+            maps: self.maps.as_deref(),
         };
         serde_json::to_string(&contents).ok()
     }
@@ -286,24 +302,11 @@ impl Reader {
         tree::above(id, links)
     }
 
-    /// How many climbs are in each of these areas, at any depth. As the query of the server,
-    /// counts a climb in two areas once, and leaves out areas without climbs.
+    /// How many climbs are in each of these areas, at any depth. Leaves out areas without
+    /// climbs, as the query of the server.
     fn climb_counts(&self, children: &[Child]) -> BTreeMap<Uuid, i64> {
-        let areas = children.iter().filter(|child| child.what == What::Area);
-        let counts = areas.map(|area| {
-            let mut count = 0;
-            let mut visited = to_set([area.id]);
-            let mut next = vec![area.id];
-            while let Some(id) = next.pop() {
-                for child in self.children(id) {
-                    if visited.insert(child.id) {
-                        count += i64::from(child.what == What::Route);
-                        next.push(child.id);
-                    }
-                }
-            }
-            (area.id, count)
-        });
+        let areas = child_ids(children, What::Area);
+        let counts = areas.map(|area| (area, map::climb_count(&self.children, area)));
         to_map(counts.filter(|(_, count)| *count > 0))
     }
 
@@ -337,11 +340,8 @@ impl Reader {
 
 /// The app uses the name of a copy as the name of a file, so nothing else may be in it.
 fn is_image_name(name: &str) -> bool {
-    let is_digit = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
     name.split_once('.').is_some_and(|(digits, ending)| {
-        digits.len() == 64
-            && digits.bytes().all(is_digit)
-            && IMAGE_TYPES.iter().any(|(_, known)| *known == ending)
+        is_sha256(digits) && IMAGE_TYPES.iter().any(|(_, known)| *known == ending)
     })
 }
 
@@ -583,6 +583,42 @@ mod tests {
         assert_eq!(contents["photos"], json!([]));
         assert_eq!(contents["images"], json!([]));
         assert_eq!(answer(reader.route(OLD))["route"]["id"], CLIMB);
+    }
+
+    #[test]
+    fn contents_have_the_crags_and_map_files() {
+        let mut pack = pack();
+        // A pack from before the maps.
+        let contents = answer(read(&pack).unwrap().contents());
+        assert_eq!(contents["maps"], Value::Null);
+        let crags = contents["crags"].as_array().unwrap();
+        assert_eq!(crags.len(), 1);
+        assert_eq!(crags[0]["id"], AREA);
+        assert_eq!(crags[0]["name"], "crag 3");
+        assert_eq!(crags[0]["climb_count"], 1);
+        assert_eq!(crags[0]["above"], json!([]));
+
+        let map = |name: &str| {
+            json!({
+                "name": name, "bytes": 5, "south": 1.5, "west": 2.0, "north": 3.0, "east": 4.0,
+                "data_time": TIME
+            })
+        };
+        let good = format!("x_20270101040000_{}.pmtiles", "0a".repeat(32));
+        pack["maps"] = json!([map("../x.pmtiles"), map(&good)]);
+        let contents = answer(read(&pack).unwrap().contents());
+        assert_eq!(contents["maps"], json!([map(&good)]));
+        pack["maps"] = json!([]);
+        let contents = answer(read(&pack).unwrap().contents());
+        assert_eq!(contents["maps"], json!([]));
+
+        // The climb is also in an area that is not inside.
+        let above = "00000000-0000-0000-0000-0000000000aa";
+        pack["around"] = json!([[above, "area"]]);
+        let tree = pack["tree"].as_array_mut().unwrap();
+        tree.push(json!([CLIMB, above, null, true]));
+        let contents = answer(read(&pack).unwrap().contents());
+        assert_eq!(contents["crags"].as_array().unwrap().len(), 1);
     }
 
     #[test]

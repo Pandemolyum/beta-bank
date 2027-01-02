@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::Error;
 use crate::load::{load_current_lines, load_links, load_openbeta, load_osm, resolve, resolve_all};
+use crate::map::map_files;
 use crate::object::read_what;
 use crate::photo::{climbs_on, current_copies, photos};
 
@@ -89,6 +90,14 @@ pub async fn load(db: &mut PgConnection, area: Uuid) -> Result<Option<Pack>, Err
     .bind(&in_tree)
     .fetch_all(&mut *db)
     .await?;
+    let areas: Vec<Uuid> = inside.keys().copied().collect();
+    let regions: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT region FROM tree_link WHERE child = ANY($1) AND region IS NOT NULL",
+    )
+    .bind(&areas)
+    .fetch_all(&mut *db)
+    .await?;
+    pack.maps = Some(map_files(db, Some(&regions)).await?);
     let mut copies = current_copies(db, &files).await?;
     for (file, loaded) in photos {
         let climbs = climbs_on.get(&file).into_iter().flatten().copied();

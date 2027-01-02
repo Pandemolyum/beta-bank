@@ -19,6 +19,10 @@ const GZIP: &str = "gzip";
 /// Of 9. A higher one needs much more time for a few percent.
 const LEVEL: u32 = 6;
 
+/// The folder with the copies of the photos.
+#[derive(Clone, Debug)]
+pub struct PhotoFolder(pub PathBuf);
+
 /// The source data of an area and of everything in it.
 pub async fn pack(
     State(pool): State<PgPool>,
@@ -33,7 +37,12 @@ pub async fn pack(
     let text = pack
         .to_json()
         .map_err(|error| Error::Internal(error.to_string()))?;
-    let is_compressed = accepts_gzip(&headers);
+    compressed(&headers, text)
+}
+
+/// A JSON text, compressed if the client accepts it.
+pub fn compressed(headers: &HeaderMap, text: String) -> Result<Response, Error> {
+    let is_compressed = accepts_gzip(headers);
     let body = if is_compressed {
         compress(text.as_bytes()).map_err(|error| Error::Internal(error.to_string()))?
     } else {
@@ -74,10 +83,10 @@ fn accepts_gzip(headers: &HeaderMap) -> bool {
     })
 }
 
-/// One copy of a photo. `folder` has all of them.
+/// One copy of a photo.
 pub async fn image(
     State(pool): State<PgPool>,
-    State(folder): State<PathBuf>,
+    State(PhotoFolder(folder)): State<PhotoFolder>,
     name: Part,
 ) -> Result<Response, Error> {
     let name = read_text(name)?;

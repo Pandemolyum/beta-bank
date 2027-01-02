@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Download } from '../core/downloads';
-import { clean, fakeDownload, texts } from '../testing';
+import { clean, fakeDownload, fakeMap, fakeMissing, mapName, texts } from '../testing';
 import { DownloadRow } from './download-row';
 
 const DATE = new Date(2026, 11, 31, 12).toISOString();
@@ -30,11 +30,24 @@ describe('DownloadRow', () => {
   });
 
   it('counts only the photos that are there', async () => {
-    const missing = { count: 1, bytes: 5_095_507 };
+    const missing = fakeMissing({ photos: 1, bytes: 5_095_507 });
     const { details } = await render(
       fakeDownload({ images }, { state: 'incomplete', missing }, DATE),
     );
     expect(details.slice(2)).toEqual(['2.1 MB', 'Download not complete: 1 photo is missing']);
+  });
+
+  it('counts the map, but not while it is missing', async () => {
+    const maps = [fakeMap(mapName('gorge'), 10_392_809)];
+    const whole = await render(fakeDownload({ maps }, {}, DATE));
+    expect(whole.details.slice(2)).toEqual(['10.4 MB', 'Complete']);
+    TestBed.resetTestingModule();
+    const missing = fakeMissing({ maps: 1, bytes: 10_392_809 });
+    const part = await render(fakeDownload({ maps }, { state: 'incomplete', missing }, DATE));
+    expect(part.details.slice(2)).toEqual([
+      'less than 0.1 MB',
+      'Download not complete: the map is missing',
+    ]);
   });
 
   it('has a text of its own without a name', async () => {
