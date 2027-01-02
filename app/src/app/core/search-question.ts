@@ -90,6 +90,11 @@ export function toParams(question: SearchQuestion): Record<string, string> {
   );
 }
 
+/** The part of an address after `?`. Two questions with the same text are the same. */
+export function textOf(question: SearchQuestion): string {
+  return new URLSearchParams(toParams(question)).toString();
+}
+
 /** There is no letter or digit in the text, and no filter. The limit does not count. */
 export function isEmpty(question: SearchQuestion): boolean {
   return !/[\p{Alphabetic}\p{N}]/u.test(question.q) && filterCount(question) === 0;

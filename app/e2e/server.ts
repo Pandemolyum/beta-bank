@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { Page, expect } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 import type {
   AreaAnswer,
   AreasAnswer,
@@ -182,6 +182,15 @@ export async function walk(page: Page, names: string[]): Promise<void> {
     await rowLink(page, name).click();
     await expect(heading(page)).toHaveText(name);
   }
+}
+
+/** Goes through the page with Tab until this link has the focus. */
+export async function tabTo(page: Page, link: Locator): Promise<void> {
+  for (let steps = 0; steps < 10; steps++) {
+    await page.keyboard.press('Tab');
+    if (await link.evaluate((element) => element === document.activeElement)) break;
+  }
+  await expect(link).toBeFocused();
 }
 
 export const scrollPosition = (page: Page) => page.evaluate(() => Math.round(window.scrollY));

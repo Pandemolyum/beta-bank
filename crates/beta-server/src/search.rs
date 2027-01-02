@@ -71,15 +71,10 @@ async fn load_packs(db: &mut PgConnection) -> Result<Vec<Pack>, Error> {
 }
 
 /// A value that is made again only after another import.
+#[derive(Default)]
 pub struct Kept<T> {
     /// With the number of the import that it was made for.
     value: Option<(Option<i64>, Arc<T>)>,
-}
-
-impl<T> Default for Kept<T> {
-    fn default() -> Kept<T> {
-        Kept { value: None }
-    }
 }
 
 impl<T> Kept<T> {

@@ -1,5 +1,6 @@
 import { HttpEventType } from '@angular/common/http';
 import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import packFile from '../../../../fixtures/api/pack.json';
 import {
@@ -1029,10 +1030,21 @@ describe('Downloads', () => {
       await downloads.remove('a3');
       expect(searches.free).toHaveBeenCalledOnce();
       expect(await search()).toMatchObject({ areas: ['a1', 'a2'], downloadedAt: date(2) });
-      expect(searches.created).toHaveBeenCalledTimes(2);
+      expect(searches.create).toHaveBeenCalledTimes(2);
       await downloads.remove('a1');
       await downloads.remove('a2');
       expect(downloads.search(LONG)).toBeNull();
+    });
+
+    it('is not repeated if only other files change', async () => {
+      const { downloads, search } = await openSearch();
+      await search();
+      const searched = computed(() => downloads.search(LONG));
+      const [before, list] = [searched(), downloads.list()];
+      // Cleans up, and keeps all three.
+      await downloads.remove('a9');
+      expect(downloads.list()).not.toBe(list);
+      expect(searched()).toBe(before);
     });
 
     it('makes a new index after a download was updated', async () => {
@@ -1060,7 +1072,7 @@ describe('Downloads', () => {
       files.read.length = 0;
       expect(downloads.search(LONG)).toEqual(found);
       expect(files.read).toEqual([]);
-      expect(searches.created).toHaveBeenCalledOnce();
+      expect(searches.create).toHaveBeenCalledOnce();
       // Its area is not complete without its pack.
       expect(await search({ ...LONG, in: 'a2' })).toMatchObject({ isComplete: false });
     });

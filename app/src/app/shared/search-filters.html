@@ -1,4 +1,4 @@
-<details #details [open]="isOpen()" (toggle)="toggled.emit(details.open)">
+<details #details [open]="isOpen()" (toggle)="isOpen.set(details.open)">
   <summary>
     Filters
     @if (count()) {
@@ -13,7 +13,7 @@
           <label>
             <input
               type="checkbox"
-              [checked]="current().types.includes(type.name)"
+              [checked]="question().types.includes(type.name)"
               (change)="toggleType(type.name)"
             />
             {{ type.text }}
@@ -43,7 +43,7 @@
     }
     <div class="boxes topo">
       <label>
-        <input type="checkbox" [checked]="current().topo" (change)="toggleTopo()" />
+        <input type="checkbox" [checked]="question().topo" (change)="toggleTopo()" />
         Has a topo
       </label>
     </div>

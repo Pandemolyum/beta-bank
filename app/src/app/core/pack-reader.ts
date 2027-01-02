@@ -64,15 +64,7 @@ export const PACK_READER_LOADER = new InjectionToken<(url: URL) => Promise<PackP
       await init({ module_or_path: url });
       return {
         read: (pack, images) => PackReader.read(pack, images),
-        createSearch: () => {
-          const search = new PackSearch();
-          return {
-            // Every reader comes from `read`.
-            add: (pack) => search.add(pack as ReturnType<typeof PackReader.read>),
-            answer: (question) => search.answer(question),
-            free: () => search.free(),
-          };
-        },
+        createSearch: () => new PackSearch(),
       };
     },
   },
@@ -181,28 +173,34 @@ export class PackReaders {
     packs: readonly StoredPack[],
     skipped = new Map<string, unknown>(),
   ): Promise<Index> {
+    // The first one is read while the package loads. If that fails, the loop says it.
+    const first = packs.find(({ key }) => !skipped.has(key) && key !== this.current?.key);
+    const firstText = first?.load();
+    firstText?.catch(() => undefined);
     const { read, createSearch } = await this.load();
     this.dropIndex();
     const search = call(createSearch);
-    for (const { key, load } of packs) {
+    for (const pack of packs) {
+      const { key } = pack;
       if (skipped.has(key)) continue;
-      let isOpen = false;
+      const current = this.current?.key === key ? this.current.reader : undefined;
+      let reader: PackReaderApi;
       try {
-        const current = this.current?.key === key ? this.current.reader : undefined;
-        const reader = current ?? open(read, await load(), '');
-        isOpen = true;
-        try {
-          call(() => search.add(reader));
-        } finally {
-          if (!current) free(reader);
-        }
+        const text = pack === first ? firstText : undefined;
+        reader = current ?? open(read, await (text ?? pack.load()), '');
       } catch (error) {
         skipped.set(key, error);
-        // It crashed while it was added, and the index with it.
-        if (isOpen) {
-          free(search);
-          return this.makeIndex(packs, skipped);
-        }
+        continue;
+      }
+      try {
+        call(() => search.add(reader));
+      } catch (error) {
+        // The index crashed with it.
+        skipped.set(key, error);
+        free(search);
+        return this.makeIndex(packs, skipped);
+      } finally {
+        if (!current) free(reader);
       }
     }
     return (this.index = { keys: packs.map(({ key }) => key), search, skipped });

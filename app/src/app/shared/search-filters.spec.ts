@@ -15,7 +15,7 @@ async function render(change: Partial<SearchQuestion> = {}, isLoaded = true) {
     fixture.componentRef.setInput('question', question);
     await fixture.whenStable();
   };
-  fixture.componentInstance.changed.subscribe((question) => questions.push(question));
+  fixture.componentInstance.question.subscribe((question) => questions.push(question));
   await ask({ ...NO_QUESTION, q: 'long', in: 'a1', ...change });
   const page = fixture.nativeElement as HTMLElement;
   const selects = () => [...page.querySelectorAll('select')];

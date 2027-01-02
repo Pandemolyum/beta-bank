@@ -5,7 +5,7 @@ import { failOn, until } from './cancel';
 import { DeviceFiles } from './device-files';
 import { newestMaps, readMapName } from './map-name';
 import { Asked, PackProblem, PackReaders, SearchText } from './pack-reader';
-import { SearchQuestion, toParams } from './search-question';
+import { SearchQuestion, textOf } from './search-question';
 import { Server, isNoAnswer } from './server';
 
 /** What is inside a pack, as `beta-pack` says it. */
@@ -201,6 +201,18 @@ export class Downloads {
   });
 
   /**
+   * What a search needs of `list`, the newest first. It stays the same while images and maps are
+   * stored, so that an open search is not repeated after each file.
+   */
+  private readonly infos = computed(
+    () =>
+      this.folders()
+        .map(({ current }) => current?.info)
+        .sort((a, b) => compareTexts(b?.downloaded_at ?? '', a?.downloaded_at ?? '')),
+    { equal: (a, b) => a.length === b.length && a.every((info, place) => info === b[place]) },
+  );
+
+  /**
    * Of all packs, images and map files on the phone. A file that several downloads share counts
    * once.
    */
@@ -343,7 +355,7 @@ export class Downloads {
 
   /**
    * `null` if there are no downloads, or if this is not the app. Never fails. Not a promise if the
-   * index of the downloads is in memory. Reads the signal `list`, so that a new download counts.
+   * index of the downloads is in memory. Reads signals, so that a new download counts.
    */
   search(question: SearchQuestion): SearchedDownloads | null | Promise<SearchedDownloads | null> {
     if (!this.isAvailable) return null;
@@ -416,19 +428,14 @@ export class Downloads {
   private searchList(
     question: SearchQuestion,
   ): SearchedDownloads | null | Promise<SearchedDownloads | null> {
-    const list = this.list();
+    const list = this.infos();
     if (this.listState() !== 'read') return { ...NOT_SEARCHED, hasFailed: true };
     if (!list.length) return null;
     // Also those with a damaged pack. Otherwise marking one as broken would make the index new.
-    const infos = list.flatMap(({ info }) => (info?.contents.format === PACK_FORMAT ? [info] : []));
-    infos.sort((a, b) => compareTexts(b.downloaded_at, a.downloaded_at));
-    const isSearched = (info: DownloadInfo | undefined, skipped: SearchText['skipped']) =>
-      !!info && infos.includes(info) && !skipped.has(packPath(info));
-    const unreadable = (skipped: SearchText['skipped']) =>
-      list
-        .filter(({ info }) => !isSearched(info, skipped))
-        .map(({ info }) => info?.contents.name ?? null);
-    if (!infos.length) return { ...NOT_SEARCHED, unreadable: unreadable(new Map()) };
+    const infos = list.flatMap((info) => (info?.contents.format === PACK_FORMAT ? [info] : []));
+    const nameOf = (info: DownloadInfo | undefined) => info?.contents.name ?? null;
+    const nothing = { ...NOT_SEARCHED, unreadable: list.map(nameOf) };
+    if (!infos.length) return nothing;
 
     const use = ({ text, skipped }: SearchText) => {
       const failed = infos.filter((info) => skipped.has(packPath(info)));
@@ -438,18 +445,17 @@ export class Downloads {
         if (!this.brokenPacks().has(packPath(info))) console.error(skipped.get(packPath(info)));
         this.markBroken(packPath(info));
       }
-      const searched = infos.filter((info) => isSearched(info, skipped));
-      if (!searched.length) return { ...NOT_SEARCHED, unreadable: unreadable(skipped) };
+      const searched = infos.filter((info) => !skipped.has(packPath(info)));
+      if (!searched.length) return nothing;
       const limit = question.in;
       const whole = searched.filter(({ contents }) => limit && contents.ids.includes(limit));
       return {
         answer: JSON.parse(text) as SearchAnswer,
-        downloadedAt: (whole.length ? whole : searched)
-          .map((info) => info.downloaded_at)
-          .reduce((oldest, other) => (other < oldest ? other : oldest)),
+        // The newest one is first.
+        downloadedAt: (whole.length ? whole : searched).at(-1)?.downloaded_at ?? null,
         areas: searched.map(({ contents }) => contents.area),
         isComplete: whole.length > 0,
-        unreadable: unreadable(skipped),
+        unreadable: list.filter((info) => !info || !searched.includes(info)).map(nameOf),
         hasFailed: false,
       };
     };
@@ -462,8 +468,7 @@ export class Downloads {
         const key = packPath(info);
         return { key, load: () => this.files.readText(key) };
       });
-      const text = new URLSearchParams(toParams(question)).toString();
-      const found = this.readers.search(packs, text);
+      const found = this.readers.search(packs, textOf(question));
       return found instanceof Promise ? found.then(use).catch(fail) : use(found);
     } catch (error) {
       return fail(error);

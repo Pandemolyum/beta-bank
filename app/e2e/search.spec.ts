@@ -13,6 +13,7 @@ import {
   search,
   serve,
   start,
+  tabTo,
   stop,
   tooLow,
 } from './server';
@@ -215,11 +216,7 @@ test('the keyboard is enough to search and to open a result', async ({ page }) =
   await page.keyboard.type('long');
   const link = rowLink(page, 'Long Wall');
   await expect(link).toBeVisible();
-  for (let steps = 0; steps < 10; steps++) {
-    await page.keyboard.press('Tab');
-    if (await link.evaluate((element) => element === document.activeElement)) break;
-  }
-  await expect(link).toBeFocused();
+  await tabTo(page, link);
   await page.keyboard.press('Enter');
   await expect(heading(page)).toHaveText('Long Wall');
 });

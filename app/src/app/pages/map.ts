@@ -17,7 +17,7 @@ import { RouterLink } from '@angular/router';
 import type { MapFile, Place } from '../core/api-types';
 import { Downloads, LIST_TIMEOUT_MS, sourceOf } from '../core/downloads';
 import { readMapName } from '../core/map-name';
-import { answerOf, isNoAnswer } from '../core/server';
+import { answerOf } from '../core/server';
 import { Settings } from '../core/settings';
 import { Crag, MapData } from '../map/map-data';
 import { MapTiles } from '../map/map-tiles';
@@ -25,7 +25,7 @@ import { MAP_VIEW, MapProblem, MapViewApi, View } from '../map/map-view';
 import { Attribution } from '../shared/attribution';
 import { CragRow } from '../shared/crag-row';
 import { elementSize } from '../shared/element-size';
-import { NO_MAP } from '../shared/labels';
+import { NO_MAP, serverProblem } from '../shared/labels';
 import { LoadState } from '../shared/load-state';
 import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
@@ -235,10 +235,7 @@ export class MapPage {
   /** If only the downloads are on the map, although it may be needed for more. */
   protected readonly serverNote = computed(() => {
     if (!this.hasFailed()) return undefined;
-    const reason = isNoAnswer(this.resource.error())
-      ? "Can't reach the server."
-      : 'The server has a problem.';
-    return `${reason} The map shows only your downloads.`;
+    return `${serverProblem(this.resource.error())} The map shows only your downloads.`;
   });
 
   protected readonly isWithoutCrags = computed(

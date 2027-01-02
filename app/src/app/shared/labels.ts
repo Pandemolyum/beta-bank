@@ -1,6 +1,7 @@
 import { Count, Hazard, Length, Place } from '../core/api-types';
 import { ConvertedLength } from '../core/conversion';
 import type { Missing } from '../core/downloads';
+import { isNoAnswer } from '../core/server';
 
 /** English texts for the fixed texts of the API. */
 type Labels = ReadonlyMap<string, string>;
@@ -100,6 +101,11 @@ export function hazardText(hazard: Hazard): string {
   const [name, explanation] = HAZARDS.get(hazard.kind) ?? [withSpaces(hazard.kind)];
   const value = hazard.text === 'yes' ? '' : ` (${hazard.text})`;
   return `${name}${value}${explanation ? `: ${explanation}` : ''}`;
+}
+
+/** Why there is no answer of the server, as a whole sentence. */
+export function serverProblem(error: unknown): string {
+  return isNoAnswer(error) ? "Can't reach the server." : 'The server has a problem.';
 }
 
 /** Such as "OpenStreetMap and OpenBeta". */

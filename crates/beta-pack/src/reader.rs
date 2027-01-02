@@ -324,10 +324,8 @@ impl Reader {
             for (number, (child, climb)) in sorted.enumerate() {
                 let parents = self.parents.get(&child.id);
                 let in_tree = if parents.is_some_and(|parents| parents.len() == 1) {
-                    if only_here.is_none() {
-                        only_here = self.in_tree(child.id, &areas);
-                    }
-                    only_here.clone()
+                    let in_tree = || self.in_tree(child.id, &areas);
+                    only_here.get_or_insert_with(in_tree).clone()
                 } else {
                     self.in_tree(child.id, &areas)
                 };

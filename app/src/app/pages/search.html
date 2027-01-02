@@ -27,9 +27,9 @@
   </div>
   <app-search-filters
     [question]="question()"
-    [isOpen]="hasOpenFilters()"
-    (toggled)="toggleFilters($event)"
-    (changed)="chosen($event)"
+    (questionChange)="chosen($event)"
+    [isOpen]="view().hasOpenFilters"
+    (isOpenChange)="toggleFilters($event)"
   />
 </div>
 

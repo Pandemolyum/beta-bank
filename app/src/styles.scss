@@ -123,6 +123,26 @@ button:disabled {
   cursor: default;
 }
 
+fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--color-link);
+}
+
 // Next to each other, or below each other in a narrow window.
 .buttons {
   display: flex;

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
+import { Component, computed, inject, model } from '@angular/core';
 import { BetaCore } from '../core/beta-core';
 import { GradeRange, SearchQuestion, TYPES, filterCount } from '../core/search-question';
 import { Settings } from '../core/settings';
@@ -11,7 +11,7 @@ const DEFAULT_SYSTEMS = { routes: 'yds', boulders: 'hueco' } as const;
 type Kind = 'routes' | 'boulders';
 type End = 'from' | 'to';
 
-/** The filters of a search. They never change the question themselves. */
+/** The filters of a search. The page gets each change as a new question. */
 @Component({
   selector: 'app-search-filters',
   imports: [KeepFocus],
@@ -19,26 +19,19 @@ type End = 'from' | 'to';
   styleUrl: './search-filters.scss',
 })
 export class SearchFilters {
-  readonly question = input.required<SearchQuestion>();
-  readonly isOpen = input(false);
-  /** The climber has opened or closed them. Also once if they are open from the start. */
-  readonly toggled = output<boolean>();
-  /** The new question, after a change of a filter. */
-  readonly changed = output<SearchQuestion>();
-
-  /** With each change at once. The page passes it on only when it is drawn again. */
-  protected readonly current = linkedSignal(() => this.question());
+  readonly question = model.required<SearchQuestion>();
+  readonly isOpen = model(false);
 
   private readonly core = inject(BetaCore);
   private readonly choices = inject(Settings).choices;
 
-  protected readonly count = computed(() => filterCount(this.current()));
+  protected readonly count = computed(() => filterCount(this.question()));
   protected readonly types = TYPES.map((name) => ({ name, text: label(STYLES, name) }));
 
   protected readonly ranges = computed(() => {
     const { routeGrades, boulderGrades } = this.choices();
     const range = (kind: Kind, title: string, chosen: string | null) => {
-      const current = this.current()[kind];
+      const current = this.question()[kind];
       // A filter that is set keeps its system, also if the climber changes the settings.
       const system = current?.system ?? chosen ?? DEFAULT_SYSTEMS[kind];
       const steps = this.core.gradeSteps(system);
@@ -54,14 +47,14 @@ export class SearchFilters {
   });
 
   protected toggleType(type: string): void {
-    const { types } = this.current();
+    const { types } = this.question();
     const isChosen = types.includes(type);
     const next = TYPES.filter((other) => (other === type ? !isChosen : types.includes(other)));
     this.change({ types: next });
   }
 
   protected toggleTopo(): void {
-    this.change({ topo: !this.current().topo });
+    this.change({ topo: !this.question().topo });
   }
 
   /** An empty text opens the end. */
@@ -71,7 +64,7 @@ export class SearchFilters {
     grade: string,
   ): void {
     const range: GradeRange = {
-      ...(this.current()[kind] ?? { system, from: null, to: null }),
+      ...(this.question()[kind] ?? { system, from: null, to: null }),
       [end]: grade || null,
     };
     const { from, to } = range;
@@ -87,7 +80,6 @@ export class SearchFilters {
   }
 
   private change(change: Partial<SearchQuestion>): void {
-    this.current.update((question) => ({ ...question, ...change }));
-    this.changed.emit(this.current());
+    this.question.update((question) => ({ ...question, ...change }));
   }
 }

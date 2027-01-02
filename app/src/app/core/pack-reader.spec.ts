@@ -170,15 +170,24 @@ describe('PackReaders', () => {
       // At once, and without opening a pack again.
       expect(readers.search(packs, 'q=y')).toEqual({ text: 'found', skipped: new Map() });
       expect(searches.answer.mock.calls.flat()).toEqual(['q=x', 'q=y']);
-      expect(searches.created).toHaveBeenCalledOnce();
+      expect(searches.create).toHaveBeenCalledOnce();
       expect(load).toHaveBeenCalledTimes(3);
+    });
+
+    it('reads the first pack while the package loads', async () => {
+      const { readers, loader } = create();
+      loader.mockReturnValueOnce(new Promise(() => undefined));
+      const { load, packs } = stored('One', 'Two');
+      void readers.search(packs, 'q=x');
+      await vi.waitFor(() => expect(loader).toHaveBeenCalledOnce());
+      expect(load.mock.calls.flat()).toEqual(['One']);
     });
 
     it('makes the index once for several questions at the same time', async () => {
       const { readers, searches } = create();
       const { packs } = stored('One', 'Two');
       await Promise.all(['q=a', 'q=b', 'q=c'].map((text) => readers.search(packs, text)));
-      expect(searches.created).toHaveBeenCalledOnce();
+      expect(searches.create).toHaveBeenCalledOnce();
       expect(searches.answer.mock.calls.flat()).toEqual(['q=a', 'q=b', 'q=c']);
     });
 
@@ -200,7 +209,7 @@ describe('PackReaders', () => {
       const { readers, searches } = create();
       await readers.search(stored('One').packs, 'q=x');
       await readers.search(stored('One', 'Two').packs, 'q=x');
-      expect(searches.created).toHaveBeenCalledTimes(2);
+      expect(searches.create).toHaveBeenCalledTimes(2);
       expect(searches.free).toHaveBeenCalledOnce();
       // Another one is not in the index.
       readers.forget('Three');
@@ -208,7 +217,7 @@ describe('PackReaders', () => {
       readers.forget('Two');
       expect(searches.free).toHaveBeenCalledTimes(2);
       await readers.search(stored('One', 'Two').packs, 'q=x');
-      expect(searches.created).toHaveBeenCalledTimes(3);
+      expect(searches.create).toHaveBeenCalledTimes(3);
     });
 
     it('skips a pack that can not be read, and does not try it again', async () => {
@@ -236,7 +245,7 @@ describe('PackReaders', () => {
         });
       const { skipped } = await readers.search(packs, 'q=x');
       expect([...skipped.keys()]).toEqual(['Two']);
-      expect(searches.created).toHaveBeenCalledTimes(2);
+      expect(searches.create).toHaveBeenCalledTimes(2);
       expect(searches.free).toHaveBeenCalledOnce();
       // One and Two, and then One and Three.
       expect(searches.add).toHaveBeenCalledTimes(4);
@@ -251,7 +260,7 @@ describe('PackReaders', () => {
       });
       expect(() => readers.search(packs, 'q=x')).toThrow(PackProblem);
       await readers.search(packs, 'q=x');
-      expect(searches.created).toHaveBeenCalledTimes(2);
+      expect(searches.create).toHaveBeenCalledTimes(2);
     });
 
     it('fails if the question can not be read, or the package does not load', async () => {

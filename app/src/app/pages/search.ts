@@ -17,13 +17,20 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BetaCore } from '../core/beta-core';
 import type { SearchAnswer } from '../core/api-types';
 import { Downloads, SearchedDownloads } from '../core/downloads';
-import { MAX_TEXT, SearchQuestion, isEmpty, readQuestion, toParams } from '../core/search-question';
-import { Server, answerOf, isNoAnswer } from '../core/server';
+import {
+  MAX_TEXT,
+  SearchQuestion,
+  isEmpty,
+  readQuestion,
+  textOf,
+  toParams,
+} from '../core/search-question';
+import { Server, answerOf } from '../core/server';
 import { Attribution } from '../shared/attribution';
 import { DownloadNote } from '../shared/download-note';
 import { elementSize } from '../shared/element-size';
 import { KeepFocus } from '../shared/keep-focus';
-import { resultCount } from '../shared/labels';
+import { resultCount, serverProblem } from '../shared/labels';
 import { Mark } from '../shared/mark';
 import { PageHeading } from '../shared/page-heading';
 import { SearchFilters } from '../shared/search-filters';
@@ -44,6 +51,7 @@ interface Asked {
 
 /** What the climber has opened on the page. */
 interface View {
+  /** The lists that show all, such as `server similar`. */
   readonly open: readonly string[];
   readonly hasOpenFilters: boolean;
 }
@@ -104,9 +112,7 @@ export class SearchPage {
       clearTimeout(this.pause);
       this.question.set(question);
       this.addressed.set(question);
-      const { open, hasOpenFilters } = this.savedView();
-      this.open.set(open);
-      this.hasOpenFilters.set(hasOpenFilters);
+      this.view.set(this.savedView());
     });
 
     // Also an empty question, so that the index is there before the first key.
@@ -142,7 +148,7 @@ export class SearchPage {
   private ask(question: SearchQuestion): void {
     clearTimeout(this.pause);
     this.question.set(question);
-    this.open.set([]);
+    this.view.update((view) => ({ ...view, open: [] }));
   }
 
   private readAddress(): SearchQuestion {
@@ -199,8 +205,8 @@ export class SearchPage {
       if (!found || found.question.in !== question.in || isEmpty(question)) return undefined;
       if (found.result?.isComplete) return undefined;
       // The server can know the area under a newer ID, and would leave out all of it.
-      const isUnknown = !!question.in && !found.result?.answer?.search.in_area;
-      return { question, without: isUnknown ? [] : (found.result?.areas ?? []) };
+      const { answer, areas = [] } = found.result ?? {};
+      return { question, without: lacksLimit(question, answer) ? [] : areas };
     },
     { equal: isSame },
   );
@@ -212,10 +218,7 @@ export class SearchPage {
     const isAsked = this.isSettled() && !!this.asked();
     if (!isAsked || this.resource.isLoading()) return { isWorking: true };
     const error = this.resource.error();
-    if (error) {
-      const problem = isNoAnswer(error) ? "Can't reach the server." : 'The server has a problem.';
-      return { problem };
-    }
+    if (error) return { problem: serverProblem(error) };
     return { answer: this.answer() };
   });
 
@@ -245,8 +248,7 @@ export class SearchPage {
 
   /** Nobody knows the area of the limit. */
   protected readonly isNowhere = computed(() => {
-    const answer = this.server().answer;
-    const isUnknown = !!this.question().in && !!answer && !answer.search.in_area;
+    const isUnknown = lacksLimit(this.question(), this.server().answer);
     return isUnknown && !this.searched()?.answer?.search.in_area;
   });
 
@@ -256,9 +258,7 @@ export class SearchPage {
    */
   protected readonly hasDownloads = computed(() => {
     const searched = this.searched();
-    if (searched === null) return false;
-    const answer = searched?.answer;
-    return !(this.question().in && answer && !answer.search.in_area);
+    return searched !== null && !lacksLimit(this.question(), searched?.answer);
   });
 
   protected readonly hasServer = computed(() => {
@@ -270,8 +270,8 @@ export class SearchPage {
 
   /** The name of the limit, as soon as one of the two knows it. */
   protected readonly limitName = computed(() => {
-    const answers = [this.searched()?.answer, this.server().answer];
-    return answers.find((answer) => answer?.search.in_area)?.search.in_area?.name ?? 'this area';
+    const area = this.searched()?.answer?.search.in_area ?? this.server().answer?.search.in_area;
+    return area?.name ?? 'this area';
   });
 
   /** For screen readers. Follows the address, so that it is not read after each key. */
@@ -295,32 +295,27 @@ export class SearchPage {
 
   // ---------- What is open ----------
 
-  // In the state of the history. Otherwise the page would have another height after going back, and
-  // other results at the old position.
-
-  /** Such as `server similar`. */
-  protected readonly open = signal(this.savedView().open);
-  protected readonly hasOpenFilters = signal(this.savedView().hasOpenFilters);
+  /**
+   * In the state of the history. Otherwise the page would have another height after going back, and
+   * other results at the old position.
+   */
+  protected readonly view = signal(this.savedView());
   protected readonly openInDownloads = computed(() => this.openIn('downloads'));
   protected readonly openInServer = computed(() => this.openIn('server'));
 
   protected openList(block: 'downloads' | 'server', list: string): void {
-    this.open.update((open) => [...open, `${block} ${list}`]);
+    this.view.update((view) => ({ ...view, open: [...view.open, `${block} ${list}`] }));
     this.saveView();
   }
 
   protected toggleFilters(isOpen: boolean): void {
-    this.hasOpenFilters.set(isOpen);
+    this.view.update((view) => ({ ...view, hasOpenFilters: isOpen }));
     this.saveView();
   }
 
   private openIn(block: string): readonly string[] {
-    const lists = this.open().map((name) => name.split(' '));
+    const lists = this.view().open.map((name) => name.split(' '));
     return lists.filter(([other]) => other === block).map(([, list]) => list);
-  }
-
-  private view(): View {
-    return { open: this.open(), hasOpenFilters: this.hasOpenFilters() };
   }
 
   /** The rest of the state is that of the router. */
@@ -339,9 +334,9 @@ export class SearchPage {
   }
 }
 
-/** Two questions with the same text are the same. */
-function textOf(question: SearchQuestion): string {
-  return new URLSearchParams(toParams(question)).toString();
+/** The question has a limit, and this answer does not know its area. */
+function lacksLimit(question: SearchQuestion, answer: SearchAnswer | null | undefined): boolean {
+  return !!question.in && !!answer && !answer.search.in_area;
 }
 
 /** So that a new answer of the downloads does not ask the server again. */

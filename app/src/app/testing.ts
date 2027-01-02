@@ -226,15 +226,11 @@ export function fakeSearchAnswer(search: Partial<SearchAnswer['search']> = {}): 
 /** Every search of it gives the same text, and counts its calls. */
 export class FakePackSearches {
   text: string | undefined = JSON.stringify(fakeSearchAnswer());
-  readonly created = vi.fn<() => void>();
   readonly add = vi.fn<PackSearchApi['add']>();
   readonly free = vi.fn<PackSearchApi['free']>();
   readonly answer = vi.fn<PackSearchApi['answer']>(() => this.text);
 
-  readonly create = (): PackSearchApi => {
-    this.created();
-    return { add: this.add, answer: this.answer, free: this.free };
-  };
+  readonly create = vi.fn((): PackSearchApi => this);
 }
 
 /** In place of the package `beta-pack`. */
