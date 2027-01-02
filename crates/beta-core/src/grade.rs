@@ -85,6 +85,24 @@ impl System {
         }
     }
 
+    /// All grades from easy to hard, each once. Font in upper case, as [`Grade::convert`]
+    /// gives them. Empty for `Other`.
+    pub fn steps(&self) -> Vec<String> {
+        let mut entries: Vec<&str> = self.column().unwrap_or_default().to_vec();
+        // All rows of an entry are next to each other.
+        entries.dedup();
+        entries.into_iter().map(|entry| self.write(entry)).collect()
+    }
+
+    /// An entry of the column, as it is shown.
+    fn write(&self, entry: &str) -> String {
+        match self {
+            // The table has these in lower case.
+            System::Font => entry.to_ascii_uppercase(),
+            _ => entry.to_string(),
+        }
+    }
+
     fn is_boulder(&self) -> bool {
         matches!(self, System::Hueco | System::Font)
     }
@@ -139,9 +157,7 @@ impl Grade {
         if !self.system.shares_table(&other.system) {
             return None;
         }
-        let (first, last) = self.rows?;
-        let (other_first, other_last) = other.rows?;
-        Some(first <= other_last && other_first <= last)
+        Some(share_a_row(self.rows?, other.rows?))
     }
 
     /// The lowest and highest matching grade in another system.
@@ -154,14 +170,7 @@ impl Grade {
         }
         let (first, last) = self.rows?;
         let column = target.column()?;
-        let entry = |row: usize| {
-            let text = column.get(row)?;
-            Some(match target {
-                // The table has these in lower case.
-                System::Font => text.to_ascii_uppercase(),
-                _ => text.to_string(),
-            })
-        };
+        let entry = |row: usize| Some(target.write(column.get(row)?));
         Some((entry(first)?, entry(last)?))
     }
 
@@ -186,6 +195,49 @@ impl Grade {
             })
             .unwrap_or(ShownGrade::Named)
     }
+}
+
+/// The rows from the easiest to the hardest grade of a filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GradeRange {
+    system: System,
+    rows: Rows,
+}
+
+impl GradeRange {
+    /// An end can be open, but not both. `None` if a grade or the system can't be read, or
+    /// if the hardest grade is below the easiest.
+    pub fn new(system: System, from: Option<&str>, to: Option<&str>) -> Option<GradeRange> {
+        if from.is_none() && to.is_none() {
+            return None;
+        }
+        let last_row = system.column()?.len().checked_sub(1)?;
+        let first = match from {
+            Some(text) => Grade::read(system.clone(), text).rows?.0,
+            None => 0,
+        };
+        let last = match to {
+            Some(text) => Grade::read(system.clone(), text).rows?.1,
+            None => last_row,
+        };
+        let rows = (first, last);
+        (first <= last).then_some(GradeRange { system, rows })
+    }
+
+    pub fn is_for_boulders(&self) -> bool {
+        self.system.is_boulder()
+    }
+
+    /// The grade is in the same table and shares at least one row.
+    pub(crate) fn has(&self, grade: &Grade) -> bool {
+        self.system.shares_table(&grade.system)
+            && grade.rows.is_some_and(|rows| share_a_row(self.rows, rows))
+    }
+}
+
+/// Of the same table.
+fn share_a_row(one: Rows, other: Rows) -> bool {
+    one.0 <= other.1 && other.0 <= one.1
 }
 
 /// Reads a single grade, such as `5.10a`, `5.10`, `5.9+` or `V-easy`.
@@ -499,6 +551,50 @@ mod tests {
                 Grade::read(system.clone(), text).show_in(routes.as_ref(), boulders.as_ref());
             assert_eq!(shown, expected, "{system:?} {text} {routes:?} {boulders:?}");
         }
+    }
+
+    #[test]
+    fn the_steps_go_from_easy_to_hard() {
+        for system in SYSTEMS {
+            let steps = system.steps();
+            let mut rows = Vec::new();
+            for step in &steps {
+                let read = Grade::read(system.clone(), step);
+                rows.push(read.rows().unwrap());
+                assert_eq!(read.convert(&system).unwrap().0, *step, "{system:?}");
+            }
+            // Each once, and together they cover the whole table.
+            assert_eq!(rows[0].0, 0, "{system:?}");
+            assert_eq!(rows[rows.len() - 1].1, 107, "{system:?}");
+            for pair in rows.windows(2) {
+                assert_eq!(pair[0].1 + 1, pair[1].0, "{system:?} {steps:?}");
+            }
+        }
+        assert!(System::Font.steps().contains(&"6A+".to_string()));
+        assert!(System::from_name("saxon").steps().is_empty());
+    }
+
+    #[test]
+    fn a_range_goes_from_the_easiest_to_the_hardest_row() {
+        use System::{Font, Hueco, Yds};
+        let rows = |system: System, from, to| Some(GradeRange::new(system, from, to)?.rows);
+        assert_eq!(rows(Yds, Some("5.10a"), Some("5.11a")), Some((57, 68)));
+        assert_eq!(rows(Yds, Some("5.9"), None), Some((52, 107)));
+        assert_eq!(rows(Yds, None, Some("5.9")), Some((0, 56)));
+        let font = Grade::read(Font, "6A").rows();
+        assert!(font.is_some());
+        assert_eq!(rows(Font, Some("6A"), Some("6A")), font);
+        let is_for_boulders = |system| {
+            let range = GradeRange::new(system, None, Some("6a"));
+            range.unwrap().is_for_boulders()
+        };
+        assert!(is_for_boulders(Font) && !is_for_boulders(System::French));
+        assert_eq!(rows(Yds, None, None), None);
+        assert_eq!(rows(Yds, Some("5.11a"), Some("5.10a")), None);
+        assert_eq!(rows(Yds, Some("5.99"), None), None);
+        assert_eq!(rows(Yds, Some("5.9"), Some("V3")), None);
+        assert_eq!(rows(Hueco, Some(""), None), None);
+        assert_eq!(rows(System::from_name("saxon"), Some("VI"), None), None);
     }
 
     #[test]

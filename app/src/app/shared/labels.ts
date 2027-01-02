@@ -1,6 +1,7 @@
 import { Count, Hazard, Length, Place } from '../core/api-types';
 import { ConvertedLength } from '../core/conversion';
 import type { Missing } from '../core/downloads';
+import { isNoAnswer } from '../core/server';
 
 /** English texts for the fixed texts of the API. */
 type Labels = ReadonlyMap<string, string>;
@@ -102,6 +103,11 @@ export function hazardText(hazard: Hazard): string {
   return `${name}${value}${explanation ? `: ${explanation}` : ''}`;
 }
 
+/** Why there is no answer of the server, as a whole sentence. */
+export function serverProblem(error: unknown): string {
+  return isNoAnswer(error) ? "Can't reach the server." : 'The server has a problem.';
+}
+
 /** Such as "OpenStreetMap and OpenBeta". */
 export function sourceNames(sources: readonly string[]): string {
   const names = new Set(sources.map((source) => label(SOURCES, source.split('/')[0])));
@@ -185,6 +191,22 @@ export function missingText(missing: Missing): string {
 export const CANT_READ = "This version of the app can't read this download. Update the download.";
 export const ANOTHER_RUNS = 'Another download is running';
 export const NO_MAP = 'There is no map for this area yet.';
+
+/** Such as "914 results". */
+export function resultCount(count: number): string {
+  if (count === 0) return 'No results';
+  return count === 1 ? '1 result' : `${count} results`;
+}
+
+/** The button below the first entries of a list. `sent` of its entries are there. */
+export function showAllText(count: number, sent: number): string {
+  return count > sent ? `Show the first ${sent}` : `Show all ${count}`;
+}
+
+/** Below a list of which not all entries are there. */
+export function endOfList(count: number, sent: number): string {
+  return `The first ${sent} of ${count}. Add a filter, or search in a smaller area.`;
+}
 
 export function climbCount(count: number): string {
   if (count === 0) return 'No climbs recorded';

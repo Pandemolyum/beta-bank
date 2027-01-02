@@ -1,7 +1,7 @@
 /**
  * The answers of the read API, with its names. The format is described in
- * docs/designs/phase-1c-read-api.md, phase-1d-area-and-climb-screens.md, phase-1f-topo-viewer.md
- * and phase-2c-map-view.md.
+ * docs/designs/phase-1c-read-api.md, phase-1d-area-and-climb-screens.md, phase-1f-topo-viewer.md,
+ * phase-2c-map-view.md and phase-2d-search-and-filters.md.
  *
  * Fixed texts, such as the kind of an anchor, are `string`: the server can be newer than the app.
  * `null` means that the source says nothing.
@@ -30,6 +30,37 @@ export interface MapAnswer extends Answer {
   readonly crags: readonly CragEntry[];
   /** The current one of each region. */
   readonly maps: readonly MapFile[];
+}
+
+/** What a search finds: on the server, or in the downloads. */
+export interface SearchAnswer extends Answer {
+  readonly search: {
+    /** The area of the limit. Also `null` if it is not known. */
+    readonly in_area: { readonly id: string; readonly name: string | null } | null;
+    readonly areas: SearchList;
+    readonly climbs: SearchList;
+    /** Areas and climbs that fit only with a typo. */
+    readonly similar: SearchList;
+    /** Climbs whose grade or type says too little for the filters. */
+    readonly unclear: SearchList;
+  };
+}
+
+export interface SearchList {
+  /** Of all that fit. `items` has at most 100 of them. */
+  readonly count: number;
+  readonly items: readonly SearchEntry[];
+}
+
+/** Either `climb` or `area` is not `null`. */
+export interface SearchEntry {
+  readonly climb: ClimbSummary | null;
+  readonly area: AreaEntry | null;
+  /** The other name that fits better than the one in lists. */
+  readonly other_name: string | null;
+  /** The two lowest areas above it. The lower one is last. */
+  readonly path: readonly PathStep[];
+  readonly has_hazard_above: boolean;
 }
 
 /** A file with the tiles of a region, and its box in degrees. */

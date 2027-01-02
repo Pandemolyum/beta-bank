@@ -1,0 +1,44 @@
+summary {
+  // Not `flex`, which would remove the triangle.
+  min-height: var(--touch-height);
+  padding: 0.625rem 0;
+  color: var(--color-link);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filters {
+  padding-bottom: var(--space-small);
+}
+
+fieldset {
+  margin: 0 0 var(--space-small);
+}
+
+.system {
+  font-weight: 400;
+}
+
+.boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space);
+}
+
+label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--touch-height);
+  cursor: pointer;
+}
+
+select {
+  min-height: var(--touch-height);
+  padding: 0 var(--space-small);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+}

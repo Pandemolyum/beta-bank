@@ -7,6 +7,8 @@ use serde::Serialize;
 
 #[derive(Debug)]
 pub enum Error {
+    /// The question of a search can't be read.
+    BadRequest,
     NotFound,
     MethodNotAllowed,
     /// For a pack.
@@ -71,6 +73,7 @@ impl IntoResponse for Error {
     /// The reason goes to the log and not into the answer.
     fn into_response(self) -> Response {
         let (status, text) = match &self {
+            Error::BadRequest => (StatusCode::BAD_REQUEST, "bad request"),
             Error::NotFound => (StatusCode::NOT_FOUND, "not found"),
             Error::MethodNotAllowed => (StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
             Error::TooLarge => (StatusCode::UNPROCESSABLE_ENTITY, "the area is too large"),

@@ -3,7 +3,7 @@
 *   **Author:** Pandemolyum
 *   **Status:** Approved
 *   **Date:** 2026-12-31
-*   **Last updated:** 2027-01-01
+*   **Last updated:** 2027-01-02
 
 --------------------------------------------------------------------------------
 
@@ -773,7 +773,7 @@ File 44 adds these to the build plan:
 |---|---|
 | 13, map | The tiles of an area are one more file in the folder of its download, and the `info` file names it. The question before the download must include its size. The design is in [Phase 2c](phase-2c-map-view.md#downloads-with-a-map): the files are in a folder of their own, because all downloads in a region share them. |
 | 13 and 14 | If the `info` file changes, make it again from the stored pack, without a network. Otherwise a new `version` makes every download unreadable. |
-| 14, search | The index can be a file in the folder of a download. Overlapping downloads have the same climb twice: show it once. |
+| 14, search | Overlapping downloads have the same climb twice: show it once. The design is in [Phase 2d](phase-2d-search-and-filters.md#where-the-index-comes-from): the index is made from the packs and not stored, so the `info` file did not change. |
 | 15, offline audit | With a weak network, the start page waits up to 10 s for the server before it lists the downloads. Decide whether it should list them earlier. |
 | 16, ticks | The database of the climber must stay in the backup of Android. All saved files of the app together must stay below 25 MB. |
 | 25, accounts | The released app must load packs and images over HTTPS from the real server |

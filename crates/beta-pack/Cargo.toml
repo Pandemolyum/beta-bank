@@ -13,9 +13,12 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 beta-core = { path = "../beta-core" }
+# Reads the question of a search, on the server and in the app.
+form_urlencoded = "1"
 serde = { version = "1", features = ["derive"] }
-# Without `float_roundtrip`, reading a number can change its last digit.
-serde_json = { version = "1", features = ["float_roundtrip"] }
+# Without `float_roundtrip`, reading a number can change its last digit. `raw_value` is for the
+# entries of the search, whose JSON is made only once.
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 uuid = { version = "1", features = ["serde"] }
 
 # Selected by build target, as in beta-core. Its panic hook works here too.

@@ -2,12 +2,14 @@
 // Needs `npm run server`. Reads the packs with the WASM package, as the app will.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import init, { PackReader } from '../src/wasm/beta-pack/beta_pack.js';
+import init, { PackReader, PackSearch } from '../src/wasm/beta-pack/beta_pack.js';
 
 const SERVER = process.env.BETA_SERVER ?? 'http://127.0.0.1:3000';
 const IMAGES = 'images/';
 const REQUESTS_AT_ONCE = 8;
 const SHOWN_DIFFERENCES = 10;
+/** Every climb with this distance in the list is searched by its name. */
+const NAME_STEP = 50;
 
 function fail(message) {
   console.error(`check-packs: ${message}`);
@@ -101,6 +103,63 @@ function outsideOfMaps({ crags, maps }) {
   return outside.map(({ id, name }) => `${name} (${id}) is on no map. Run import:map`);
 }
 
+/** What is asked about everything in an area. */
+function searches(pack, reader) {
+  const climbs = pack.inside.filter(([, kind]) => kind === 'route');
+  const names = climbs
+    .filter((_, index) => index % NAME_STEP === 0)
+    .map(([id]) => JSON.parse(reader.route(id)).route.name)
+    .filter((name) => name !== null);
+  const texts = ['wall', 'creap show', 'hole mole', 'arete', 'jacmac', ...names];
+  return [
+    ...texts.map((q) => ({ q })),
+    { routes: 'yds:5.10a:5.11a' },
+    { routes: 'french:6a:6b' },
+    { boulders: 'hueco:V3:V5' },
+    { types: 'sport' },
+    { topo: 'true' },
+    { routes: 'yds:5.10a:5.11a', types: 'sport' },
+  ];
+}
+
+/** The results of a search in this area must be those of the server. */
+async function wrongSearches(id, pack, reader) {
+  const search = new PackSearch();
+  const before = performance.now();
+  search.add(reader);
+  const time = performance.now() - before;
+  const all = searches(pack, reader);
+  const differences = [];
+  let found = 0;
+  for (const question of all) {
+    const text = new URLSearchParams({ ...question, in: id }).toString();
+    const path = `/v1/search?${text}`;
+    const { status, text: expected } = await get(path);
+    const answer = search.answer(text);
+    if (status !== 200) differences.push(`${path}: the server gives HTTP ${status}`);
+    else if (answer !== expected) differences.push(difference(path, expected, answer));
+    const { areas, climbs, similar, unclear } = JSON.parse(expected).search;
+    found += areas.count + climbs.count + similar.count + unclear.count;
+  }
+
+  // A pack has the area above only in part, but it can be the limit.
+  const above = JSON.parse(reader.area(id)).area.paths[0]?.at(-1);
+  if (above) {
+    const results = (question) => {
+      const { in_area, ...lists } = JSON.parse(
+        search.answer(new URLSearchParams(question).toString()),
+      ).search;
+      return { in_area, lists: JSON.stringify(lists) };
+    };
+    const limited = results({ q: 'wall', in: above.id });
+    if (limited.in_area?.id !== above.id || limited.lists !== results({ q: 'wall' }).lists) {
+      differences.push(`searching in ${above.name}, above the pack, gives other results`);
+    }
+  }
+  search.free();
+  return { differences, count: all.length, found, time };
+}
+
 /** Returns the differences. */
 async function check(id, name, memory, map) {
   const before = performance.now();
@@ -135,6 +194,9 @@ async function check(id, name, memory, map) {
   };
   await Promise.all(Array.from({ length: REQUESTS_AT_ONCE }, work));
 
+  const searched = await wrongSearches(id, pack, reader);
+  differences.push(...searched.differences);
+
   const compressed = Number(headers.get('content-length'));
   const images = pack.photos.reduce((sum, { copy }) => sum + (copy?.bytes ?? 0), 0);
   const withoutCopy = pack.photos.filter(({ copy }) => !copy).map(({ file }) => file);
@@ -149,6 +211,7 @@ async function check(id, name, memory, map) {
       `  loaded in ${(loaded - before).toFixed(0)} ms, read in ${(read - loaded).toFixed(0)} ms`,
       `  memory of the package: ${megabytes(memory.buffer.byteLength)}`,
       `  compared ${total} answers, ${(readerTime / total).toFixed(2)} ms each from the reader`,
+      `  compared ${searched.count} searches with ${searched.found} results, index made in ${searched.time.toFixed(0)} ms`,
       `  differences: ${differences.length}`,
     ].join('\n'),
   );

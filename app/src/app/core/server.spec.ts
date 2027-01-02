@@ -10,8 +10,18 @@ import longWallFile from '../../../../fixtures/api/long-wall.json';
 import mapAnswerFile from '../../../../fixtures/api/map.json';
 import photoFile from '../../../../fixtures/api/photo.json';
 import regionFile from '../../../../fixtures/api/region.json';
-import { AreaAnswer, AreasAnswer, ClimbAnswer, MapAnswer, PhotoAnswer } from './api-types';
+import searchFile from '../../../../fixtures/api/search.json';
+import searchFilterFile from '../../../../fixtures/api/search-filter.json';
+import {
+  AreaAnswer,
+  AreasAnswer,
+  ClimbAnswer,
+  MapAnswer,
+  PhotoAnswer,
+  SearchAnswer,
+} from './api-types';
 import { SERVER_PROVIDERS } from '../testing';
+import { NO_QUESTION, SearchQuestion } from './search-question';
 import { Server, isNoAnswer } from './server';
 
 // The compiler checks that each file has the fields of its type.
@@ -20,6 +30,7 @@ const areaAnswers: AreaAnswer[] = [regionFile, longWallFile, cragFile];
 const climb: ClimbAnswer = climbFile;
 const photo: PhotoAnswer = photoFile;
 const mapFile: MapAnswer = mapAnswerFile;
+const searches: SearchAnswer[] = [searchFile, searchFilterFile];
 
 const URL = 'http://127.0.0.1:3000/v1';
 
@@ -45,6 +56,35 @@ describe('Server', () => {
     TestBed.tick();
     return resource;
   }
+
+  it('searches only if there is a question, and keeps the answer', async () => {
+    const asked = signal<{ question: SearchQuestion; without: string[] } | undefined>(undefined);
+    const search = () => TestBed.runInInjectionContext(() => TestBed.inject(Server).search(asked));
+    const found = search();
+    TestBed.tick();
+    http.expectNone(() => true);
+    asked.set({ question: { ...NO_QUESTION, q: 'long & 7a+', topo: true }, without: [] });
+    TestBed.tick();
+    const request = http.expectOne(`${URL}/search?q=long+%26+7a%2B&topo=true`);
+    expect(request.request.timeout).toBe(10_000);
+    request.flush(searches[0]);
+    await vi.waitFor(() => expect(found.value()).toEqual(searches[0]));
+
+    // The back button asks the same again.
+    const again = search();
+    TestBed.tick();
+    http.expectNone(() => true);
+    await vi.waitFor(() => expect(again.value()).toEqual(searches[0]));
+
+    asked.set({ question: { ...NO_QUESTION, q: 'x' }, without: ['a1', 'a2'] });
+    TestBed.tick();
+    // Nothing older while it loads.
+    expect(found.value()).toBeUndefined();
+    http
+      .match(`${URL}/search?q=x&without=a1%2Ca2`)
+      .forEach((request) => request.flush(searches[1]));
+    await vi.waitFor(() => expect(found.value()).toEqual(searches[1]));
+  });
 
   it('asks for the areas at the top, an area and a climb', async () => {
     const server = TestBed.inject(Server);

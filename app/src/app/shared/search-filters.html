@@ -1,0 +1,54 @@
+<details #details [open]="isOpen()" (toggle)="isOpen.set(details.open)">
+  <summary>
+    Filters
+    @if (count()) {
+      ({{ count() }} set)
+    }
+  </summary>
+  <div class="filters" appKeepFocus>
+    <fieldset>
+      <legend>Type</legend>
+      <div class="boxes">
+        @for (type of types; track type.name) {
+          <label>
+            <input
+              type="checkbox"
+              [checked]="question().types.includes(type.name)"
+              (change)="toggleType(type.name)"
+            />
+            {{ type.text }}
+          </label>
+        }
+      </div>
+    </fieldset>
+    @for (range of ranges(); track range.kind) {
+      <fieldset>
+        <legend>
+          {{ range.title }} <span class="system small muted">{{ range.systemName }}</span>
+        </legend>
+        <div class="boxes">
+          @for (side of range.ends; track side.end) {
+            <label>
+              {{ side.end }}
+              <select #choice (change)="chooseGrade(range, side.end, choice.value)">
+                <option value="" [selected]="side.grade === null">any</option>
+                @for (step of range.steps; track step) {
+                  <option [value]="step" [selected]="side.grade === step">{{ step }}</option>
+                }
+              </select>
+            </label>
+          }
+        </div>
+      </fieldset>
+    }
+    <div class="boxes topo">
+      <label>
+        <input type="checkbox" [checked]="question().topo" (change)="toggleTopo()" />
+        Has a topo
+      </label>
+    </div>
+    @if (count()) {
+      <p><button type="button" (click)="clear()">Clear filters</button></p>
+    }
+  </div>
+</details>

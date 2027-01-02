@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { mapLink, serve, start, walk } from './server';
+import { mapLink, rowLink, serve, start, walk } from './server';
 
 const cargoToml = readFileSync(join(__dirname, '../../Cargo.toml'), 'utf8');
 const workspaceVersion = cargoToml.match(/^version = "(.+)"$/m)?.[1] ?? 'no version in Cargo.toml';
@@ -44,6 +44,18 @@ test('the reader of downloads is in the build, but the start does not load it', 
     expect(response.ok()).toBe(true);
     expect((await response.body()).subarray(0, 4)).toEqual(Buffer.from('\0asm'));
   }
+});
+
+test('a search without downloads does not load their reader', async ({ page }) => {
+  const loaded: string[] = [];
+  page.on('request', (request) => loaded.push(new URL(request.url()).pathname));
+  await serve(page);
+  await start(page);
+  await page.locator('header').getByRole('link', { name: 'Search' }).click();
+  await page.getByRole('searchbox').fill('long');
+  await expect(rowLink(page, 'Long Wall')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(loaded.filter((path) => path.endsWith('.wasm'))).toEqual(['/wasm/beta_core_bg.wasm']);
 });
 
 test('the map library is loaded only for the map', async ({ page }) => {

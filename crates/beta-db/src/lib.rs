@@ -8,6 +8,7 @@
 
 use std::fmt;
 
+pub mod import;
 pub mod load;
 pub mod map;
 pub mod object;

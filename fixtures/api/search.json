@@ -1,0 +1,110 @@
+{
+  "attribution": [
+    {
+      "text": "© OpenStreetMap contributors",
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "text": "OpenBeta",
+      "url": "https://openbeta.io/"
+    }
+  ],
+  "license": {
+    "name": "ODbL-1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
+  "search": {
+    "areas": {
+      "count": 1,
+      "items": [
+        {
+          "area": {
+            "climb_count": 5,
+            "first_climbs": [],
+            "has_hazards": false,
+            "id": "00000000-0000-0000-0000-000000000001",
+            "is_placed": true,
+            "kind": "crag",
+            "name": "Long Wall",
+            "other_names": [],
+            "place": {
+              "latitude": 37.7004,
+              "longitude": -83.7004,
+              "what": "centre"
+            }
+          },
+          "climb": null,
+          "has_hazard_above": false,
+          "other_name": null,
+          "path": [
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000005",
+              "is_placed": true,
+              "name": "Kentucky"
+            },
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000004",
+              "is_placed": true,
+              "name": "Red River Gorge"
+            }
+          ]
+        }
+      ]
+    },
+    "climbs": {
+      "count": 1,
+      "items": [
+        {
+          "area": null,
+          "climb": {
+            "grade": {
+              "is_readable": true,
+              "system": "yds",
+              "text": "5.7",
+              "uncertain": false
+            },
+            "has_hazards": true,
+            "has_other_grades": true,
+            "id": "00000000-0000-0000-0000-000000000013",
+            "may_be_closed": true,
+            "name": "Long",
+            "safety": {
+              "is_dangerous": true,
+              "text": "R"
+            },
+            "styles": [
+              "sport"
+            ]
+          },
+          "has_hazard_above": true,
+          "other_name": null,
+          "path": [
+            {
+              "has_hazards": false,
+              "id": "00000000-0000-0000-0000-000000000001",
+              "is_placed": true,
+              "name": "Long Wall"
+            },
+            {
+              "has_hazards": true,
+              "id": "00000000-0000-0000-0000-000000000014",
+              "is_placed": true,
+              "name": "Made-up Wall"
+            }
+          ]
+        }
+      ]
+    },
+    "in_area": null,
+    "similar": {
+      "count": 0,
+      "items": []
+    },
+    "unclear": {
+      "count": 0,
+      "items": []
+    }
+  }
+}

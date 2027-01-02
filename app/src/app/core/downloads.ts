@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, Signal, computed, inject, signal } from '@angular/core';
-import { Answer, CragEntry, MapFile } from './api-types';
+import { Answer, CragEntry, MapFile, SearchAnswer } from './api-types';
 import { failOn, until } from './cancel';
 import { DeviceFiles } from './device-files';
 import { newestMaps, readMapName } from './map-name';
-import { Asked, PackProblem, PackReaders } from './pack-reader';
+import { Asked, PackProblem, PackReaders, SearchText } from './pack-reader';
+import { SearchQuestion, textOf } from './search-question';
 import { Server, isNoAnswer } from './server';
 
 /** What is inside a pack, as `beta-pack` says it. */
@@ -81,6 +82,31 @@ export interface Found {
   readonly body: unknown;
   readonly downloadedAt: string;
 }
+
+/** What a search finds in the downloads, and what it did not search. */
+export interface SearchedDownloads {
+  /** `null` if there is a problem, or if no download can be searched. */
+  readonly answer: SearchAnswer | null;
+  /** Of the oldest download that counts. */
+  readonly downloadedAt: string | null;
+  /** The areas that were searched. The server leaves them out. */
+  readonly areas: readonly string[];
+  /** The limit is completely in a download, so the server is not needed. */
+  readonly isComplete: boolean;
+  /** The names of the downloads that can't be searched. `null` for one without a name. */
+  readonly unreadable: readonly (string | null)[];
+  /** The package does not load, or the list of downloads can't be read. */
+  readonly hasFailed: boolean;
+}
+
+const NOT_SEARCHED: SearchedDownloads = {
+  answer: null,
+  downloadedAt: null,
+  areas: [],
+  isComplete: false,
+  unreadable: [],
+  hasFailed: false,
+};
 
 /** The format of a pack that this version of the app reads: `FORMAT` of `beta-pack`. */
 export const PACK_FORMAT = 1;
@@ -171,9 +197,20 @@ export class Downloads {
     const downloads = this.folders().map((folder) => this.describe(folder));
     const time = ({ state, info }: Download) =>
       state === 'unreadable' ? '' : (info?.downloaded_at ?? '');
-    // All times have the same format in UTC, so they can be compared as text.
-    return downloads.sort((a, b) => (time(a) < time(b) ? 1 : time(a) > time(b) ? -1 : 0));
+    return downloads.sort((a, b) => compareTexts(time(b), time(a)));
   });
+
+  /**
+   * What a search needs of `list`, the newest first. It stays the same while images and maps are
+   * stored, so that an open search is not repeated after each file.
+   */
+  private readonly infos = computed(
+    () =>
+      this.folders()
+        .map(({ current }) => current?.info)
+        .sort((a, b) => compareTexts(b?.downloaded_at ?? '', a?.downloaded_at ?? '')),
+    { equal: (a, b) => a.length === b.length && a.every((info, place) => info === b[place]) },
+  );
 
   /**
    * Of all packs, images and map files on the phone. A file that several downloads share counts
@@ -313,8 +350,23 @@ export class Downloads {
   answer(asked: Asked): Found | undefined | Promise<Found | undefined> {
     if (!this.isAvailable) return undefined;
     if (this.listState() !== 'reading') return this.find(asked);
+    return this.knownList().then(() => this.find(asked));
+  }
+
+  /**
+   * `null` if there are no downloads, or if this is not the app. Never fails. Not a promise if the
+   * index of the downloads is in memory. Reads signals, so that a new download counts.
+   */
+  search(question: SearchQuestion): SearchedDownloads | null | Promise<SearchedDownloads | null> {
+    if (!this.isAvailable) return null;
+    if (this.listState() !== 'reading') return this.searchList(question);
+    return this.knownList().then(() => this.searchList(question));
+  }
+
+  /** Ends after some time also without the list. */
+  private knownList(): Promise<void> {
     const timeout = new Promise<void>((resolve) => setTimeout(resolve, LIST_TIMEOUT_MS));
-    return Promise.race([this.known.promise, timeout]).then(() => this.find(asked));
+    return Promise.race([this.known.promise, timeout]);
   }
 
   /** The content of one of `maps`. */
@@ -346,20 +398,78 @@ export class Downloads {
         ? this.ask(asked, others)
         : { body: JSON.parse(text) as unknown, downloadedAt: info.downloaded_at };
     const fail = (error: unknown) => {
-      const isCurrent = this.folders().some(({ current }) => current?.info === info);
       // It was updated or deleted in the meantime, so the file is gone.
-      if (!isCurrent) return this.find(asked);
+      if (!this.isCurrent(info)) return this.find(asked);
       console.error(error);
       // The pack may be fine if only the reader did not load.
-      if (!(error instanceof PackProblem && error.kind === 'not loaded')) {
-        this.brokenPacks.update((paths) => new Set([...paths, path]));
-      }
+      if (!isNotLoaded(error)) this.markBroken(path);
       return this.ask(asked, others);
     };
     try {
       const load = () => this.files.readText(path);
       const text = this.readers.answer(path, asked, this.imagesAddress, load);
       return text instanceof Promise ? text.then(use, fail) : use(text);
+    } catch (error) {
+      return fail(error);
+    }
+  }
+
+  private isCurrent(info: DownloadInfo): boolean {
+    return this.folders().some(({ current }) => current?.info === info);
+  }
+
+  private markBroken(path: string): void {
+    if (this.brokenPacks().has(path)) return;
+    this.brokenPacks.update((paths) => new Set([...paths, path]));
+  }
+
+  // ---------- Search ----------
+
+  private searchList(
+    question: SearchQuestion,
+  ): SearchedDownloads | null | Promise<SearchedDownloads | null> {
+    const list = this.infos();
+    if (this.listState() !== 'read') return { ...NOT_SEARCHED, hasFailed: true };
+    if (!list.length) return null;
+    // Also those with a damaged pack. Otherwise marking one as broken would make the index new.
+    const infos = list.flatMap((info) => (info?.contents.format === PACK_FORMAT ? [info] : []));
+    const nameOf = (info: DownloadInfo | undefined) => info?.contents.name ?? null;
+    const nothing = { ...NOT_SEARCHED, unreadable: list.map(nameOf) };
+    if (!infos.length) return nothing;
+
+    const use = ({ text, skipped }: SearchText) => {
+      const failed = infos.filter((info) => skipped.has(packPath(info)));
+      // One was updated or deleted in the meantime, so its file is gone.
+      if (!failed.every((info) => this.isCurrent(info))) return this.searchList(question);
+      for (const info of failed) {
+        if (!this.brokenPacks().has(packPath(info))) console.error(skipped.get(packPath(info)));
+        this.markBroken(packPath(info));
+      }
+      const searched = infos.filter((info) => !skipped.has(packPath(info)));
+      if (!searched.length) return nothing;
+      const limit = question.in;
+      const whole = searched.filter(({ contents }) => limit && contents.ids.includes(limit));
+      return {
+        answer: JSON.parse(text) as SearchAnswer,
+        // The newest one is first.
+        downloadedAt: (whole.length ? whole : searched).at(-1)?.downloaded_at ?? null,
+        areas: searched.map(({ contents }) => contents.area),
+        isComplete: whole.length > 0,
+        unreadable: list.filter((info) => !info || !searched.includes(info)).map(nameOf),
+        hasFailed: false,
+      };
+    };
+    const fail = (error: unknown) => {
+      console.error(error);
+      return { ...NOT_SEARCHED, hasFailed: true };
+    };
+    try {
+      const packs = infos.map((info) => {
+        const key = packPath(info);
+        return { key, load: () => this.files.readText(key) };
+      });
+      const found = this.readers.search(packs, textOf(question));
+      return found instanceof Promise ? found.then(use).catch(fail) : use(found);
     } catch (error) {
       return fail(error);
     }
@@ -644,6 +754,16 @@ export function sourceOf(list: readonly Download[]): Answer | undefined {
 
 export function bytesOf(files: readonly { readonly bytes: number }[]): number {
   return files.reduce((sum, { bytes }) => sum + bytes, 0);
+}
+
+/** All times of downloads have the same format in UTC, so they can be compared as text. */
+function compareTexts(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Only the package is missing, so the pack may be fine. */
+function isNotLoaded(error: unknown): boolean {
+  return error instanceof PackProblem && error.kind === 'not loaded';
 }
 
 /** A folder without any `info` file is none. */

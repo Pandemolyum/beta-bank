@@ -155,6 +155,7 @@ name = "beta-pack"
 version = "0.1.0"
 dependencies = [
  "beta-core",
+ "form_urlencoded",
  "serde",
  "serde_json",
  "uuid",

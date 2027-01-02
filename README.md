@@ -2,7 +2,7 @@
 
 A mobile-first, offline-capable app for outdoor climbers: areas, routes and topos (photos with route lines drawn on them), built on open data from OpenStreetMap and Wikimedia Commons. Android comes first. The same build also runs as a web app.
 
-The project is at an early stage: two commands import the climbs of a region from OpenStreetMap and OpenBeta into a database, a third one the credits and copies of its photos from Wikimedia Commons, a fourth one cuts out its [map](docs/designs/phase-2c-map-view.md), a server answers questions about them, and the app shows them. There are two regions: Red River Gorge in Kentucky, and Falls of Lana in Vermont, which has photos with lines. A climber can walk from the country down to a climb, see it as a line on a photo, zoom in, and choose the grade systems and the unit of length in the settings. A map shows the crags with roads, footpaths, cliffs and the position of the climber. The data comes from the server on the development computer. The Android app can also [download](docs/designs/phase-2b-downloads.md) an area with its photos and its map, and then shows it without a network. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
+The project is at an early stage: two commands import the climbs of a region from OpenStreetMap and OpenBeta into a database, a third one the credits and copies of its photos from Wikimedia Commons, a fourth one cuts out its [map](docs/designs/phase-2c-map-view.md), a server answers questions about them, and the app shows them. There are two regions: Red River Gorge in Kentucky, and Falls of Lana in Vermont, which has photos with lines. A climber can walk from the country down to a climb, see it as a line on a photo, zoom in, and choose the grade systems and the unit of length in the settings. A [search](docs/designs/phase-2d-search-and-filters.md) finds climbs and areas by name, also with a typo, and climbs by grade and type. A map shows the crags with roads, footpaths, cliffs and the position of the climber. The data comes from the server on the development computer. The Android app can also [download](docs/designs/phase-2b-downloads.md) an area with its photos and its map, and then shows and searches it without a network. See the [feature spec](docs/FEATURES.md) and the [build plan](docs/designs/PLAN-OVERVIEW.md).
 
 ## Set up
 
@@ -51,7 +51,7 @@ Run these from `app/`.
 | `npm run import:commons -- <region>` | Asks [Wikimedia Commons](https://commons.wikimedia.org/) for the credits and the image addresses of the photos that have a line, and saves a [copy](#the-database) of each new or replaced photo. Run it after each `import:osm`. Red River Gorge has no such photo. |
 | `npm run import:map -- <region>` | Cuts the [map](#the-database) of the region out of the newest build of [Protomaps](https://docs.protomaps.com/basemaps/downloads), which is made from OpenStreetMap each day. Needs Docker and a network, and loads about 10 MB. Run it again for a newer map. |
 | `npm run server` | Starts the [server](#the-server) on `http://127.0.0.1:3000`. Ctrl+C ends it. |
-| `npm run check:packs` | Compares every answer from [packs](#packs) with the answer of the server, for all data in the database, and reports crags that are on no map. Needs `npm run server`, and `npm run wasm` after a change of the Rust code. `-- <id>` checks only one area. Run it after importing a new region. |
+| `npm run check:packs` | Compares every answer from [packs](#packs), and a sample of searches, with the answer of the server, for all data in the database, and reports crags that are on no map. Needs `npm run server`, and `npm run wasm` after a change of the Rust code. `-- <id>` checks only one area. Run it after importing a new region. |
 | `npm run test:db` | Runs the tests of the imports and of the server that need the database, each in a database of its own |
 | `npm run android:apk` | Builds a debug APK from the last production build |
 | `npm run android:run` | Installs and starts the last production build on an emulator or phone. `-- --target <id>` selects the device; `adb devices` lists the IDs. |
@@ -98,6 +98,7 @@ The app keeps each answer for 5 minutes. After a new import, reload the page or 
 | `GET /v1/images/<name>` | One copy of a photo. The name is in the pack. |
 | `GET /v1/map` | All crags with their positions, and the current map file of each region |
 | `GET /v1/maps/<name>` | A map file, or the part that the header `Range` asks for |
+| `GET /v1/search?q=<text>` | The [climbs and areas](#search) with this name |
 
 Start at the top, and follow the `id` of an area down to a climb:
 
@@ -111,6 +112,18 @@ curl http://127.0.0.1:3000/v1/areas
 - **Other web pages:** every web page may read the answers, because the data is public (`Access-Control-Allow-Origin: *`).
 - **Address:** only this computer can reach the server. `BETA_LISTEN=<address>:<port>` changes that, but there is no TLS, no login and no limit on requests.
 - **Format:** the designs of [Phase 1c](docs/designs/phase-1c-read-api.md#the-json-format), [Phase 1d](docs/designs/phase-1d-area-and-climb-screens.md#changes-to-the-json-format) and [Phase 1f](docs/designs/phase-1f-topo-viewer.md#the-json-format) describe all fields. [`fixtures/api/`](fixtures/README.md#api) has whole answers.
+
+### Search
+
+`/v1/search` finds climbs and areas by name, and climbs by grade, type and photo lines. For example, all sport climbs from 5.10a to 5.11a whose name contains "wall":
+
+```sh
+curl "http://127.0.0.1:3000/v1/search?q=wall&types=sport&routes=yds:5.10a:5.11a"
+```
+
+- **Values:** the [design](docs/designs/phase-2d-search-and-filters.md#the-request) describes all of them. A value that can't be read gives HTTP 400.
+- **Limit:** each list has at most 100 entries, and the count of all.
+- **Memory:** the first search reads all climbs and keeps an index of them, which needs about 12 MB today. The first search after each import makes it again, in about half a second, and other requests wait for that long.
 
 ### Packs
 
@@ -133,9 +146,11 @@ CI builds the APK but doesn't run it. Check it by hand at the end of each phase 
 7. Walk to "The Box" in Vermont: through "2. Central Vermont", "Lake Dunmore/Falls of Lana", "Box, The" and "The North Overhangs". It must have two photos, each with its credit and one yellow line. Open the second one, zoom in with two fingers, and tap the lower part of the yellow line: "The Box" and "The Box (Left)" must be offered. Open one, and go back twice with the gesture of the system: first to the photo with the same choice, and then to the climb.
 8. Open "Settings" and choose French and feet. Go back: the grades must have `≈`. Swipe the app away and start it again: the choice must still be there. Choose "As recorded" again at the end.
 9. Stop the server and start the app again: it must say "Can't reach the server". After the server has started, "Try again" must work.
-10. Open Vermont, tap "Download this area", and agree to the map and 4 photos with 10.2 MB. Turn on airplane mode, swipe the app away, and start it again: the page must list Vermont. Walk to "The Box" as in step 7: both photos must have their lines and credits, and the page the date of the download. "USA" must say "This page is not in your downloads."
-11. Still in airplane mode, open "Falls of Lana" and tap "Map": all its crags must be on the screen, with roads around them. Zoom in with two fingers until footpaths are visible, and tap a crag: it must be in the list below the map, with the date of the download. Open it and go back: the map must have the same view. Tap the button with the dot, and allow the precise location: outside, a blue dot must appear where you are, after a minute at most.
-12. Turn airplane mode off. On the page "Downloads", tap "Update": it must not ask anything. Then delete the download. `adb shell run-as dev.local.betabank ls -R files/downloads` must show no file of it.
+10. Tap "Search" and type "creap show", with this typo: three climbs "Creep Show" must be under "Similar names". Open one and go back with the gesture of the system: the same results must be there. Delete the text, open "Filters", and choose routes from 5.10a to 5.11a: with both regions, the list must have about 900 climbs.
+11. Open Vermont, tap "Download this area", and agree to the map and 4 photos with 10.2 MB. Turn on airplane mode, swipe the app away, and start it again: the page must list Vermont. Walk to "The Box" as in step 7: both photos must have their lines and credits, and the page the date of the download. "USA" must say "This page is not in your downloads."
+12. Still in airplane mode, and without the USB cable, which also leads to the server, search for "box": "The Box" must be under "In your downloads", and the other block must say "Can't reach the server."
+13. Still in airplane mode, open "Falls of Lana" and tap "Map": all its crags must be on the screen, with roads around them. Zoom in with two fingers until footpaths are visible, and tap a crag: it must be in the list below the map, with the date of the download. Open it and go back: the map must have the same view. Tap the button with the dot, and allow the precise location: outside, a blue dot must appear where you are, after a minute at most.
+14. Turn airplane mode off. On the page "Downloads", tap "Update": it must not ask anything. Then delete the download. `adb shell run-as dev.local.betabank ls -R files/downloads` must show no file of it.
 
 - **Memory:** the emulator needs about 3 GB of free memory. On a computer with 8 GB, use a phone.
 - **APKs from CI:** they are signed with a different key than local builds. Run `adb uninstall dev.local.betabank` before switching between the two. This deletes the app's data.

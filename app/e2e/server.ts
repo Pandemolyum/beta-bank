@@ -2,13 +2,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
-import { Page, expect } from '@playwright/test';
+import { Locator, Page, expect } from '@playwright/test';
 import type {
   AreaAnswer,
   AreasAnswer,
   ClimbAnswer,
   MapAnswer,
   PhotoAnswer,
+  SearchAnswer,
 } from '../src/app/core/api-types';
 
 function load<T>(name: string): T {
@@ -20,7 +21,10 @@ const [region, longWall, crag] = ['region', 'long-wall', 'crag'].map((n) => load
 const climb = load<ClimbAnswer>('climb');
 const photo = load<PhotoAnswer>('photo');
 const map = load<MapAnswer>('map');
-export { climb, crag, longWall, photo, region };
+const search = load<SearchAnswer>('search');
+export { climb, crag, longWall, photo, region, search };
+
+export const SEARCH_PATH = '/v1/search';
 
 export const PHOTO_PATH = `/v1/photos/${encodeURIComponent(photo.photo.file)}`;
 
@@ -101,6 +105,8 @@ export const ANSWERS = new Map<string, unknown>([
   [`/v1/routes/${climb.route.id}`, climb],
   [PHOTO_PATH, photo],
   ['/v1/map', map],
+  // For every question.
+  [SEARCH_PATH, search],
   [PACK_PATH, PACK],
 ]);
 
@@ -176,6 +182,15 @@ export async function walk(page: Page, names: string[]): Promise<void> {
     await rowLink(page, name).click();
     await expect(heading(page)).toHaveText(name);
   }
+}
+
+/** Goes through the page with Tab until this link has the focus. */
+export async function tabTo(page: Page, link: Locator): Promise<void> {
+  for (let steps = 0; steps < 10; steps++) {
+    await page.keyboard.press('Tab');
+    if (await link.evaluate((element) => element === document.activeElement)) break;
+  }
+  await expect(link).toBeFocused();
 }
 
 export const scrollPosition = (page: Page) => page.evaluate(() => Math.round(window.scrollY));

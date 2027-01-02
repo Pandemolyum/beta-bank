@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
-import init, { buildCommit, coreVersion } from '../src/wasm/beta-core/beta_core.js';
+import init, { buildCommit, coreVersion, gradeSteps } from '../src/wasm/beta-core/beta_core.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url));
 
@@ -14,6 +14,14 @@ before(async () => {
 test('coreVersion returns the workspace version', () => {
   const cargoToml = read('../../Cargo.toml').toString();
   assert.equal(coreVersion(), cargoToml.match(/^version = "(.+)"$/m)[1]);
+});
+
+test('gradeSteps gives the grades of a system from easy to hard', () => {
+  const steps = gradeSteps('yds');
+  assert.equal(steps[0], '5.0');
+  assert.ok(steps.indexOf('5.10a') > steps.indexOf('5.9'));
+  assert.ok(gradeSteps('font').includes('6A+'));
+  assert.deepEqual(gradeSteps('saxon'), []);
 });
 
 test('buildCommit returns the commit', () => {

@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import type { CragEntry, MapFile } from './core/api-types';
+import type { CragEntry, MapFile, SearchAnswer } from './core/api-types';
 import { BETA_CORE_LOADER, BetaCore, BetaCoreApi } from './core/beta-core';
 import { DeviceFiles, FilesPlugin } from './core/device-files';
 import { answerFromDownload } from './core/download-answers';
@@ -17,7 +17,7 @@ import {
   PACK_FORMAT,
   Problem,
 } from './core/downloads';
-import { PACK_READER_LOADER, PackReaderApi } from './core/pack-reader';
+import { PACK_READER_LOADER, PackPackage, PackReaderApi, PackSearchApi } from './core/pack-reader';
 import { keepAnswers } from './core/server';
 import { Choices, PREFERENCES_PLUGIN, Settings } from './core/settings';
 import type { Crag } from './map/map-data';
@@ -215,6 +215,30 @@ export function fakePackReader(
   };
 }
 
+/** An answer without results. */
+export function fakeSearchAnswer(search: Partial<SearchAnswer['search']> = {}): SearchAnswer {
+  const nothing = { count: 0, items: [] };
+  const { license, attribution } = fakeContents();
+  const lists = { areas: nothing, climbs: nothing, similar: nothing, unclear: nothing };
+  return { license, attribution, search: { in_area: null, ...lists, ...search } };
+}
+
+/** Every search of it gives the same text, and counts its calls. */
+export class FakePackSearches {
+  text: string | undefined = JSON.stringify(fakeSearchAnswer());
+  readonly add = vi.fn<PackSearchApi['add']>();
+  readonly free = vi.fn<PackSearchApi['free']>();
+  readonly answer = vi.fn<PackSearchApi['answer']>(() => this.text);
+
+  readonly create = vi.fn((): PackSearchApi => this);
+}
+
+/** In place of the package `beta-pack`. */
+export const fakePackPackage = (
+  read: PackPackage['read'] = (pack, images) => fakePackReader(pack, images),
+  searches = new FakePackSearches(),
+): PackPackage => ({ read, createSearch: searches.create });
+
 /** In bytes, and not in characters: a "©" has two. */
 export const sizeOf = (pack: FakePack) => new Blob([JSON.stringify(pack)]).size;
 
@@ -242,10 +266,7 @@ export function putDownload(
 /** Downloads with files in memory and made-up packs. */
 export const provideDownloads = (files: FakeDeviceFiles) => [
   { provide: DeviceFiles, useValue: files },
-  {
-    provide: PACK_READER_LOADER,
-    useValue: async () => (pack: string, images: string) => fakePackReader(pack, images),
-  },
+  { provide: PACK_READER_LOADER, useValue: async () => fakePackPackage() },
 ];
 
 /** A download with these contents, as `Downloads` lists it. */
@@ -317,6 +338,7 @@ export class FakeDownloads {
   readonly cancel = vi.fn<Downloads['cancel']>();
   readonly remove = vi.fn<Downloads['remove']>(async () => undefined);
   readonly answer = () => undefined;
+  readonly search = vi.fn<Downloads['search']>(() => null);
   /** From old IDs to new ones. */
   readonly newIds = signal<Readonly<Record<string, string>>>({});
   readonly currentId = (area: string) => this.newIds()[area] ?? area;
@@ -388,6 +410,15 @@ const LENGTHS = new Map([
   ['30.48 m to ft', 100],
 ]);
 
+/** Some grades of each system, from easy to hard. */
+const STEPS = new Map([
+  ['yds', ['5.8', '5.9', '5.10a', '5.10b', '5.11a', '5.12a']],
+  ['french', ['5b', '5c', '6a', '6a+', '7a+']],
+  ['uiaa', ['5', '5+', '6-', '6']],
+  ['hueco', ['V2', 'V3', 'V4', 'V5']],
+  ['font', ['5C', '5C+', '6A', '6A+']],
+]);
+
 /** Calls `free` for each object that the app frees. No line has a distance unless a test says so. */
 export function fakeBetaCore(
   free: () => void = () => undefined,
@@ -397,6 +428,7 @@ export function fakeBetaCore(
     lineDistance,
     coreVersion: () => '1.2.3',
     buildCommit: () => 'abc123',
+    gradeSteps: (system) => STEPS.get(system) ?? [],
     showGrade: (system, text, ...chosen) => {
       const systems = chosen.filter((other) => other !== undefined);
       const target = systems.find((other) => GRADES.has(`${system} ${text} to ${other}`));

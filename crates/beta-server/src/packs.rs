@@ -31,7 +31,7 @@ pub async fn pack(
 ) -> Result<Response, Error> {
     let id = read_id(id)?;
     let mut tx = begin(&pool).await?;
-    let pack = pack::load(&mut tx, id).await?;
+    let pack = pack::load(&mut tx, id, Some(pack::MAX_CLIMBS)).await?;
     tx.commit().await?;
     let pack = pack.ok_or(Error::NotFound)?;
     let text = pack

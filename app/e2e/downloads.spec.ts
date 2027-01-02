@@ -244,6 +244,10 @@ test('the page "Downloads" fits into a small window, and the keyboard is enough'
 test('a browser has no downloads', async ({ page }) => {
   await serve(page);
   await start(page);
-  await expect(page.locator('header').getByRole('link')).toHaveText(['Beta Bank', 'Settings']);
+  await expect(page.locator('header').getByRole('link')).toHaveText([
+    'Beta Bank',
+    'Search',
+    'Settings',
+  ]);
   await expect(button(page, 'Download this area')).toHaveCount(0);
 });

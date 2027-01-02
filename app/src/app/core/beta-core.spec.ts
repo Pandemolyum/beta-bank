@@ -12,6 +12,14 @@ function createService(loader: (url: URL) => Promise<BetaCoreApi>): BetaCore {
 }
 
 describe('BetaCore', () => {
+  it('has the grades of a system only after the package is loaded', async () => {
+    const service = createService(async () => fakeApi);
+    expect(service.gradeSteps('yds')).toEqual([]);
+    await service.load();
+    expect(service.gradeSteps('hueco')).toEqual(['V2', 'V3', 'V4', 'V5']);
+    expect(service.gradeSteps('saxon')).toEqual([]);
+  });
+
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });

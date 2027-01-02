@@ -164,6 +164,44 @@ pub struct TopoLine {
     pub path: Option<TopoPath>,
 }
 
+impl Style {
+    /// All that have a name of their own.
+    const KNOWN: [Style; 10] = [
+        Style::Sport,
+        Style::Trad,
+        Style::Boulder,
+        Style::TopRope,
+        Style::Alpine,
+        Style::Ice,
+        Style::Mixed,
+        Style::Aid,
+        Style::DeepWater,
+        Style::Snow,
+    ];
+
+    /// As in the answers of the API.
+    pub fn name(&self) -> &str {
+        match self {
+            Style::Sport => "sport",
+            Style::Trad => "trad",
+            Style::Boulder => "boulder",
+            Style::TopRope => "top_rope",
+            Style::Alpine => "alpine",
+            Style::Ice => "ice",
+            Style::Mixed => "mixed",
+            Style::Aid => "aid",
+            Style::DeepWater => "deep_water",
+            Style::Snow => "snow",
+            Style::Other(text) => text,
+        }
+    }
+
+    /// The opposite of `name`. `None` for an unknown name.
+    pub fn from_name(name: &str) -> Option<Style> {
+        Style::KNOWN.into_iter().find(|style| style.name() == name)
+    }
+}
+
 impl Route {
     pub fn new(id: String) -> Route {
         Route {
@@ -459,6 +497,16 @@ mod tests {
             grades: Vec::new(),
             length: Some(Length::read(length, Covers::NotStated)),
             hazards: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_style_reads_as_the_same_style() {
+        for style in Style::KNOWN {
+            assert_eq!(Style::from_name(style.name()), Some(style));
+        }
+        for unknown in ["sprot", "Sport", "via ferrata", ""] {
+            assert_eq!(Style::from_name(unknown), None, "{unknown}");
         }
     }
 

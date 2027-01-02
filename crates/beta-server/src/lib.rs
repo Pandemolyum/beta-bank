@@ -2,8 +2,9 @@
 //!
 //! The design is in `docs/designs/phase-1c-read-api.md`, that of the photos in
 //! `docs/designs/phase-1f-topo-viewer.md`, that of the packs in
-//! `docs/designs/phase-2a-region-packs.md`, and that of the map in
-//! `docs/designs/phase-2c-map-view.md`.
+//! `docs/designs/phase-2a-region-packs.md`, that of the map in
+//! `docs/designs/phase-2c-map-view.md`, and that of the search in
+//! `docs/designs/phase-2d-search-and-filters.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -30,10 +31,12 @@ use uuid::Uuid;
 mod error;
 mod maps;
 mod packs;
+mod search;
 
 use error::Error;
 pub use maps::MapFolder;
 pub use packs::PhotoFolder;
+use search::SharedIndex;
 
 const MAX_CONNECTIONS: u32 = 5;
 /// How long a request waits for a connection.
@@ -74,6 +77,7 @@ struct AppState {
     pool: PgPool,
     photos: PhotoFolder,
     maps: MapFolder,
+    index: SharedIndex,
 }
 
 impl FromRef<AppState> for PgPool {
@@ -94,8 +98,20 @@ impl FromRef<AppState> for MapFolder {
     }
 }
 
+impl FromRef<AppState> for SharedIndex {
+    fn from_ref(state: &AppState) -> SharedIndex {
+        state.index.clone()
+    }
+}
+
 pub fn router(pool: PgPool, photos: PhotoFolder, maps: MapFolder) -> Router {
-    let state = AppState { pool, photos, maps };
+    let state = AppState {
+        pool,
+        photos,
+        maps,
+        // The first search makes it.
+        index: SharedIndex::default(),
+    };
     Router::new()
         .route("/v1/areas", get(top_areas))
         .route("/v1/areas/{id}", get(area))
@@ -105,6 +121,7 @@ pub fn router(pool: PgPool, photos: PhotoFolder, maps: MapFolder) -> Router {
         .route("/v1/images/{name}", get(packs::image))
         .route("/v1/map", get(maps::map))
         .route("/v1/maps/{name}", get(maps::file))
+        .route("/v1/search", get(search::search))
         .fallback(async || Error::NotFound)
         .method_not_allowed_fallback(async || Error::MethodNotAllowed)
         // After the fallbacks, so that errors have the header too.

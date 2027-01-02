@@ -12,6 +12,7 @@ import {
   FakeDownloads,
   SERVER_PROVIDERS,
   choose,
+  clean,
   loadBetaCore,
   provideBrowserParts,
   spokenText,
@@ -288,7 +289,7 @@ describe('Area', () => {
     const section = page.querySelector('app-download-area');
     // Below the warnings and the link to the map, and above the lists.
     const link = section?.previousElementSibling;
-    expect(link?.textContent?.trim()).toBe('Map');
+    expect(clean(link)).toBe('Map Search in this area');
     expect(link?.previousElementSibling?.tagName).toBe('APP-WARNINGS');
     section?.querySelector('button')?.click();
     expect(downloads.start).toHaveBeenCalledExactlyOnceWith(crag.area.id);
@@ -298,6 +299,13 @@ describe('Area', () => {
     const page = await render(crag);
     const links = [...page.querySelectorAll('a')].filter((link) => link.textContent === 'Map');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([`/map?area=${crag.area.id}`]);
+  });
+
+  it('has a link to a search in it, with the ID of the answer', async () => {
+    const page = await render(crag);
+    const links = [...page.querySelectorAll('a')];
+    const link = links.find((link) => clean(link) === 'Search in this area');
+    expect(link?.getAttribute('href')).toBe(`/search?in=${crag.area.id}`);
   });
 
   it('has no button for a download in a browser', async () => {

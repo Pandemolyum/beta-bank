@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { asApp } from './device';
 import {
   ANSWERS,
   WAY,
@@ -9,6 +10,7 @@ import {
   scrollPosition,
   serve,
   start,
+  tabTo,
   tooLow,
   walk,
 } from './server';
@@ -108,11 +110,7 @@ test('the keyboard is enough to reach a climb', async ({ page }) => {
     await expect(heading(page)).toBeFocused();
     const link = rowLink(page, name);
     // From the heading, Tab goes through the links in their order.
-    for (let steps = 0; steps < 10; steps++) {
-      await page.keyboard.press('Tab');
-      if (await link.evaluate((element) => element === document.activeElement)) break;
-    }
-    await expect(link).toBeFocused();
+    await tabTo(page, link);
     await page.keyboard.press('Enter');
     await expect(heading(page)).toHaveText(name);
   }
@@ -125,6 +123,27 @@ test('the pages work without beta-core', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('core-error')).not.toBeEmpty();
   await expect(heading(page)).toHaveText('Red River Gorge');
+});
+
+test('the header fits into a narrow window', async ({ page }) => {
+  // With the link to the downloads too.
+  await asApp(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await serve(page);
+  await start(page);
+  const header = page.locator('header');
+  await expect(header.getByRole('link')).toHaveText([
+    'Beta Bank',
+    'Search',
+    'Downloads',
+    'Settings',
+  ]);
+  for (const link of await header.getByRole('link').all()) {
+    const box = await link.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 test('every link and button is at least 44 pixels high', async ({ page }) => {

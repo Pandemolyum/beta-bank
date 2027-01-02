@@ -6,6 +6,8 @@
 
 header {
   display: flex;
+  // The links go to a second line in a narrow window.
+  flex-wrap: wrap;
   justify-content: space-between;
   // The header is as wide as the window, but its text starts and ends where that of the page does.
   padding: 0 calc(var(--space) + max(0px, (100vw - var(--page-width)) / 2));
@@ -29,7 +31,8 @@ header {
 
 .links {
   display: flex;
-  gap: var(--space);
+  flex-wrap: wrap;
+  gap: 0 var(--space);
 }
 
 main,

@@ -13,8 +13,11 @@
   @if (downloadedAt(); as downloadedAt) {
     <app-download-note [downloadedAt]="downloadedAt" />
   }
-  <p>
+  <p class="tools">
     <a class="touch-link" routerLink="/map" [queryParams]="{ area: area.id }">Map</a>
+    <a class="touch-link" routerLink="/search" [queryParams]="{ in: area.id }"
+      >Search in this area</a
+    >
   </p>
   @if (canDownload) {
     <app-download-area [area]="area.id" />

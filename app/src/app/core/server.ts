@@ -12,9 +12,17 @@ import {
 } from '@angular/common/http';
 import { InjectionToken, Service, Signal, computed, inject } from '@angular/core';
 import { Observable, TimeoutError, filter, map, of, tap, timeout } from 'rxjs';
-import { AreaAnswer, AreasAnswer, ClimbAnswer, MapAnswer, PhotoAnswer } from './api-types';
+import {
+  AreaAnswer,
+  AreasAnswer,
+  ClimbAnswer,
+  MapAnswer,
+  PhotoAnswer,
+  SearchAnswer,
+} from './api-types';
 import { until } from './cancel';
 import type { Asked } from './pack-reader';
+import { SearchQuestion, toParams } from './search-question';
 
 /** The read API. A phone needs `adb reverse tcp:3000 tcp:3000`. */
 export const SERVER_URL = new InjectionToken('SERVER_URL', {
@@ -61,6 +69,25 @@ export class Server {
   /** All crags and map files. Call it in an injection context. */
   map(): HttpResourceRef<MapAnswer | undefined> {
     return httpResource<MapAnswer>(() => ({ url: this.address('map'), timeout: TIMEOUT_MS }));
+  }
+
+  /**
+   * What fits the question, apart from the areas in `without` and everything in them. `undefined`
+   * sends nothing. Call it in an injection context.
+   */
+  search(
+    asked: Signal<
+      { readonly question: SearchQuestion; readonly without: readonly string[] } | undefined
+    >,
+  ): HttpResourceRef<SearchAnswer | undefined> {
+    return httpResource<SearchAnswer>(() => {
+      const search = asked();
+      if (!search) return undefined;
+      const { question, without } = search;
+      const params = new URLSearchParams(toParams(question));
+      if (without.length) params.set('without', without.join(','));
+      return { url: `${this.address('search')}?${params}`, timeout: TIMEOUT_MS };
+    });
   }
 
   /** A part of a map file. Fails after 10 s. */

@@ -3,6 +3,7 @@ import init, {
   LengthReading,
   buildCommit,
   coreVersion,
+  gradeSteps,
   lineDistance,
   showGrade,
 } from '../../wasm/beta-core/beta_core';
@@ -11,6 +12,7 @@ import init, {
 export interface BetaCoreApi {
   coreVersion(): string;
   buildCommit(): string;
+  gradeSteps(system: string): string[];
   showGrade(
     system: string,
     text: string,
@@ -56,7 +58,8 @@ export const BETA_CORE_LOADER = new InjectionToken<(url: URL) => Promise<BetaCor
     providedIn: 'root',
     factory: () => async (url: URL) => {
       await init({ module_or_path: url });
-      return { coreVersion, buildCommit, showGrade, readLength: LengthReading.read, lineDistance };
+      const readLength = LengthReading.read;
+      return { coreVersion, buildCommit, gradeSteps, showGrade, readLength, lineDistance };
     },
   },
 );
@@ -122,6 +125,14 @@ export class BetaCore {
         shown.free();
       }
     });
+  }
+
+  /**
+   * All grades of a system, from easy to hard. Empty for an unknown one, and if the package is not
+   * loaded. Never throws.
+   */
+  gradeSteps(system: string): readonly string[] {
+    return this.read<readonly string[]>([], (api) => api.gradeSteps(system));
   }
 
   /** Rounded for display. `null` if the length stays as recorded. Never throws. */

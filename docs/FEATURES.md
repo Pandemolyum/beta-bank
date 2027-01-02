@@ -1,6 +1,6 @@
 # Beta Bank — Feature Specification
 
-> Status: draft · Last updated: 2027-01-01
+> Status: draft · Last updated: 2027-01-02
 >
 > Build order: [designs/PLAN-OVERVIEW.md](designs/PLAN-OVERVIEW.md)
 
@@ -90,6 +90,8 @@ B1 and B3 have worked **online only** since 2026-12-25 ([design](designs/phase-1
 
 B2 works since 2027-01-01 ([design](designs/phase-2c-map-view.md)): each area has a link to a map of all crags, which starts at this area. It shows crags and no single climbs, because many climbs have only the position of their crag. The map already shows the position of the climber, so this part of B6 is in the MVP (decided 2027-01-01).
 
+B4 works since 2027-01-02 ([design](designs/phase-2d-search-and-filters.md)), in the downloads without a network, and on the server for everything else. One page finds climbs and areas by name, also with a typo, and climbs by grade, type and "has topo". A link on the page of each area limits it to this area, which is the filter for a sector. The filters don't apply to the map.
+
 ### 3.2 Offline
 
 | # | Feature | Tier |
@@ -167,11 +169,12 @@ S1 has worked since 2026-12-26 ([design](designs/phase-1e-grade-system-and-units
 │   │     • topo path geometry (smoothing, hit-testing,             │
 │   │       wikimedia_commons:path encode/decode)                   │
 │   │     • image resize/compress                                   │
-│   │     • offline search index                                    │
+│   │     • rules of the search: names, typos, grades, types        │
 │   │     • sync engine (outbox, delta merge, conflict resolution)  │
 │   │                                                               │
 │   ├── Reader of packs → WASM (`beta-pack` crate), loaded only     │
-│   │     for a downloaded area                                     │
+│   │     for a downloaded area; also makes the search index        │
+│   │     from the packs, in memory                                 │
 │   │                                                               │
 │   └── Local storage: filesystem for packs, images and PMTiles,    │
 │        SQLite (Capacitor plugin) for what the climber writes      │
@@ -244,7 +247,9 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **Local edits are records from a user.** There is no separate flag. Importing a source again never changes them.
 - **Original data is the authority.** The other fields are read from it, and can be read again if a parser improves. `Grade` and `Length` are never written back to OSM.
 - **A length of 0 is unknown** (decided 2026-12-23), whatever the source meant by it. The app never shows 0 m.
-- **Grade filters.** A route matches when any part of its grade range is inside the filter. Routes with a missing or unreadable grade, or a wide span such as "3a to 6c", go into a separate "unclear grades" list with a count.
+- **Grade filters.** A route matches when any part of its grade range is inside the filter. Every clear grade of a climb counts, not only the one that lists show (decided 2027-01-02). Climbs with a missing or unreadable grade, or a wide span such as "3a to 6c", go into a separate "unclear" list with a count. Wide means more than 18 rows of the grade table (decided 2027-01-02). If a climb has a clear grade too, its unclear ones don't count ([rules](designs/phase-2d-search-and-filters.md#grades)).
+- **A climb without a type is unclear** if the climber filters by type (decided 2027-01-02), and is in the same list ([rules](designs/phase-2d-search-and-filters.md#the-other-filters)).
+- **A search covers the downloads and the server** (decided 2027-01-02). The results are in two blocks. The app sends the server the IDs of the downloaded areas, so that it leaves them out, and new climbs in a downloaded area are not found before an update ([rules](designs/phase-2d-search-and-filters.md#two-blocks-and-no-merging)).
 - **Trust in critical values** (decided 2026-12-14). Route length and anchor type show how far they can be trusted: unconfirmed (red, with a danger icon), confirmed by 5 users (warning sign), or confirmed by an admin (no warning). Unknown is its own state. A user's confirmation counts as soon as they report that the value is correct. A value reported as wrong goes back to red until a person has reviewed the report. AI may assist the reviewer but never decides. The code for this comes with the feature that collects confirmations ([open question 7](#6-open-questions)).
 - **Hazards** (decided 2026-12-25). Every OSM tag `climbing:hazard:<kind>` is a hazard, also if we don't know its kind, unless its value is `no`. The app shows it at the top of the page of its climb or area. A hazard of an area is also marked in the path above each climb in it. If no hazard is recorded, the app says nothing about hazards.
 - **Lists show one grade,** that of OpenBeta if it has one, with a mark if there are more (decided 2026-12-25). The page of a climb shows all grades with their sources, and says if [none of them overlap](designs/phase-1d-area-and-climb-screens.md#the-rules-in-beta-core).
@@ -257,7 +262,7 @@ The [Phase 0b design](designs/phase-0b-data-types-grades-topo.md#fields) explain
 - **A line gets a warning if its photo is newer than the last edit of the climb in OSM** (decided 2026-12-26), because it may be in the wrong place. The rule misses a replaced photo if someone edited the climb later for another reason ([details](designs/phase-1f-topo-viewer.md#when-a-line-may-be-in-the-wrong-place)).
 - **Markers on a line are "Not confirmed"** (decided 2026-12-26), such as bolts and anchors, because nobody can confirm them yet.
 - **The app loads photos directly from Wikimedia Commons** (decided 2026-12-26), so Wikimedia sees the IP address of each climber. **Packs use copies on our server** (decided 2026-12-31), at most 1920 pixels wide, because a photo that is replaced on Commons would not fit the lines and the credit in the pack. A copy is only used for the version of the photo that it was made from, and never after the photo is gone ([rules](designs/phase-2a-region-packs.md#copies-of-the-photos)).
-- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. There are two exceptions, both with the WASM package (decided 2026-12-26): the app converts grades and lengths for display itself, and it asks how far a tap is from each line on a photo. **Offline, the app applies them** (decided 2026-12-31): a pack has the untouched source data, and a second WASM package with the code of the server reads it. So an update of the app also improves packs that are already on the phone. An old app applies its old rules to new data, also to warnings.
+- **`beta-core` has these rules, and the server applies them** (decided 2026-12-25). The app only displays the results. There are three exceptions, all with the WASM package: the app converts grades and lengths for display itself, it asks how far a tap is from each line on a photo (both decided 2026-12-26), and it asks for the grades of a system, for the choices of the filter (decided 2027-01-02). **Offline, the app applies them** (decided 2026-12-31): a pack has the untouched source data, and a second WASM package with the code of the server reads it. So an update of the app also improves packs that are already on the phone. An old app applies its old rules to new data, also to warnings.
 - **The pages of a downloaded area always come from the download** (decided 2026-12-31), even with a network. Every such page shows the date of the download, and from day 30 on a warning ([rules](designs/phase-2b-downloads.md#what-the-climber-sees)).
 - **A download is updated only by a tap** (decided 2026-12-31). The new data is stored first and the photos after it, so that new hazards count at once. "Cancel" at the question about the photos changes nothing, also for an update.
 - **Downloads can overlap** (decided 2026-12-31). Each stays on its own, and a page comes from the newest one that has it.
