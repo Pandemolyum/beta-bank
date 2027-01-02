@@ -13,6 +13,8 @@ export const routes: Routes = [
   { path: 'photo', loadComponent: () => import('./pages/photo').then((file) => file.PhotoPage) },
   // The chosen area is a parameter, because the map also works without one.
   { path: 'map', loadComponent: () => import('./pages/map').then((file) => file.MapPage) },
+  // The question is in the parameters.
+  { path: 'search', loadComponent: () => import('./pages/search').then((file) => file.SearchPage) },
   {
     path: 'settings',
     loadComponent: () => import('./pages/settings').then((file) => file.SettingsPage),

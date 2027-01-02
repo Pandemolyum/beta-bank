@@ -50,9 +50,10 @@ describe('App', () => {
   it('has a link to the downloads only in the app', async () => {
     const links = () => [...document.querySelectorAll('header a')].map((link) => link.textContent);
     await render({ status: 'failed', message: 'no network' });
-    expect(links()).toEqual(['Beta Bank', 'Settings']);
+    expect(links()).toEqual(['Beta Bank', 'Search', 'Settings']);
     TestBed.resetTestingModule();
     await render({ status: 'failed', message: 'no network' }, true);
-    expect(links()).toEqual(['Beta Bank', 'Downloads', 'Settings']);
+    expect(links()).toEqual(['Beta Bank', 'Search', 'Downloads', 'Settings']);
+    expect(document.querySelector('.links a')?.getAttribute('href')).toBe('/search');
   });
 });

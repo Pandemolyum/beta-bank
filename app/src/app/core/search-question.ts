@@ -1,4 +1,5 @@
 import type { ParamMap } from '@angular/router';
+import { VALUES } from './settings';
 
 /** What a climber searches for. It is in the address of the page. */
 export interface SearchQuestion {
@@ -38,9 +39,6 @@ export const TYPES: readonly string[] = [
   ...['ice', 'mixed', 'aid', 'deep_water', 'snow'],
 ];
 
-/** The systems of each of the two filters for grades. */
-export const SYSTEMS = { routes: ['yds', 'french', 'uiaa'], boulders: ['hueco', 'font'] } as const;
-
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 /** All grades of a system, from easy to hard. Empty for an unknown one. */
@@ -54,8 +52,8 @@ export function readQuestion(params: ParamMap, steps: Steps): SearchQuestion {
     q: (params.get('q') ?? '').slice(0, MAX_TEXT),
     in: area && UUID.test(area) ? area.toLowerCase() : null,
     types: TYPES.filter((type) => types.includes(type)),
-    routes: readRange(params.get('routes'), SYSTEMS.routes, steps),
-    boulders: readRange(params.get('boulders'), SYSTEMS.boulders, steps),
+    routes: readRange(params.get('routes'), VALUES.routeGrades, steps),
+    boulders: readRange(params.get('boulders'), VALUES.boulderGrades, steps),
     topo: params.get('topo') === 'true',
   };
 }

@@ -1,0 +1,97 @@
+<app-page-heading text="Search" />
+<div role="search">
+  <label class="name" for="search-text">Name of a climb or an area</label>
+  <input
+    #field
+    id="search-text"
+    type="search"
+    enterkeyhint="search"
+    autocomplete="off"
+    autocorrect="off"
+    autocapitalize="off"
+    spellcheck="false"
+    [attr.maxlength]="maxText"
+    [value]="question().q"
+    (input)="typed(field.value)"
+    (keydown.enter)="field.blur()"
+  />
+  <div appKeepFocus>
+    @if (question().in) {
+      <p class="limit">
+        @if (!isNowhere()) {
+          <span>In {{ limitName() }}</span>
+        }
+        <button type="button" (click)="searchEverywhere()">Search everywhere</button>
+      </p>
+    }
+  </div>
+  <app-search-filters [question]="question()" (changed)="chosen($event)" />
+</div>
+
+<p class="visually-hidden" role="status">{{ spoken() }}</p>
+@if (isNothingAsked()) {
+  <p class="note">Type a name, or choose a filter.</p>
+} @else if (isNowhere()) {
+  <p class="note" role="status">This area was not found.</p>
+} @else {
+  @if (hasDownloads()) {
+    <section>
+      @if (hasHeadings()) {
+        <h2 class="block">{{ headings.downloads }}</h2>
+      }
+      @if (searched(); as searched) {
+        @for (name of searched.unreadable; track $index) {
+          <p class="note">
+            <app-mark>{{ name ?? 'Unknown area' }} can't be searched.</app-mark>
+            <a class="touch-link small" routerLink="/downloads">Update it.</a>
+          </p>
+        }
+        @if (searched.hasFailed) {
+          <p class="note" role="status">
+            <app-mark>Your downloads can't be searched. Start the app again.</app-mark>
+          </p>
+        }
+        @if (searched.answer; as answer) {
+          @if (searched.downloadedAt; as downloadedAt) {
+            <app-download-note [downloadedAt]="downloadedAt" />
+          }
+          <p class="small muted">New climbs in these areas appear after an update.</p>
+          <app-search-results
+            [answer]="answer"
+            [isInBlock]="hasHeadings()"
+            [open]="openInDownloads()"
+            (opened)="openList('downloads', $event)"
+          />
+        }
+      } @else {
+        <p class="note" role="status">Loading…</p>
+      }
+    </section>
+  }
+  @if (hasServer()) {
+    <section>
+      @if (hasHeadings()) {
+        <h2 class="block">{{ headings.server }}</h2>
+      }
+      @let server = this.server();
+      <div #serverBlock appKeepFocus [style.min-height.px]="keptHeight()">
+        @if (server.isWorking) {
+          <p class="note" role="status">Searching the server…</p>
+        } @else if (server.problem) {
+          <p class="note" role="status">{{ server.problem }}</p>
+          <p><button type="button" (click)="resource.reload()">Try again</button></p>
+        } @else if (server.answer) {
+          <app-search-results
+            [answer]="server.answer"
+            [isInBlock]="hasHeadings()"
+            [open]="openInServer()"
+            (opened)="openList('server', $event)"
+          />
+        }
+      </div>
+    </section>
+  }
+  @if (source(); as source) {
+    <app-attribution [answer]="source" />
+  }
+}

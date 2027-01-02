@@ -9,6 +9,9 @@ import {
   SOURCES,
   STYLES,
   climbCount,
+  endOfList,
+  resultCount,
+  showAllText,
   countText,
   filesText,
   hazardText,
@@ -143,6 +146,15 @@ describe('labels', () => {
         `Download not complete: ${withOlder}`,
       );
     }
+  });
+
+  it('counts results', () => {
+    expect([0, 1, 914].map(resultCount)).toEqual(['No results', '1 result', '914 results']);
+    expect(showAllText(35, 35)).toBe('Show all 35');
+    expect(showAllText(914, 100)).toBe('Show the first 100');
+    expect(endOfList(914, 100)).toBe(
+      'The first 100 of 914. Add a filter, or search in a smaller area.',
+    );
   });
 
   it('counts climbs', () => {

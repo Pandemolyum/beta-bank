@@ -9,6 +9,7 @@ import type {
   ClimbAnswer,
   MapAnswer,
   PhotoAnswer,
+  SearchAnswer,
 } from '../src/app/core/api-types';
 
 function load<T>(name: string): T {
@@ -20,7 +21,10 @@ const [region, longWall, crag] = ['region', 'long-wall', 'crag'].map((n) => load
 const climb = load<ClimbAnswer>('climb');
 const photo = load<PhotoAnswer>('photo');
 const map = load<MapAnswer>('map');
-export { climb, crag, longWall, photo, region };
+const search = load<SearchAnswer>('search');
+export { climb, crag, longWall, photo, region, search };
+
+export const SEARCH_PATH = '/v1/search';
 
 export const PHOTO_PATH = `/v1/photos/${encodeURIComponent(photo.photo.file)}`;
 
@@ -101,6 +105,8 @@ export const ANSWERS = new Map<string, unknown>([
   [`/v1/routes/${climb.route.id}`, climb],
   [PHOTO_PATH, photo],
   ['/v1/map', map],
+  // For every question.
+  [SEARCH_PATH, search],
   [PACK_PATH, PACK],
 ]);
 
