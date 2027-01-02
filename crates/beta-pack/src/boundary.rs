@@ -7,6 +7,7 @@
 use wasm_bindgen::prelude::*;
 
 use crate::reader::Reader;
+use crate::search::{Question, SearchIndex};
 
 /// Answers from a pack, with the texts that the server sends. It lives in Rust's memory, so
 /// TypeScript must call `free()`.
@@ -39,5 +40,30 @@ impl PackReader {
     /// What is inside, as JSON. `undefined` if it can't be written.
     pub fn contents(&self) -> Option<String> {
         self.0.contents()
+    }
+}
+
+/// Finds climbs and areas in several packs, with the texts that the server sends. It keeps what
+/// it needs, so the packs can be freed. TypeScript must call `free()`.
+#[wasm_bindgen]
+pub struct PackSearch(SearchIndex);
+
+#[wasm_bindgen]
+impl PackSearch {
+    #[wasm_bindgen(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> PackSearch {
+        PackSearch(SearchIndex::default())
+    }
+
+    /// What an earlier pack already has is skipped, so add the newest one first.
+    pub fn add(&mut self, pack: &PackReader) {
+        pack.0.add_to(&mut self.0);
+    }
+
+    /// `question` is the part of an address after `?`, as for `/v1/search`. `undefined` if it
+    /// can't be read.
+    pub fn answer(&self, question: &str) -> Option<String> {
+        self.0.answer(&Question::read(question)?)
     }
 }

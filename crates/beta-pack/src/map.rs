@@ -116,7 +116,7 @@ fn is_placed(parents: &Parents, id: Uuid) -> bool {
 }
 
 /// All areas above, each once and without itself. Sorted.
-fn above(parents: &Parents, id: Uuid) -> Vec<Uuid> {
+pub(crate) fn above(parents: &Parents, id: Uuid) -> Vec<Uuid> {
     let mut visited = BTreeSet::new();
     let mut next = vec![id];
     while let Some(child) = next.pop() {

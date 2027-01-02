@@ -14,9 +14,11 @@ use crate::answer::{self, AreaParts, Photos, areas_with_first_climbs, files, sor
 use crate::collect::{to_map, to_set};
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License};
 use crate::format::{FORMAT, IMAGE_TYPES, OpenBetaRow, OsmRow, Pack, is_sha256};
+use crate::json::path_step;
 use crate::map::{self, Children, CragEntry, MapRow, Parents, is_map_name};
 use crate::object::{self, Links, Loaded, Objects};
 use crate::photo::LoadedPhoto;
+use crate::search::{Around, SearchIndex};
 use crate::tree::{self, Above, Child, child_ids};
 
 /// Why a text can't be read as a pack.
@@ -63,6 +65,18 @@ pub struct Reader {
     maps: Option<Vec<MapRow>>,
 }
 
+/// Where a climb or an area is, for the index of the search.
+#[derive(Clone)]
+struct InTree {
+    /// The last area of the first path.
+    parent: Option<Uuid>,
+    is_placed: bool,
+    /// The names of the areas in the first path in lower case, each with its ID. Sorts the
+    /// climbs by their areas.
+    place: String,
+    around: Around,
+}
+
 /// What the app must know about a pack without opening it again, as JSON.
 #[derive(Serialize)]
 struct Contents<'a> {
@@ -106,7 +120,11 @@ impl Reader {
         if format != FORMAT {
             return Err(ReadError::OtherFormat(format));
         }
-        let pack: Pack = serde_json::from_str(pack)?;
+        Ok(Reader::from_pack(serde_json::from_str(pack)?, images))
+    }
+
+    /// Does not look at the number of the format.
+    pub fn from_pack(pack: Pack, images: &str) -> Reader {
         let inside = pack.inside.into_iter();
         let inside = to_map(inside.filter_map(|(id, what)| Some((id, what.read()?))));
 
@@ -143,7 +161,7 @@ impl Reader {
         if let Some(maps) = &mut maps {
             maps.retain(|map| is_map_name(&map.name));
         }
-        Ok(Reader {
+        Reader {
             area: pack.area,
             inside,
             old_ids: to_map(pack.old_ids),
@@ -158,7 +176,7 @@ impl Reader {
             climbs_on,
             copies,
             maps,
-        })
+        }
     }
 
     /// `None` if it can't be written as JSON. The app treats this as a damaged pack.
@@ -272,6 +290,121 @@ impl Reader {
         }
         let photos = self.photos(vec![file.to_string()]);
         serde_json::to_string(&answer::photo(&photos)?).ok()
+    }
+
+    /// Adds everything inside to the index of the search. What it already has is skipped, so add
+    /// the newest pack first.
+    pub fn add_to(&self, index: &mut SearchIndex) {
+        // Every area in the pack, read only once.
+        let mut ids = BTreeSet::new();
+        for (id, what) in &self.inside {
+            if *what == What::Area {
+                ids.insert(*id);
+            }
+        }
+        for (parent, _) in self.parents.values().flatten() {
+            ids.extend(*parent);
+        }
+        let areas = self.load_areas(ids.into_iter());
+
+        // By area, because a climb needs its number in the list of its page. An area that is not
+        // inside has a part of its list, in the same order.
+        for (area, children) in &self.children {
+            let climbs = child_ids(children, What::Route).filter(|id| !index.has(*id));
+            let climbs: Vec<Loaded<Route>> = climbs.filter_map(|id| self.load_route(id)).collect();
+            let sorted = sorted_routes(children, &climbs).into_iter();
+            // The same for all climbs that are only in this area.
+            let mut only_here = None;
+            for (number, (child, climb)) in sorted.enumerate() {
+                let parents = self.parents.get(&child.id);
+                let in_tree = if parents.is_some_and(|parents| parents.len() == 1) {
+                    if only_here.is_none() {
+                        only_here = self.in_tree(child.id, &areas);
+                    }
+                    only_here.clone()
+                } else {
+                    self.in_tree(child.id, &areas)
+                };
+                // A climb in two areas has its place where its page shows it first.
+                if let Some(in_tree) = in_tree
+                    && in_tree.parent == Some(*area)
+                {
+                    self.add_climb(index, child.id, climb, in_tree, number);
+                }
+            }
+        }
+        for (id, what) in &self.inside {
+            if index.has(*id) {
+                continue;
+            }
+            let Some(in_tree) = self.in_tree(*id, &areas) else {
+                continue;
+            };
+            match what {
+                What::Area => {
+                    if let Some(area) = areas.get(id) {
+                        let count = map::climb_count(&self.children, *id);
+                        index.add_area(*id, &area.item, in_tree.around, in_tree.is_placed, count);
+                    }
+                }
+                // Without a path, for example in a loop.
+                What::Route => {
+                    if let Some(climb) = self.load_route(*id) {
+                        self.add_climb(index, *id, &climb, in_tree, 0);
+                    }
+                }
+            }
+        }
+        for (id, area) in &areas {
+            if !self.inside.contains_key(id) {
+                index.add_above(*id, area.item.name());
+            }
+        }
+        index.add_old_ids(&self.old_ids);
+    }
+
+    /// `number` is its place in the list of its area.
+    fn add_climb(
+        &self,
+        index: &mut SearchIndex,
+        id: Uuid,
+        climb: &Loaded<Route>,
+        in_tree: InTree,
+        number: usize,
+    ) {
+        // Before the areas in the same area, whose names don't begin with `\u{1}`.
+        let place = format!("{}\u{1}{number:06}", in_tree.place);
+        // Only photos that can be shown are in `photos`.
+        let files = files([climb].into_iter());
+        let has_topo = files.iter().any(|file| self.photos.contains_key(file));
+        index.add_climb(id, &climb.item, in_tree.around, place, has_topo);
+    }
+
+    /// `None` if it can't be written as JSON.
+    fn in_tree(&self, id: Uuid, areas: &BTreeMap<Uuid, Loaded<Area>>) -> Option<InTree> {
+        let above = self.above(id);
+        let path = above.paths.first().map_or(&[][..], Vec::as_slice);
+        let mut place = String::new();
+        for step in path {
+            let name = areas.get(&step.id).and_then(|area| area.item.name());
+            // As in every list, an area without a name is last.
+            place.push_str(&name.map_or("\u{10ffff}".to_string(), str::to_lowercase));
+            place.push('\0');
+            // Names repeat.
+            place.push_str(&step.id.to_string());
+            place.push('\0');
+        }
+        let lowest = path.iter().skip(path.len().saturating_sub(2));
+        let lowest: Vec<_> = lowest.map(|step| path_step(step, areas)).collect();
+        let all = map::above(&self.parents, id);
+        let has_hazards = |id: &Uuid| areas.get(id).is_some_and(|area| area.item.has_hazards());
+        let has_hazard_above = all.iter().any(has_hazards);
+        Some(InTree {
+            parent: path.last().map(|step| step.id),
+            is_placed: above.is_placed.unwrap_or_default(),
+            place,
+            around: Around::new(all, &lowest, has_hazard_above)?,
+        })
     }
 
     /// The current ID, if it is inside and of this kind.

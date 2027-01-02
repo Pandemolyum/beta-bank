@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { before, test } from 'node:test';
-import init, { coreVersion, PackReader } from '../src/wasm/beta-pack/beta_pack.js';
+import init, { coreVersion, PackReader, PackSearch } from '../src/wasm/beta-pack/beta_pack.js';
 
 const IMAGES = 'https://example.org/images/';
 
@@ -126,6 +126,28 @@ test('a pack that is not understood is an error', () => {
   for (const damaged of ['', '<html>', fixture('pack').slice(0, -10)]) {
     assert.throws(() => PackReader.read(damaged, IMAGES), { message: /^damaged: / });
   }
+});
+
+test('a search finds a climb after its pack was freed', () => {
+  const search = new PackSearch();
+  withReader((reader) => search.add(reader));
+  const ask = (question) => search.answer(new URLSearchParams(question).toString());
+  const answer = JSON.parse(ask({ q: 'löng' }));
+  assert.deepEqual(Object.keys(answer), ['license', 'attribution', 'search']);
+  const [first] = answer.search.climbs.items;
+  assert.equal(first.climb.name, 'Long');
+  assert.ok(first.path.length > 0);
+  assert.equal(answer.search.areas.items[0].area.name, 'Long Wall');
+  // What can't be read is no empty result.
+  for (const question of [
+    { routes: 'yds:5.99:' },
+    { in: 'x' },
+    { types: 'sprot' },
+    { q: 'x'.repeat(101) },
+  ]) {
+    assert.equal(ask(question), undefined);
+  }
+  search.free();
 });
 
 test('the package also has the exports of beta-core', () => {

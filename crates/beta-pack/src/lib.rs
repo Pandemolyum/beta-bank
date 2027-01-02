@@ -27,4 +27,5 @@ pub mod map;
 pub mod object;
 pub mod photo;
 pub mod reader;
+pub mod search;
 pub mod tree;

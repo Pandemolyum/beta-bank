@@ -420,6 +420,22 @@ On a Pixel 11 Pro with Android 17 and WebView 159, in airplane mode:
 
 **An interrupted update:** the app was swiped away after 6.2 of 10.4 MB of the new map. In airplane mode, it then said "the new map is missing" and drew the old map after 814 ms. "Continue" loaded the pack and the whole map again, and then only the new map of the region was left. After deleting Kentucky, only the map of Falls of Lana was left.
 
+### Search
+
+Measured on 2027-01-02 with the finished package of step 2 of [Phase 2d](../designs/phase-2d-search-and-filters.md#a-trial-on-the-phone), which has 588,193 bytes, and the pack of Kentucky. The page and the pack came from the computer through USB.
+
+| | Pixel 11 Pro, Chrome 159, 3 new pages | The same, 6 more times on each page | Chromium 156 on the computer, first and later |
+|---|---|---|---|
+| Loading the package | 39 to 75 ms | | 16 ms |
+| Reading the text of the pack | 99 to 122 ms | 97 to 124 ms | 16 and 16 to 19 ms |
+| Opening the pack | 62 to 72 ms | 30 to 46 ms | 33 and 21 to 24 ms |
+| Making the index | 70 to 75 ms | 43 to 55 ms | 61 and 41 to 45 ms |
+| Searching for "creap show" | 2.1 to 2.3 ms | 0.6 to 0.9 ms | 1.4 and 0.4 to 0.7 ms |
+| **Together** | **329, 292 and 306 ms, so 306 ms in the median** | 184 to 230 ms | 130 and 81 to 91 ms |
+
+*   The limit was 400 ms. We had expected less than 250 ms. About a third is reading the text through USB. In the app, the text comes from a file on the phone, which took [35 to 89 ms](../designs/phase-2b-downloads.md#what-we-have-already-tried) on an emulator.
+*   **Memory of the package:** 16.3 MB after the first index and after the seventh one. With two packs of Kentucky open at the same time, and two indexes, 30.7 MB.
+
 ## What other apps do
 
 | App | Approach | Problem |

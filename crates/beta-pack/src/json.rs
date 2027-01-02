@@ -14,13 +14,14 @@ use beta_core::route::{
 use beta_core::source::{Source, SourceInfo};
 use beta_core::topo::{Marker, Point};
 use serde::Serialize;
+use serde_json::value::RawValue;
 use uuid::Uuid;
 
 use crate::credit::{ATTRIBUTION, Attribution, LICENSE, License, source_url};
 use crate::map::MapRow;
 use crate::object::Loaded;
 use crate::photo::LoadedPhoto;
-use crate::tree::{Above, Child};
+use crate::tree::{Above, Child, Step};
 
 #[derive(Serialize)]
 pub struct Answer<'a> {
@@ -50,6 +51,9 @@ pub enum Content<'a> {
     Map {
         crags: Vec<CragEntry<'a>>,
         maps: &'a [MapRow],
+    },
+    Search {
+        search: SearchJson<'a>,
     },
 }
 
@@ -179,6 +183,44 @@ pub struct CragEntry<'a> {
     pub places_apart: Option<u32>,
     /// All areas above, each once and without itself. Sorted.
     pub above: Vec<Uuid>,
+}
+
+/// The results of a search.
+#[derive(Serialize)]
+pub struct SearchJson<'a> {
+    /// The area of the limit. `None` if nobody knows it, too.
+    pub in_area: Option<InAreaJson<'a>>,
+    pub areas: SearchListJson<'a>,
+    pub climbs: SearchListJson<'a>,
+    /// Areas and climbs that fit only with a typo.
+    pub similar: SearchListJson<'a>,
+    /// Climbs whose grade or type says too little for the filters.
+    pub unclear: SearchListJson<'a>,
+}
+
+#[derive(Serialize)]
+pub struct InAreaJson<'a> {
+    pub id: Uuid,
+    pub name: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+pub struct SearchListJson<'a> {
+    /// Of all that fit. `items` has only the first ones.
+    pub count: usize,
+    pub items: Vec<SearchEntryJson<'a>>,
+}
+
+/// Either `climb` or `area` is there, as in every list.
+#[derive(Serialize)]
+pub struct SearchEntryJson<'a> {
+    pub climb: Option<&'a RawValue>,
+    pub area: Option<&'a RawValue>,
+    /// The other name with the best fit, if it fits better than the name in lists.
+    pub other_name: Option<&'a str>,
+    /// The two lowest areas of the first path. The lower one is last.
+    pub path: &'a RawValue,
+    pub has_hazard_above: bool,
 }
 
 /// A climb in the list of an area.
@@ -326,18 +368,20 @@ impl<'a> Answer<'a> {
 
 pub fn paths<'a>(above: &Above, areas: &'a BTreeMap<Uuid, Loaded<Area>>) -> Vec<Vec<StepJson<'a>>> {
     let paths = above.paths.iter().map(|path| {
-        let steps = path.iter().map(|step| {
-            let area = areas.get(&step.id).map(|area| &area.item);
-            StepJson {
-                id: step.id.to_string(),
-                name: area.and_then(Area::name),
-                is_placed: step.is_placed,
-                has_hazards: area.is_some_and(Area::has_hazards),
-            }
-        });
+        let steps = path.iter().map(|step| path_step(step, areas));
         steps.collect()
     });
     paths.collect()
+}
+
+pub fn path_step<'a>(step: &Step, areas: &'a BTreeMap<Uuid, Loaded<Area>>) -> StepJson<'a> {
+    let area = areas.get(&step.id).map(|area| &area.item);
+    StepJson {
+        id: step.id.to_string(),
+        name: area.and_then(Area::name),
+        is_placed: step.is_placed,
+        has_hazards: area.is_some_and(Area::has_hazards),
+    }
 }
 
 pub fn area_entry<'a>(
@@ -368,7 +412,7 @@ pub fn route_entry<'a>(child: &Child, route: &'a Route) -> RouteEntry<'a> {
     }
 }
 
-fn climb_summary(route: &Route) -> ClimbSummary<'_> {
+pub(crate) fn climb_summary(route: &Route) -> ClimbSummary<'_> {
     ClimbSummary {
         id: route.id(),
         name: route.name(),
