@@ -56,6 +56,13 @@ impl GradeReading {
     }
 }
 
+/// All grades of a system from easy to hard, for the choices of a filter. Empty for an
+/// unknown system.
+#[wasm_bindgen(js_name=gradeSteps)]
+pub fn grade_steps(system: &str) -> Vec<String> {
+    System::from_name(system).steps()
+}
+
 /// What to show for a grade: a converted grade, the recorded text with the name of
 /// its system, or otherwise only the recorded text.
 #[wasm_bindgen]

@@ -1,8 +1,9 @@
 //! Feeds random texts to every parser. None may crash.
 
-use beta_core::grade::{Grade, ShownGrade, System};
+use beta_core::grade::{Grade, GradeRange, ShownGrade, System};
 use beta_core::html::plain_text;
 use beta_core::length::{Covers, Length, Unit};
+use beta_core::search::{NameFit, NameKey, name_fit, words};
 use beta_core::topo::{TopoPath, distance};
 
 const TEXTS: usize = 100_000;
@@ -38,6 +39,11 @@ const HTML_PIECES: [&str; 24] = [
     "\u{a0}",
     "+",
     "99999999999;",
+];
+
+const NAME_PIECES: [&str; 20] = [
+    "Creep", "creap", "Show", "wall", "a", "b", "5.10", " ", "  ", "-", "'", "’", "&", "é",
+    "e\u{301}", "ß", "İ", "北", "🙂", "?",
 ];
 
 /// The SplitMix64 generator. The fixed start value makes a failure repeatable.
@@ -160,6 +166,42 @@ fn plain_text_never_crashes() {
         changed += usize::from(text != html);
     }
     assert!(changed > 100, "{changed}");
+}
+
+#[test]
+fn the_search_never_crashes() {
+    let mut random = Random(20_270_102);
+    let (mut fits, mut similar, mut none) = (0, 0, 0);
+    let (mut ranges, mut no_range) = (0, 0);
+    for _ in 0..TEXTS / 4 {
+        let typed = random.text_of(&NAME_PIECES);
+        let name = random.text_of(&NAME_PIECES);
+        for word in words(&typed) {
+            assert_eq!(words(&word), [word.as_str()], "{typed:?}");
+        }
+        let (typed_key, name_key) = (NameKey::new(&typed), NameKey::new(&name));
+        match name_fit(&typed_key, &name_key) {
+            Some(NameFit::Similar) => similar += 1,
+            Some(_) => fits += 1,
+            None => none += 1,
+        }
+        let own = (!typed_key.is_empty()).then_some(NameFit::Whole);
+        assert_eq!(name_fit(&typed_key, &typed_key), own, "{typed:?}");
+
+        let (from, to) = (random.text(), random.text());
+        for name in ["yds", "hueco", "french", "font", "uiaa", "saxon"] {
+            let (from, to) = (Some(from.as_str()), Some(to.as_str()));
+            for (from, to) in [(from, None), (None, to), (from, to)] {
+                match GradeRange::new(System::from_name(name), from, to) {
+                    Some(_) => ranges += 1,
+                    None => no_range += 1,
+                }
+            }
+        }
+    }
+    for count in [fits, similar, none, ranges, no_range] {
+        assert!(count > 100, "{fits} {similar} {none} {ranges} {no_range}");
+    }
 }
 
 #[test]

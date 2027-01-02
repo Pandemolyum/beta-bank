@@ -640,19 +640,7 @@ fn place(place: &Place) -> PlaceJson {
 }
 
 fn style(style: &Style) -> &str {
-    match style {
-        Style::Sport => "sport",
-        Style::Trad => "trad",
-        Style::Boulder => "boulder",
-        Style::TopRope => "top_rope",
-        Style::Alpine => "alpine",
-        Style::Ice => "ice",
-        Style::Mixed => "mixed",
-        Style::Aid => "aid",
-        Style::DeepWater => "deep_water",
-        Style::Snow => "snow",
-        Style::Other(text) => text,
-    }
+    style.name()
 }
 
 fn area_kind(kind: AreaKind) -> &'static str {
