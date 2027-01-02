@@ -346,12 +346,16 @@ On 2027-01-01, with the database of [Phase 2b](phase-2b-downloads.md#verificatio
 | The position with the location of the phone off; with only the approximate location | A timeout, code 3, in both cases |
 | `navigator.permissions.query` | Always says "prompt", also after the permission was given. So the app must not use it. |
 
+**Tried with the finished app** on a Pixel 11 Pro, with these [results](../research/osm-openbeta-data-coverage.md#maps):
+
+*   **The map and GPS work,** also in airplane mode. Outside, the dot appeared after about 10 s, with a circle of about 75 m.
+*   **A map file of 24.7 MB works,** so the limit stays at 25 MB.
+*   **The approximate location gives no position,** as on the emulator.
+
 **Not tried:**
 
-*   **A real phone.** [Step 4](#order-of-work) opens the finished map on it, and step 6 tries GPS outside.
-*   **A map file larger than 6.6 MB on a phone.** The limit of 25 MB is an estimate. Step 4 tries a file of this size. If it fails, the limit goes down to the largest size that works.
 *   **`import:map` on Linux.** Docker may create the file as another user there. We expect that the import can still read and delete it, because it owns the folder.
-*   **The approximate location on a real phone.** It can give a position from the network there, with a large circle.
+*   **The dot on a detailed map.** The GPS check was outside of both regions, where the map has no paths to compare with.
 
 ### How it is tested
 
