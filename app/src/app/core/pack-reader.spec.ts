@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { fakeContents, fakePackReader } from '../testing';
+import { FakePackSearches, fakeContents, fakePackPackage, fakePackReader } from '../testing';
 import { Asked, PACK_READER_LOADER, PackProblem, PackReaderApi, PackReaders } from './pack-reader';
 
 const AREA: Asked = { kind: 'area', id: 'a1' };
@@ -10,14 +10,19 @@ const pack = (name: string) =>
 /** `change` replaces functions of the reader. */
 function create(change: Partial<PackReaderApi> = {}) {
   const free = vi.fn<() => undefined>();
+  const searches = new FakePackSearches();
   const loader = vi.fn(async (url: URL) => {
     void url;
-    return (text: string, images: string) => ({ ...fakePackReader(text, images, free), ...change });
+    const read = (text: string, images: string) => {
+      const reader = { ...fakePackReader(text, images, free), ...change };
+      return reader;
+    };
+    return fakePackPackage(read, searches);
   });
   TestBed.configureTestingModule({
     providers: [{ provide: PACK_READER_LOADER, useValue: loader }],
   });
-  return { readers: TestBed.inject(PackReaders), loader, free };
+  return { readers: TestBed.inject(PackReaders), loader, free, searches };
 }
 
 const kindOf = (work: Promise<unknown>) =>
@@ -118,11 +123,12 @@ describe('PackReaders', () => {
       providers: [
         {
           provide: PACK_READER_LOADER,
-          useValue: async () => (text: string, images: string) => ({
-            ...fakePackReader(text, images),
-            // As wasm-bindgen: the crash never gives the object back.
-            ...(text.includes('Broken') ? { area: crash, contents: crash, free: crash } : {}),
-          }),
+          useValue: async () =>
+            fakePackPackage((text, images) => ({
+              ...fakePackReader(text, images),
+              // As wasm-bindgen: the crash never gives the object back.
+              ...(text.includes('Broken') ? { area: crash, contents: crash, free: crash } : {}),
+            })),
         },
       ],
     });
@@ -137,6 +143,128 @@ describe('PackReaders', () => {
     expect(() => readers.forget('Broken')).not.toThrow();
     expect(await answer('Two')).toBe('{"name":"Two"}');
     vi.restoreAllMocks();
+  });
+
+  describe('search', () => {
+    /** The names of the packs are their keys. */
+    const stored = (...names: string[]) => {
+      const load = vi.fn(async (name: string) => pack(name));
+      return { load, packs: names.map((key) => ({ key, load: () => load(key) })) };
+    };
+
+    it('makes the index once, with one open pack at a time', async () => {
+      const { readers, free, searches } = create();
+      const { load, packs } = stored('One', 'Two', 'Three');
+      let open = 0;
+      searches.add.mockImplementation(() => {
+        open += 1;
+        // All packs before this one are free again.
+        expect(open - free.mock.calls.length).toBe(1);
+      });
+      searches.text = 'found';
+      const first = readers.search(packs, 'q=x');
+      expect(first).toBeInstanceOf(Promise);
+      expect(await first).toEqual({ text: 'found', skipped: new Map() });
+      expect(load.mock.calls.flat()).toEqual(['One', 'Two', 'Three']);
+      expect(free).toHaveBeenCalledTimes(3);
+      // At once, and without opening a pack again.
+      expect(readers.search(packs, 'q=y')).toEqual({ text: 'found', skipped: new Map() });
+      expect(searches.answer.mock.calls.flat()).toEqual(['q=x', 'q=y']);
+      expect(searches.created).toHaveBeenCalledOnce();
+      expect(load).toHaveBeenCalledTimes(3);
+    });
+
+    it('makes the index once for several questions at the same time', async () => {
+      const { readers, searches } = create();
+      const { packs } = stored('One', 'Two');
+      await Promise.all(['q=a', 'q=b', 'q=c'].map((text) => readers.search(packs, text)));
+      expect(searches.created).toHaveBeenCalledOnce();
+      expect(searches.answer.mock.calls.flat()).toEqual(['q=a', 'q=b', 'q=c']);
+    });
+
+    it('uses the open pack of a page, and leaves it open', async () => {
+      const { readers, free, searches } = create();
+      const { load, packs } = stored('One', 'Two');
+      await readers.answer('Two', AREA, '', async () => pack('Two'));
+      await readers.search(packs, 'q=x');
+      expect(load.mock.calls.flat()).toEqual(['One']);
+      expect(searches.add).toHaveBeenCalledTimes(2);
+      expect(free).toHaveBeenCalledOnce();
+      expect(readers.answer('Two', AREA, '', load.bind(null, 'Two'))).toBe('{"name":"Two"}');
+      // One that is not searched stays open too.
+      await readers.search(stored('One').packs, 'q=x');
+      expect(readers.answer('Two', AREA, '', load.bind(null, 'Two'))).toBe('{"name":"Two"}');
+    });
+
+    it('makes a new index for other packs, and frees the old one', async () => {
+      const { readers, searches } = create();
+      await readers.search(stored('One').packs, 'q=x');
+      await readers.search(stored('One', 'Two').packs, 'q=x');
+      expect(searches.created).toHaveBeenCalledTimes(2);
+      expect(searches.free).toHaveBeenCalledOnce();
+      // Another one is not in the index.
+      readers.forget('Three');
+      expect(searches.free).toHaveBeenCalledOnce();
+      readers.forget('Two');
+      expect(searches.free).toHaveBeenCalledTimes(2);
+      await readers.search(stored('One', 'Two').packs, 'q=x');
+      expect(searches.created).toHaveBeenCalledTimes(3);
+    });
+
+    it('skips a pack that can not be read, and does not try it again', async () => {
+      const { readers, searches } = create();
+      const { load, packs } = stored('One', 'Two', 'Three');
+      load.mockImplementation(async (name) => {
+        if (name === 'Three') throw new Error('404');
+        return name === 'One' ? '<html>' : pack(name);
+      });
+      const { skipped } = await readers.search(packs, 'q=x');
+      expect([...skipped.keys()]).toEqual(['One', 'Three']);
+      expect(skipped.get('One')).toMatchObject({ kind: 'damaged' });
+      expect(readers.search(packs, 'q=y')).toMatchObject({ skipped });
+      expect(load).toHaveBeenCalledTimes(3);
+      expect(searches.add).toHaveBeenCalledOnce();
+    });
+
+    it('starts again without a pack that crashes the index', async () => {
+      const { readers, searches } = create();
+      const { packs } = stored('One', 'Two', 'Three');
+      searches.add
+        .mockImplementationOnce(() => undefined)
+        .mockImplementationOnce(() => {
+          throw new WebAssembly.RuntimeError('unreachable');
+        });
+      const { skipped } = await readers.search(packs, 'q=x');
+      expect([...skipped.keys()]).toEqual(['Two']);
+      expect(searches.created).toHaveBeenCalledTimes(2);
+      expect(searches.free).toHaveBeenCalledOnce();
+      // One and Two, and then One and Three.
+      expect(searches.add).toHaveBeenCalledTimes(4);
+    });
+
+    it('makes a new index after a crash while it searches', async () => {
+      const { readers, searches } = create();
+      const { packs } = stored('One');
+      await readers.search(packs, 'q=x');
+      searches.answer.mockImplementationOnce(() => {
+        throw new WebAssembly.RuntimeError('unreachable');
+      });
+      expect(() => readers.search(packs, 'q=x')).toThrow(PackProblem);
+      await readers.search(packs, 'q=x');
+      expect(searches.created).toHaveBeenCalledTimes(2);
+    });
+
+    it('fails if the question can not be read, or the package does not load', async () => {
+      const { readers, loader, searches } = create();
+      const { packs } = stored('One');
+      loader.mockRejectedValueOnce(new Error('no memory'));
+      expect(await kindOf(Promise.resolve(readers.search(packs, 'q=x')))).toBe('not loaded');
+      searches.text = undefined;
+      expect(await kindOf(Promise.resolve(readers.search(packs, 'in=x')))).toBe('another error');
+      // The index is fine.
+      searches.text = 'found';
+      expect(readers.search(packs, 'q=x')).toMatchObject({ text: 'found' });
+    });
   });
 
   it('passes on that the text can not be loaded', async () => {

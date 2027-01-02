@@ -5,17 +5,19 @@ import packFile from '../../../../fixtures/api/pack.json';
 import {
   FakeDeviceFiles,
   FakePack,
+  FakePackSearches,
   SERVER_PROVIDERS,
   fakeContents,
   fakeMap,
   fakeMissing,
-  fakePackReader,
+  fakePackPackage,
   provideDownloads,
   putDownload,
   sizeOf,
 } from '../testing';
-import { Contents, Download, Downloads, PACK_FORMAT } from './downloads';
+import { Contents, Download, Downloads, PACK_FORMAT, SearchedDownloads } from './downloads';
 import { PACK_READER_LOADER } from './pack-reader';
+import { NO_QUESTION, SearchQuestion } from './search-question';
 
 const URL = 'http://127.0.0.1:3000/v1';
 const DAY = 24 * 60 * 60 * 1000;
@@ -567,7 +569,7 @@ describe('Downloads', () => {
           provide: PACK_READER_LOADER,
           useValue: async () => {
             if (isBroken) throw new Error('no memory');
-            return fakePackReader;
+            return fakePackPackage();
           },
         },
       ],
@@ -946,6 +948,194 @@ describe('Downloads', () => {
     await download(opened, packOf({ maps: null }));
     expect(state(opened.downloads)).toEqual(['a1 complete']);
     expect(opened.downloads.list()[0].mapCount).toBeNull();
+  });
+
+  describe('search', () => {
+    const LONG = { ...NO_QUESTION, q: 'long' };
+    const hours = (count: number) => NOW.getTime() - count * 60 * 60 * 1000;
+    const date = (count: number) => new Date(hours(count)).toISOString();
+
+    /** Three downloads: a1 is the newest one. */
+    const three = (files = new FakeDeviceFiles()) => {
+      ['a1', 'a2', 'a3'].forEach((area, place) =>
+        put(files, packOf({ area, ids: [area, `${area}-c`] }), { time: hours(place + 1) }),
+      );
+      return files;
+    };
+
+    /** A start of the app, whose packages are made up. */
+    async function openSearch(files = three(), isLoaded = async () => undefined) {
+      TestBed.resetTestingModule();
+      const searches = new FakePackSearches();
+      TestBed.configureTestingModule({
+        providers: [
+          ...SERVER_PROVIDERS,
+          ...provideDownloads(files),
+          {
+            provide: PACK_READER_LOADER,
+            useValue: async () => {
+              await isLoaded();
+              return fakePackPackage(undefined, searches);
+            },
+          },
+        ],
+      });
+      const downloads = TestBed.inject(Downloads);
+      await downloads.load();
+      files.read.length = 0;
+      const search = async (question: SearchQuestion = LONG): Promise<SearchedDownloads> => {
+        const found = await downloads.search(question);
+        if (!found) throw new Error('no downloads');
+        return found;
+      };
+      return { downloads, files, searches, search };
+    }
+
+    it('makes the index once, with the newest pack first', async () => {
+      const { downloads, files, searches, search } = await openSearch();
+      const found = await search();
+      expect(files.read).toEqual([1, 2, 3].map((n) => `downloads/a${n}/pack-${hours(n)}.json`));
+      expect(found).toEqual({
+        answer: JSON.parse(searches.text ?? ''),
+        downloadedAt: date(3),
+        areas: ['a1', 'a2', 'a3'],
+        isComplete: false,
+        unreadable: [],
+        hasFailed: false,
+      });
+      expect(downloads.search({ ...LONG, q: 'a&b' })).toEqual(found);
+      expect(searches.answer.mock.lastCall).toEqual(['q=a%26b']);
+      expect(files.read).toHaveLength(3);
+    });
+
+    it('says if the limit is completely in a download', async () => {
+      const { search } = await openSearch();
+      await search();
+      expect(await search({ ...LONG, in: 'a2-c' })).toMatchObject({
+        isComplete: true,
+        downloadedAt: date(2),
+        areas: ['a1', 'a2', 'a3'],
+      });
+      // An area above, which no download has completely.
+      expect(await search({ ...LONG, in: 'top' })).toMatchObject({
+        isComplete: false,
+        downloadedAt: date(3),
+      });
+    });
+
+    it('makes a new index after a download was deleted', async () => {
+      const { downloads, searches, search } = await openSearch();
+      await search();
+      await downloads.remove('a3');
+      expect(searches.free).toHaveBeenCalledOnce();
+      expect(await search()).toMatchObject({ areas: ['a1', 'a2'], downloadedAt: date(2) });
+      expect(searches.created).toHaveBeenCalledTimes(2);
+      await downloads.remove('a1');
+      await downloads.remove('a2');
+      expect(downloads.search(LONG)).toBeNull();
+    });
+
+    it('makes a new index after a download was updated', async () => {
+      const { downloads, searches, search } = await openSearch();
+      await search();
+      const done = downloads.start('a3');
+      const http = TestBed.inject(HttpTestingController);
+      const request = await eventually(() => http.expectOne(`${URL}/packs/a3`));
+      request.flush(JSON.stringify(packOf({ area: 'a3' })));
+      await done;
+      expect(searches.free).toHaveBeenCalledOnce();
+      expect((await search()).areas).toEqual(['a3', 'a1', 'a2']);
+    });
+
+    it('searches the others if a pack is damaged, and names it', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const files = three();
+      files.files.set(`downloads/a2/pack-${hours(2)}.json`, '<html>');
+      const { downloads, searches, search } = await openSearch(files);
+      const found = await search();
+      expect(found).toMatchObject({ areas: ['a1', 'a3'], unreadable: ['Area a2'] });
+      expect(found.answer).not.toBeNull();
+      expect(state(downloads)).toEqual(['a1 complete', 'a3 complete', 'a2 unreadable']);
+      // The index stays, and no pack is read again.
+      files.read.length = 0;
+      expect(downloads.search(LONG)).toEqual(found);
+      expect(files.read).toEqual([]);
+      expect(searches.created).toHaveBeenCalledOnce();
+      // Its area is not complete without its pack.
+      expect(await search({ ...LONG, in: 'a2' })).toMatchObject({ isComplete: false });
+    });
+
+    it('names a download without a name, and one with another format', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const files = new FakeDeviceFiles();
+      put(files, packOf({ area: 'a1', format: 2 }));
+      files.files.set('downloads/a2/info-1.json', '<html>');
+      const { search } = await openSearch(files);
+      expect(await search()).toEqual({
+        answer: null,
+        downloadedAt: null,
+        areas: [],
+        isComplete: false,
+        unreadable: ['Area a1', null],
+        hasFailed: false,
+      });
+    });
+
+    it('uses the new pack if a download is updated while its pack is read', async () => {
+      const files = three();
+      const { downloads, search } = await openSearch(files);
+      const readText = files.readText;
+      let isUpdated = false;
+      files.readText = async (path) => {
+        if (path.includes('/a1/') && !isUpdated) {
+          isUpdated = true;
+          await downloads.remove('a1');
+        }
+        return readText(path);
+      };
+      expect(await search()).toMatchObject({ areas: ['a2', 'a3'], unreadable: [] });
+      expect(state(downloads)).toEqual(['a2 complete', 'a3 complete']);
+    });
+
+    it('fails without blaming the packs if the package does not load', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { downloads, search } = await openSearch(three(), () =>
+        Promise.reject(new Error('no memory')),
+      );
+      expect(await search()).toMatchObject({ hasFailed: true, answer: null, areas: [] });
+      expect(state(downloads)).toEqual(['a1 complete', 'a2 complete', 'a3 complete']);
+    });
+
+    it('fails if the list of downloads can not be read, or does not come', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const broken = new FakeDeviceFiles();
+      broken.list = () => Promise.reject(new Error('no access'));
+      const { search } = await openSearch(broken);
+      expect(await search()).toMatchObject({ hasFailed: true, areas: [] });
+
+      vi.useFakeTimers();
+      try {
+        const files = three();
+        files.list = () => new Promise(() => undefined);
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+          providers: [...SERVER_PROVIDERS, ...provideDownloads(files)],
+        });
+        const downloads = TestBed.inject(Downloads);
+        void downloads.load();
+        const found = downloads.search(LONG);
+        expect(found).toBeInstanceOf(Promise);
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(await found).toMatchObject({ hasFailed: true, areas: [] });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('finds nothing outside of the app, and without downloads', async () => {
+      expect((await openSearch(new FakeDeviceFiles(false))).downloads.search(LONG)).toBeNull();
+      expect((await openSearch(new FakeDeviceFiles())).downloads.search(LONG)).toBeNull();
+    });
   });
 
   it('never uses the files outside of the app', async () => {
