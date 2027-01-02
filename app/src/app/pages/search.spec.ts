@@ -166,6 +166,8 @@ describe('SearchPage', () => {
       );
       expect(notes()).toEqual(['Type a name, or choose a filter.']);
       expect(clean(page().querySelector('.limit'))).toBe('In Kentucky Search everywhere');
+      // The name comes from open data.
+      expect(clean(page().querySelector('app-attribution'))).toContain('OpenStreetMap');
     });
 
     it.each([true, false])(
@@ -234,11 +236,22 @@ describe('SearchPage', () => {
       expect(notes()).toEqual(['The server has a problem.']);
     });
 
+    it('asks the server for everything if the downloads do not know the area', async () => {
+      // It can have a new ID on the server, which would then leave out all of it.
+      const { reply, names, headings } = await open(`/search?q=x&in=${AREA}`, () =>
+        searched({ answer: fakeSearchAnswer() }),
+      );
+      await reply(`q=x&in=${AREA}`, inArea('Kentucky', { climbs: named('New ID') }));
+      expect(names()).toEqual(['New ID']);
+      // The results can be in a downloaded area.
+      expect(headings()).toEqual(['Climbs (1)']);
+    });
+
     it('says that nobody knows the area of the limit', async () => {
       const { reply, notes, page, tap, router } = await open(`/search?q=x&in=${AREA}`, () =>
         searched({ answer: fakeSearchAnswer() }),
       );
-      await reply(`q=x&in=${AREA}&without=ky`, fakeSearchAnswer());
+      await reply(`q=x&in=${AREA}`, fakeSearchAnswer());
       expect(notes()).toEqual(['This area was not found.']);
       expect(clean(page().querySelector('.limit'))).toBe('Search everywhere');
       await tap('Search everywhere');
@@ -250,7 +263,7 @@ describe('SearchPage', () => {
       const { fail, notes, headings } = await open(`/search?q=x&in=${AREA}`, () =>
         searched({ answer: fakeSearchAnswer() }),
       );
-      await fail(`q=x&in=${AREA}&without=ky`);
+      await fail(`q=x&in=${AREA}`);
       expect(notes()).toEqual([OFFLINE]);
       expect(headings()).toEqual([]);
     });

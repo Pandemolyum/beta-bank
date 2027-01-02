@@ -31,6 +31,12 @@
 <p class="visually-hidden" role="status">{{ spoken() }}</p>
 @if (isNothingAsked()) {
   <p class="note">Type a name, or choose a filter.</p>
+  <!-- Only for the name of the area. -->
+  @if (searched()?.answer; as answer) {
+    @if (answer.search.in_area) {
+      <app-attribution [answer]="answer" />
+    }
+  }
 } @else if (isNowhere()) {
   <p class="note" role="status">This area was not found.</p>
 } @else {

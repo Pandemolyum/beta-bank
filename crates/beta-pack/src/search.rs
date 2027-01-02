@@ -5,7 +5,7 @@
 //! `docs/designs/phase-2d-search-and-filters.md`.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use beta_core::area::Area;
 use beta_core::grade::{Grade, GradeRange, System};
@@ -113,8 +113,9 @@ fn read_range(text: &str) -> Option<GradeRange> {
 #[derive(Default)]
 pub struct SearchIndex {
     entries: Vec<Entry>,
-    /// Those of `entries`.
-    ids: BTreeSet<Uuid>,
+    /// The places of `entries` in the list. `i64`, because a map of a new type makes the WASM
+    /// package 5 KB larger.
+    ids: BTreeMap<Uuid, i64>,
     /// The areas above what is inside, with their names. Never results, but they can be a limit.
     above: BTreeMap<Uuid, Option<String>>,
     old_ids: BTreeMap<Uuid, Uuid>,
@@ -258,7 +259,7 @@ impl SearchIndex {
     fn current(&self, id: Uuid) -> Uuid {
         let mut current = id;
         for _ in 0..MAX_OLD_IDS {
-            if self.ids.contains(&current) {
+            if self.ids.contains_key(&current) {
                 break;
             }
             match self.old_ids.get(&current) {
@@ -271,7 +272,7 @@ impl SearchIndex {
 
     /// An earlier pack has it, also under a newer ID.
     pub(crate) fn has(&self, id: Uuid) -> bool {
-        self.ids.contains(&id) || self.old_ids.contains_key(&id)
+        self.ids.contains_key(&id) || self.old_ids.contains_key(&id)
     }
 
     /// `place` is its place in the order without a text. `None` if it can't be written as JSON.
@@ -327,8 +328,27 @@ impl SearchIndex {
         for id in &mut entry.around.above {
             *id = self.current(*id);
         }
-        self.ids.insert(entry.id);
+        self.ids.insert(entry.id, self.entries.len() as i64);
         self.entries.push(entry);
+    }
+
+    /// The areas above something that an earlier pack has. That one can know them under newer IDs,
+    /// without saying which old ones lead there. So a search in an old one finds it too.
+    pub(crate) fn add_around(&mut self, id: Uuid, above: Vec<Uuid>) {
+        let id = self.current(id);
+        let areas: Vec<Uuid> = above.into_iter().map(|area| self.current(area)).collect();
+        let place = self
+            .ids
+            .get(&id)
+            .and_then(|place| usize::try_from(*place).ok());
+        if let Some(entry) = place.and_then(|place| self.entries.get_mut(place)) {
+            let known = &mut entry.around.above;
+            for area in areas {
+                if area != id && !known.contains(&area) {
+                    known.push(area);
+                }
+            }
+        }
     }
 
     /// An area that is above something inside, and is not inside.
@@ -629,6 +649,25 @@ mod tests {
             let found = ask(&index, &format!("q=creep&without={}", id(area)));
             assert_eq!(all(&found), NOTHING, "{area}");
         }
+    }
+
+    #[test]
+    fn an_older_pack_adds_its_areas_above() {
+        // The region 2 has become 20 since the older download, and the newer one is only the crag
+        // in it. So no pack says that 2 leads to 20.
+        let newer = Made::new(3)
+            .above(20, &[], name("Gorge"))
+            .area(3, &[20], name("Long Wall"))
+            .climb(10, &[3], graded("Long Way", "5.10a"));
+        let index = index(&[&newer, &region()]);
+        for area in [1, 2, 3, 20] {
+            let found = ask(&index, &format!("q=long+way&in={}", id(area)));
+            assert_eq!(numbers(&found, "climbs"), [10], "{area}");
+        }
+        // Each is there only once, and with what the newer pack says.
+        let found = ask(&index, "q=long");
+        assert_eq!(all(&found), [vec![3], vec![10, 12], vec![13], vec![]]);
+        assert_eq!(found["climbs"]["items"][0]["path"][0]["id"], id(20));
     }
 
     #[test]

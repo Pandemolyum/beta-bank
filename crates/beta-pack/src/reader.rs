@@ -295,6 +295,12 @@ impl Reader {
     /// Adds everything inside to the index of the search. What it already has is skipped, so add
     /// the newest pack first.
     pub fn add_to(&self, index: &mut SearchIndex) {
+        for id in self.inside.keys() {
+            if index.has(*id) {
+                index.add_around(*id, map::above(&self.parents, *id));
+            }
+        }
+
         // Every area in the pack, read only once.
         let mut ids = BTreeSet::new();
         for (id, what) in &self.inside {

@@ -190,7 +190,9 @@ export class SearchPage {
       // The downloads say first if the server is needed, and what it can leave out.
       if (!found || found.question.in !== question.in || isEmpty(question)) return undefined;
       if (found.result?.isComplete) return undefined;
-      return { question, without: found.result?.areas ?? [] };
+      // The server can know the area under a newer ID, and would leave out all of it.
+      const isUnknown = !!question.in && !found.result?.answer?.search.in_area;
+      return { question, without: isUnknown ? [] : (found.result?.areas ?? []) };
     },
     { equal: isSame },
   );
@@ -240,13 +242,15 @@ export class SearchPage {
     return isUnknown && !this.searched()?.answer?.search.in_area;
   });
 
-  /** The downloads have nothing to say if only the server can know the area. */
+  /**
+   * The downloads have nothing to say if only the server can know the area. It is then asked for
+   * everything, so its results can also be in a downloaded area.
+   */
   protected readonly hasDownloads = computed(() => {
     const searched = this.searched();
     if (searched === null) return false;
     const answer = searched?.answer;
-    const isUnknown = !!this.question().in && !!answer && !answer.search.in_area;
-    return !(isUnknown && this.server().problem);
+    return !(this.question().in && answer && !answer.search.in_area);
   });
 
   protected readonly hasServer = computed(() => {

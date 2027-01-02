@@ -161,6 +161,7 @@ Measured on 2027-01-02 with the packs of Kentucky (3,318 climbs, 303 areas) and 
 *   The page starts making the index when it opens, and not with the first key.
 *   **Packs are opened one after the other.** Only the index of all of them stays in memory. If a page of the app has a pack open, this one is used and stays open. So at most two packs are open.
 *   **The newest download is first.** A climb or an area that is already in the index is skipped, also if the newer download has it under another ID and knows the older one as an old ID. So overlapping downloads show it once, from [the download that its page comes from](phase-2b-downloads.md#where-an-answer-comes-from).
+*   **Changed on 2027-01-02, after a review:** if the newer download already has a climb or an area, the areas above it in the older one are added to it. Otherwise a search in a region would miss a crag that was downloaded again on its own after the region got a new ID. The newer download does not say which old ID leads to the area above it.
 *   The index stays in memory until the list of downloads changes. So the back button finds it there.
 *   A pack that can't be read is marked as such, as everywhere, and the others are searched.
 
@@ -245,6 +246,7 @@ Each block has up to four lists, in this order. Empty ones are left out.
 The page first shows a block with the results of the downloads. Below it, a second block has those of the server, without everything that is in a downloaded area.
 
 *   **The server leaves these areas out itself:** the app sends the IDs of the downloads that it has searched. Otherwise the counts would be wrong, and a list of 100 results could be empty after the app has removed what it already has.
+*   **Changed on 2027-01-02, after a review: if the downloads don't know the area of the limit, the app sends no IDs,** and shows only the block of the server. The area can have a new ID there. The server knows that it is the downloaded one, and would leave out everything in it, while the downloads find nothing. Nothing is listed twice, because the downloads have no results.
 *   **A climb that is new on the server, in an area that is downloaded, is not found.** This is the [rule of Phase 2b](phase-2b-downloads.md#what-the-climber-sees): a downloaded area comes only from its download. So the heading of the second block is "Outside your downloaded areas", and the first one says "New climbs in these areas appear after an update." New hazards are not shown either, unlike [on the map](phase-2c-map-view.md#where-the-crags-come-from).
 *   **The server is not asked** if the search is limited to an area that is completely in a download.
 
@@ -315,12 +317,13 @@ With a limit, the line "In Red River Gorge" and a button "Search everywhere" are
 | The server does not answer, with downloads | Both blocks. The second one has the problem. |
 | Downloads of different dates | The [date](phase-2b-downloads.md#what-the-climber-sees) of the oldest one that was searched, with the warning from day 30 on. With a limit that is completely in downloads, only those count. |
 | Neither side knows the area of the limit | "This area was not found.", and "Search everywhere" |
-| The downloads don't know the area, and the server does not answer | Only the problem of the server |
+| The downloads don't know the area of the limit | Only the block of the server, or its problem, without headings |
 
 ### What the server learns
 
 *   **The server gets** the text, the filters, the limit and the IDs of the downloaded areas.
 *   **The IDs are new to it.** It has sent each pack, but it does not know which packs are on one phone. The same set with every search could show that several searches come from the same climber, and where they climb. This is the price for leaving these areas out on the server.
+*   **The IDs are not sent** if the downloads don't know the area of the limit.
 *   **While the climber types, nothing is sent before 250 ms without a key.** A filter is sent at once. If the limit is completely in a download, nothing is sent.
 *   **Our server sends a search to nobody else, and logs no addresses of requests today.** Step 25 decides what a public server logs.
 *   **In a browser,** a reload sends the address of the page, with the text, to the web server that delivers the app. The Android app has no such server.
@@ -866,7 +869,7 @@ search(question: Signal<{ question: SearchQuestion; without: readonly string[] }
 *   **A skipped pack** is handled as in `Downloads.ask`: if the download was updated or deleted in the meantime, the search starts again with the new list. Otherwise it is marked as broken. This changes `list`, but not the kept index.
 *   **Without a readable list of downloads** after 3 s (`LIST_TIMEOUT_MS`), `hasFailed` is true. If the list arrives later, the page asks again, because `list` is a signal.
 *   **`isComplete`** is true if `contents.ids` of a download that was searched has the limit. Then `downloadedAt` is that of the oldest download that has it. Otherwise it is that of the oldest one that was searched.
-*   **`without`** is in the request only if there are downloads. `areas` has `contents.area` of each download that was searched.
+*   **`without`** is in the request only if there are downloads, and if they know the area of the limit. `areas` has `contents.area` of each download that was searched.
 
 #### The page
 
